@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { useTopDialog } from '@/components/ui/Modal';
 import { refreshAll } from '@/lib/store';
 import styles from '@/components/ui/Toast.module.css';
@@ -38,7 +38,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((text: string, tone: ToastTone = 'ok', options: ToastOptions = {}) => {
     const id = nextId.current++;
-    const shown = options.action ? UNDO_WINDOW_MS : tone === 'danger' ? 6000 : 2600;
+    // An error stays until it is closed: it may take longer to read than any timer allows, and it says what to do next.
+    if (tone === 'danger' && !options.action) {
+      setToasts((current) => [...current.filter((t) => !options.key || t.key !== options.key).slice(-2), { id, text, tone, ...options }]);
+      return;
+    }
+    const shown = options.action ? UNDO_WINDOW_MS : 2600;
     setToasts((current) => [...current.filter((t) => !options.key || t.key !== options.key).slice(-2), { id, text, tone, ...options }]);
     // Fade out over the last 120 ms rather than vanishing mid-read; the live region is unaffected.
     setTimeout(() => setToasts((current) => current.map((t) => (t.id === id ? { ...t, leaving: true } : t))), shown - TOAST_EXIT_MS);
@@ -82,6 +87,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 }}
               >
                 {t.action.label}
+              </button>
+            )}
+            {t.tone === 'danger' && !t.action && (
+              <button type="button" className={styles.close} aria-label="Close message" onClick={() => dismiss(t.id)}>
+                <X size={18} aria-hidden />
               </button>
             )}
           </div>

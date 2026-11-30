@@ -37,6 +37,28 @@
   right: var(--space-2);
 }
 
+/*
+ * Touch screens: a swipe does the scrolling, and arrows would sit on top of the chips and tabs they scroll.
+ * The edge that has more to show fades out instead.
+ */
+@media (hover: none) {
+  .nudge {
+    display: none;
+  }
+
+  .moreLeft {
+    mask-image: linear-gradient(to right, transparent, #000 var(--space-8));
+  }
+
+  .moreRight {
+    mask-image: linear-gradient(to left, transparent, #000 var(--space-8));
+  }
+
+  .moreLeft.moreRight {
+    mask-image: linear-gradient(to right, transparent, #000 var(--space-8), #000 calc(100% - var(--space-8)), transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nudge {
     transition: none;

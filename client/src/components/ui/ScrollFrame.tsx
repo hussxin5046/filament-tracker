@@ -18,6 +18,7 @@ interface ScrollFrameProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onScrol
 /**
  * Every sideways scroller in the app goes through this: the same round arrow buttons at the edges, shown only
  * while there is more to see that way, moving smoothly (or at once for anyone who asked for less motion).
+ * On touch screens the arrows are left out and the edge with more to see fades instead.
  */
 export function ScrollFrame({ children, scrollerClassName, scrollerRef, step = 'page', watch, className, ...rest }: ScrollFrameProps) {
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -64,7 +65,7 @@ export function ScrollFrame({ children, scrollerClassName, scrollerRef, step = '
     <div className={`${styles.frame} ${className ?? ''}`}>
       <IconButton icon={ChevronLeft} label="Scroll left" className={`${styles.nudge} ${styles.left} ${reach.left ? styles.shown : ''}`} tabIndex={reach.left ? 0 : -1} aria-hidden={!reach.left} onClick={() => nudge(-1)} />
       <IconButton icon={ChevronRight} label="Scroll right" className={`${styles.nudge} ${styles.right} ${reach.right ? styles.shown : ''}`} tabIndex={reach.right ? 0 : -1} aria-hidden={!reach.right} onClick={() => nudge(1)} />
-      <div ref={setRefs} className={`${styles.scroller} ${scrollerClassName ?? ''}`} onScroll={update} {...rest}>
+      <div ref={setRefs} className={`${styles.scroller} ${reach.left ? styles.moreLeft : ''} ${reach.right ? styles.moreRight : ''} ${scrollerClassName ?? ''}`} onScroll={update} {...rest}>
         {children}
       </div>
     </div>

@@ -55,3 +55,18 @@
   font-size: var(--text-sm);
   text-align: center;
 }
+
+/* Text links one line tall: on touch screens an invisible margin makes each target taller without moving the text. */
+@media (pointer: coarse) {
+  .consent a,
+  .legalLinks a {
+    position: relative;
+  }
+
+  .consent a::after,
+  .legalLinks a::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem -0.125rem;
+  }
+}

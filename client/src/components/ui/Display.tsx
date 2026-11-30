@@ -107,6 +107,7 @@ export function Meter({ value, max, tone = 'accent', label, threshold, compact =
         )}
         <svg x={pct(at)} y="0" overflow="visible">
           <g ref={needle}>
+            <line className={styles.meterNeedleHalo} x1="0" x2="0" y1="4" y2="14" />
             <line className={styles.meterNeedle} x1="0" x2="0" y1="4" y2="14" />
           </g>
         </svg>

@@ -189,6 +189,18 @@
   stroke-width: 2;
 }
 
+/* A thin gap around the needle so it stands clear of whatever fill it rests on. */
+.meterNeedleHalo {
+  stroke: var(--color-surface);
+  stroke-width: 4;
+}
+
+/* Orange on a red or amber fill cannot be told apart, so there the needle takes the text colour. */
+.meter-warn .meterNeedle,
+.meter-danger .meterNeedle {
+  stroke: var(--color-text);
+}
+
 .meterNotch {
   fill: var(--color-text);
 }

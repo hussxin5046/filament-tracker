@@ -56,6 +56,21 @@
   font-size: var(--text-sm);
 }
 
+/* Text links one line tall: on touch screens an invisible margin makes each target 44 px. */
+@media (pointer: coarse) {
+  .forgot a,
+  .switch a {
+    position: relative;
+  }
+
+  .forgot a::after,
+  .switch a::after {
+    content: '';
+    position: absolute;
+    inset: -0.9375rem -0.5rem;
+  }
+}
+
 .divider {
   display: flex;
   align-items: center;

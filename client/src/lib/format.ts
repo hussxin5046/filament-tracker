@@ -6,9 +6,13 @@ export function formatNumber(value: number, decimals = 0): string {
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: 0, maximumFractionDigits: decimals }).format(value);
 }
 
+/** The built-in units that are plural words: exactly one of them reads "1 pc", not "1 pcs". */
+const SINGULAR: Record<string, string> = { pcs: 'pc', sheets: 'sheet' };
+
 export function formatQuantity(value: number, unit?: Unit | null): string {
   const text = formatNumber(value, unit?.decimals ?? 2);
-  return unit ? `${text} ${unit.symbol}` : text;
+  if (!unit) return text;
+  return `${text} ${value === 1 ? (SINGULAR[unit.symbol] ?? unit.symbol) : unit.symbol}`;
 }
 
 export function formatMoney(value: number, currency: string): string {
@@ -29,7 +33,7 @@ export function formatDate(iso: string | null | undefined): string {
 }
 
 export function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
 
 /** "in 3 days", "5 days ago", "today". */
