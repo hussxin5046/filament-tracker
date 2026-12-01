@@ -68,7 +68,7 @@ jobs:
         run: pio test -e native
 
       - name: Build every board
-        run: pio run -e cyd-st7789 -e cyd-ili9341 -e cyd24-st7789
+        run: pio run -e cyd-st7789 -e cyd-ili9341 -e cyd24-st7789 -e reader-esp32
 
       - name: Package
         run: python tools/package_release.py --out dist

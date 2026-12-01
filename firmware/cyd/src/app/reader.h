@@ -10,7 +10,7 @@
 
 namespace reader {
 
-/** Look for a reader on the CYD's 4-pin connector (SDA 22, SCL 27). False when none answers. */
+/** Look for a reader on the board's I2C pins (a CYD's 4-pin connector: SDA 22, SCL 27). False when none answers; it can then be tried again. */
 bool begin();
 /** Start reading tags on a task of its own. Each new tag arrives through take(). */
 void start();
