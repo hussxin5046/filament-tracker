@@ -301,7 +301,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
           {setUp && (
             <FormGrid>
               <TextField label="Name" value={name} onChange={setName} placeholder={screenless ? 'X1C reader' : 'Rack A display'} maxLength={80} disabled={working} hint="Where it hangs, so you can tell displays apart." />
-              <SelectField label={screenless ? 'Puts spools away in' : 'Shows'} value={locationId} onChange={setLocationId} disabled={working} hint="You can change this at any time.">
+              <SelectField label={screenless ? 'Puts spools away in' : 'Shows'} value={locationId} onChange={setLocationId} disabled={working} hint={screenless ? 'Not used once you choose a printer beside it on its card: taps then mark the spool for that printer.' : 'You can change this at any time.'}>
                 <option value="">Choose later</option>
                 {locations.map((location) => (
                   <option key={location.id} value={location.id}>

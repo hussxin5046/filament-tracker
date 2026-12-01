@@ -11,7 +11,7 @@ import { isStickerTag } from '@/integrations/spoolMatch';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { describeActivity, logSystemActivity } from '@/services/activity';
-import { boardOf, buildFor, hasNoScreen, checkFirmwareNow, compareVersions, firmwareFile, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
+import { boardOf, buildFor, checkFirmwareNow, compareVersions, firmwareFile, hasNoScreen, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
 import { buildOverview, displayOnline as isOnline, displayPrinter, displayRow, forDisplay, itemSelect, locationTree, MAX_ROWS, POLL_SECONDS } from '@/services/deviceOverview';
 import { isSpoolKey, itemForKey, readTagKey, readUid, spoolKey, tagIdFor } from '@/services/deviceTags';
 import { endFind, findForDevice, isSought } from '@/services/find';
@@ -481,12 +481,22 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
   if (device.canWrite && hasNoScreen(device.model) && device.machineId && device.machine) {
     // A reader with no screen beside a printer has no "Into the printer" button to press, so the tap is that
     // button: the spool is the next one going into the printer, whatever location the reader was given.
+    // `here` is what the reader's light and tune go by: this tap counts as putting the spool in.
+    const shown = knownTag(device, key, item, tree);
+    const answer = { ...shown, item: { ...shown.item, here: true } };
+    // A spool already in this printer is left alone. Marked again, the next spool put in (after this one is
+    // lifted out, say) would be taken for it.
+    const loaded = await prisma.slot.findFirst({ where: { itemId: item.id, subUnit: { machineId: device.machineId } }, select: { id: true } });
+    if (loaded) {
+      res.json({ ...answer, message: `Already in ${forDisplay(device.machine.name)}` });
+      return;
+    }
+    // A printer that is not reporting refuses the tap, even when the reader has a location: putting the spool
+    // away there instead would stop it being matched to the printer once it is loaded.
     const expiresAt = armPendingSpool(workspaceId, device.machineId, item);
     if (expiresAt === null) throw new HttpError(409, `${device.machine.name} is not reporting right now, so Wrkbench cannot see a spool go in`);
     await logChange(device, 'printer.pending', `Tapped ${item.name} to go into ${device.machine.name} next`, item.id);
-    const shown = knownTag(device, key, item, tree);
-    // `here` is what the reader's light and tune go by: this tap counts as putting the spool in.
-    res.json({ ...shown, item: { ...shown.item, here: true }, expiresAt, message: `Put it into ${forDisplay(device.machine.name)} in the next 2 minutes` });
+    res.json({ ...answer, expiresAt, message: `Put it into ${forDisplay(device.machine.name)} in the next 2 minutes` });
     return;
   }
   if (device.canWrite && device.locationId) {

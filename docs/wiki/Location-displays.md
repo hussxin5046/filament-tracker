@@ -229,7 +229,7 @@ Then, on its card, choose the **Printer beside it** if the reader sits at a prin
 
 Hold a spool to the reader, by its sticker or a Bambu Lab spool's own tag. What a tap does depends on whether a **Printer beside it** is chosen on the reader's card:
 
-- **At a printer** (a printer is chosen): the spool is marked as the next one going into that printer, the same as [scan, then insert](Spool-tags.md#scan-then-insert). Put it in within two minutes and Wrkbench loads it into the slot the printer reports. The spool is not moved to the reader's location, so the reader needs none. Every tap does this: tapping again starts the two minutes again.
+- **At a printer** (a printer is chosen): the spool is marked as the next one going into that printer, the same as [scan, then insert](Spool-tags.md#scan-then-insert). Put it in within two minutes and Wrkbench loads it into the slot the printer reports. The spool is not moved to the reader's location, so the reader needs none. Tapping again starts the two minutes again. The printer has to be connected and reporting, or the tap is refused. A spool that is already in that printer is left as it is.
 - **At a shelf** (no printer is chosen): a tap does what it does on a display. A spool kept in the reader's location is taken out and is [on the move](#on-the-move); any other spool is put away in the reader's location. See [A tap tags the spool in or out](#a-tap-tags-the-spool-in-or-out).
 
 So a spool taken out at a shelf's display and carried to the printer is tapped on the printer's reader, then put in.

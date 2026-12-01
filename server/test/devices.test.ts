@@ -315,8 +315,35 @@ describe('tapping a tag on the display', () => {
     const onDisplay = await app.call('POST', '/device/tag/11223344/tap', token, {});
     expect(String(onDisplay.body?.message)).toMatch(/^(Put away|Taken out)/);
 
+    // A spool already in that printer is not marked again: the next spool put in would be taken for it.
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { machineId }, include: { slots: { orderBy: { position: 'asc' } } } });
+    const held = unit.slots[0].itemId;
+    await prisma.slot.update({ where: { id: unit.slots[0].id }, data: { itemId: before.id } });
+    const again = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(again.body).toMatchObject({ message: 'Already in X1C', item: { here: true } });
+    expect(again.body?.expiresAt).toBeUndefined();
+    expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'X1C reader', summary: { startsWith: 'Tapped' } } })).toBe(1);
+    await prisma.slot.update({ where: { id: unit.slots[0].id }, data: { itemId: held } });
+
+    // With changes switched off a tap only looks the spool up.
+    const readerPath = ws(`/devices/${made.body!.id as string}`);
+    await app.call('PATCH', readerPath, admin, { canWrite: false });
+    const lookedUp = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(lookedUp.status).toBe(200);
+    expect(lookedUp.body?.message).toBeUndefined();
+    await app.call('PATCH', readerPath, admin, { canWrite: true });
+
+    // A printer that is not reporting refuses the tap, though the reader has a location: nothing is moved.
+    const quiet = (await prisma.machine.create({ data: { workspaceId, name: 'Quiet one' } })).id;
+    await app.call('PATCH', readerPath, admin, { machineId: quiet });
+    const refused = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(refused.status).toBe(409);
+    expect(String(refused.body?.error)).toContain('Quiet one is not reporting');
+    const still = await prisma.item.findUniqueOrThrow({ where: { id: before.id } });
+    expect(still.locationId).not.toBe(loc.bin);
+
     // With no printer beside it the reader goes back to putting the spool away.
-    await app.call('PATCH', ws(`/devices/${made.body!.id as string}`), admin, { machineId: null });
+    await app.call('PATCH', readerPath, admin, { machineId: null });
     expect((await app.call('POST', '/device/tag/11223344/tap', reader, {})).body).toMatchObject({ message: expect.stringMatching(/^Put away in /) });
   });
 
