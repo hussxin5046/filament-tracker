@@ -44,6 +44,7 @@ enum class CommandType : uint8_t {
 
 struct Command {
   CommandType type;
+  uint32_t at;  // millis() when it was sent, filled in by send()
   char arg[40];
   char arg2[32];
   char blocks[wb::BAMBU_JSON_LEN];  // Tap only: the inside of a JSON object, or ""
@@ -73,7 +74,12 @@ struct Result {
 void start(const store::Settings &settings, bool hasReader);
 /** A reader that was found, or lost, after the task started. */
 void setReader(bool hasReader);
+/**
+ * Queue a command for the network task. A Tap that has waited longer than TAP_FRESH_MS when its turn comes (the
+ * Wi-Fi was down, say) is not sent: it is answered as failed, so a spool never moves long after it was tapped.
+ */
 void send(const Command &command);
+constexpr uint32_t TAP_FRESH_MS = 8000;
 /** A result waiting for the screen, if any. */
 bool receive(Result &out);
 Status status();

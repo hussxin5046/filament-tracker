@@ -27,7 +27,9 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace {
 
-constexpr uint32_t TAP_ANSWER_MS = 25000;  // longer than the network task waits for the server
+// The network task answers every tap it is given: done, refused, or dropped as too old (net::TAP_FRESH_MS). This
+// is only for when it cannot answer at all, with the Wi-Fi down. A tap given up on here is never sent later.
+constexpr uint32_t TAP_ANSWER_MS = 45000;
 constexpr uint32_t FIND_STALE_MS = 60000;  // a lit spool is forgotten after a minute without the server
 constexpr uint32_t READER_RETRY_MS = 5000; // how often a missing reader is looked for again
 
@@ -184,7 +186,7 @@ void handle(net::Result &result) {
 /** A tag was held to the reader: it is sent to the server, which tags the spool in or out. */
 void sendTap(const char *uid, const char *blocks) {
   const net::Phase phase = net::status().phase;
-  if (phase != net::Phase::Online && phase != net::Phase::Offline) {
+  if ((phase != net::Phase::Online && phase != net::Phase::Offline) || WiFi.status() != WL_CONNECTED) {
     Serial.printf("Tap: %s, but the reader is not set up or not on Wi-Fi yet\n", uid);
     cue::play(cue::Sound::Refused);
     return;

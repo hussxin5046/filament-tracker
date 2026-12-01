@@ -13,6 +13,8 @@
 #include <string.h>
 #include <time.h>
 
+#include <atomic>
+
 #include "certs.h"
 
 #ifndef WB_BOARD
@@ -35,7 +37,7 @@ namespace net {
 namespace {
 
 store::Settings settings;
-bool readerPresent = false;
+std::atomic<bool> readerPresent{false};  // written by the screen's task when a reader turns up later
 QueueHandle_t commands;
 QueueHandle_t results;
 SemaphoreHandle_t lock;
@@ -467,6 +469,11 @@ void task(void *) {
     const uint32_t wait = settings.token[0] && nextPoll > now ? nextPoll - now : (settings.token[0] ? 0 : 1000);
     Command command;
     if (xQueueReceive(commands, &command, pdMS_TO_TICKS(wait)) == pdTRUE) {
+      if (command.type == CommandType::Tap && millis() - command.at > TAP_FRESH_MS) {
+        // It waited too long (no Wi-Fi, or a slow request before it): the person has walked away by now.
+        post(ResultType::Tag, false, "That took too long. Tap again");
+        continue;
+      }
       switch (command.type) {
         case CommandType::Pair: pair(command.arg); nextPoll = 0; break;
         case CommandType::Browse:
@@ -513,7 +520,11 @@ void start(const store::Settings &initial, bool hasReader) {
 
 void setReader(bool hasReader) { readerPresent = hasReader; }
 
-void send(const Command &command) { xQueueSend(commands, &command, 0); }
+void send(const Command &command) {
+  Command stamped = command;
+  stamped.at = millis();
+  xQueueSend(commands, &stamped, 0);
+}
 
 bool receive(Result &out) { return results && xQueueReceive(results, &out, 0) == pdTRUE; }
 
