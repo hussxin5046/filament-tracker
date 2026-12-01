@@ -25,6 +25,12 @@
 #define WB_PANEL "unknown"
 #endif
 
+// What the server records as the board, and matches firmware to. A CYD's is made from its size and panel; a
+// board with no screen names itself with WB_MODEL.
+#ifndef WB_MODEL
+#define WB_MODEL "cyd-" WB_BOARD "-" WB_PANEL
+#endif
+
 namespace net {
 namespace {
 
@@ -194,7 +200,7 @@ void unauthorized() {
 void pair(const char *code) {
   setStatus(Phase::Pairing);
   char body[200];
-  snprintf(body, sizeof body, "{\"code\":\"%s\",\"model\":\"cyd-%s-%s%s\",\"version\":\"%s\"}", code, WB_BOARD, WB_PANEL, readerPresent ? "+pn532" : "", WB_VERSION);
+  snprintf(body, sizeof body, "{\"code\":\"%s\",\"model\":\"%s%s\",\"version\":\"%s\"}", code, WB_MODEL, readerPresent ? "+pn532" : "", WB_VERSION);
   settings.token[0] = '\0';
   const int status = request("POST", "/api/device/pair", body);
   if (status <= 0 || status >= 500 || status == 429) {
@@ -504,6 +510,8 @@ void start(const store::Settings &initial, bool hasReader) {
   // the watchdog restarted the board (seen on a real board). At the same priority the two take turns.
   xTaskCreatePinnedToCore(task, "wb-net", 12288, nullptr, tskIDLE_PRIORITY, nullptr, 0);
 }
+
+void setReader(bool hasReader) { readerPresent = hasReader; }
 
 void send(const Command &command) { xQueueSend(commands, &command, 0); }
 

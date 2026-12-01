@@ -18,14 +18,16 @@ type Stage =
   | { kind: 'ready' }
   | { kind: 'working'; step: string; percent: number | null }
   /** Flashed and, when asked, set up: `connected` once the display has paired with this server. */
-  | { kind: 'done'; version: string; name: string | null; connected: boolean }
+  | { kind: 'done'; version: string; name: string | null; connected: boolean; screenless: boolean }
   /** Flashed, but the board did not take its set-up over USB: finish from a phone with this code. */
-  | { kind: 'phone'; version: string; name: string; code: string; server: string; why: string }
+  | { kind: 'phone'; version: string; name: string; code: string; server: string; why: string; screenless: boolean }
   | { kind: 'failed'; message: string };
 
 /** Web Serial is only in Chromium browsers on a computer: Chrome, Edge, Opera. */
 const canFlash = () => typeof navigator !== 'undefined' && 'serial' in navigator;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** A tag reader with no screen: it cannot show a set-up network or take a code, so it is always set up over USB. */
+const hasNoScreen = (model: string) => model.startsWith('esp32-reader');
 
 /**
  * Sends the set-up line to a board that has just been flashed and waits for its answer ("WBSETUP OK" or
@@ -82,7 +84,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
   const { wsPath } = useWorkspace();
   const [model, setModel] = useState('');
   const [eraseAll, setEraseAll] = useState(true);
-  const [setUp, setSetUp] = useState(true);
+  const [setUpChosen, setSetUp] = useState(true);
   const [name, setName] = useState('');
   const [locationId, setLocationId] = useState('');
   const [ssid, setSsid] = useState('');
@@ -102,6 +104,8 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
 
   const working = stage.kind === 'working';
   const build = firmware.data?.builds.find((b) => b.model === model);
+  const screenless = hasNoScreen(model);
+  const setUp = setUpChosen || screenless;
   const passwordOk = password.length === 0 || (password.length >= 8 && password.length <= 63);
   // What still stops the button, said under it rather than leaving it greyed out without a reason.
   const missing = !setUp ? null : !name.trim() ? 'Give the display a name' : !ssid.trim() ? 'Enter the Wi-Fi name' : !passwordOk ? 'A Wi-Fi password has 8 to 63 characters' : null;
@@ -153,7 +157,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
         );
       }
       // The family, not the description: a CYD's chip describes itself as e.g. "ESP32-D0WD-V3 (revision 3)".
-      if (loader.chip.CHIP_NAME !== 'ESP32') throw new Error(`That board is an ${chip}, not the ESP32 a CYD has. Check the port you chose.`);
+      if (loader.chip.CHIP_NAME !== 'ESP32') throw new Error(`That board is an ${chip}, not the ESP32 this firmware is for. Check the port you chose.`);
 
       update(eraseAll ? 'Erasing the board' : 'Writing the firmware', eraseAll ? null : 0);
       await loader.writeFlash({
@@ -175,7 +179,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
     }
 
     if (!setUp) {
-      if (!cancelled.current) setStage({ kind: 'done', version, name: null, connected: false });
+      if (!cancelled.current) setStage({ kind: 'done', version, name: null, connected: false, screenless });
       return;
     }
     try {
@@ -187,7 +191,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
       const refused = await sendSetup(port, line);
       setPassword('');
       if (refused) {
-        if (!cancelled.current) setStage({ kind: 'phone', version, name: created.name, code: pairing.code, server: pairing.server, why: refused });
+        if (!cancelled.current) setStage({ kind: 'phone', version, name: created.name, code: pairing.code, server: pairing.server, why: refused, screenless });
         return;
       }
       update('Joining the Wi-Fi and connecting');
@@ -196,11 +200,11 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
         await sleep(3000);
         const devices = await api.get<Device[]>(wsPath('/devices')!);
         if (devices.find((d) => d.id === created.id)?.paired) {
-          setStage({ kind: 'done', version, name: created.name, connected: true });
+          setStage({ kind: 'done', version, name: created.name, connected: true, screenless });
           return;
         }
       }
-      if (!cancelled.current) setStage({ kind: 'done', version, name: created.name, connected: false });
+      if (!cancelled.current) setStage({ kind: 'done', version, name: created.name, connected: false, screenless });
     } catch (error) {
       fail(error);
     }
@@ -242,7 +246,16 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
               ? 'It restarts and shows the name and password of its own Wi-Fi network. Add it here to get a set-up code, and follow the steps on its screen.'
               : stage.connected
                 ? `${stage.name} is set up and connected. You can unplug it from the computer and fix it in place.`
-                : `${stage.name} has its set-up but has not connected yet. Check the Wi-Fi name and password; its card below turns to Connected once it does. If it never does, use Set up again on the display and set it up from a phone.`}
+                : stage.screenless
+                  ? `${stage.name} has its set-up but has not connected yet. Check the Wi-Fi name and password; its card below turns to Connected once it does. If it never does, remove it below and flash it again.`
+                  : `${stage.name} has its set-up but has not connected yet. Check the Wi-Fi name and password; its card below turns to Connected once it does. If it never does, use Set up again on the display and set it up from a phone.`}
+          </Muted>
+        </div>
+      ) : stage.kind === 'phone' && stage.screenless ? (
+        <div className={styles.general}>
+          <strong>Firmware {stage.version} is on the reader, but it did not take its set-up over USB.</strong>
+          <Muted>
+            {stage.why}. A reader with no screen can only be set up over USB: remove {stage.name} below, leave the reader plugged in and flash it again.
           </Muted>
         </div>
       ) : stage.kind === 'phone' ? (
@@ -263,7 +276,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
             “USB-SERIAL CH340”). It takes a minute or two. Firmware {firmware.data.version}.
           </Muted>
           <FormGrid>
-            <SelectField label="Board" value={model} onChange={setModel} disabled={working} hint="Printed on the board or its listing. If the colours look wrong afterwards, flash the other 2.8 inch kind.">
+            <SelectField label="Board" value={model} onChange={setModel} disabled={working} hint={screenless ? 'A plain ESP32 dev board wired to a PN532 tag reader, with no screen.' : 'Printed on the board or its listing. If the colours look wrong afterwards, flash the other 2.8 inch kind.'}>
               {firmware.data.builds.map((b) => (
                 <option key={b.model} value={b.model}>
                   {b.name}
@@ -280,15 +293,15 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
           />
           <Checkbox
             label="Set it up over USB too"
-            hint="Adds the display here and sends it your Wi-Fi and a set-up code over the cable, so no phone is needed."
+            hint={screenless ? 'A reader with no screen is always set up over the cable.' : 'Adds the display here and sends it your Wi-Fi and a set-up code over the cable, so no phone is needed.'}
             checked={setUp}
-            disabled={working}
+            disabled={working || screenless}
             onChange={setSetUp}
           />
           {setUp && (
             <FormGrid>
-              <TextField label="Name" value={name} onChange={setName} placeholder="Rack A display" maxLength={80} disabled={working} hint="Where it hangs, so you can tell displays apart." />
-              <SelectField label="Shows" value={locationId} onChange={setLocationId} disabled={working} hint="You can change this at any time.">
+              <TextField label="Name" value={name} onChange={setName} placeholder={screenless ? 'X1C reader' : 'Rack A display'} maxLength={80} disabled={working} hint="Where it hangs, so you can tell displays apart." />
+              <SelectField label={screenless ? 'Puts spools away in' : 'Shows'} value={locationId} onChange={setLocationId} disabled={working} hint="You can change this at any time.">
                 <option value="">Choose later</option>
                 {locations.map((location) => (
                   <option key={location.id} value={location.id}>

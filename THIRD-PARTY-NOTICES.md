@@ -24,7 +24,8 @@ them where the browser has no reader of its own. "QR Code" is a registered trade
 
 The location display firmware (`firmware/cyd/`) is built on the Arduino core for the ESP32 (LGPL-2.1, Espressif) and
 uses LVGL (MIT), TFT_eSPI (FreeBSD and MIT, Bodmer), XPT2046_Touchscreen (MIT, Paul Stoffregen), ArduinoJson (MIT,
-Benoit Blanchon), WiFiManager (MIT, tzapu) and the Adafruit PN532 library (BSD). Its tests use Unity (MIT,
+Benoit Blanchon), WiFiManager (MIT, tzapu) and the Adafruit PN532 library (BSD). The build for a tag reader with no
+screen also uses the Adafruit NeoPixel library (LGPL-3.0) for its status light. Its tests use Unity (MIT,
 ThrowTheSwitch). The root certificates in `firmware/cyd/src/app/certs.h` come from the Mozilla CA bundle (MPL-2.0).
 
 Spool tags are written in the OpenSpool format (https://github.com/spuder/OpenSpool). The format was followed from

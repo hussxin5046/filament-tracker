@@ -71,6 +71,8 @@ struct Result {
 
 /** Start the task. `settings` is copied; `hasReader` is reported to the server with each poll. */
 void start(const store::Settings &settings, bool hasReader);
+/** A reader that was found, or lost, after the task started. */
+void setReader(bool hasReader);
 void send(const Command &command);
 /** A result waiting for the screen, if any. */
 bool receive(Result &out);
