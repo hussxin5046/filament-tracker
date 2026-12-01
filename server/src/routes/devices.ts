@@ -11,7 +11,7 @@ import { isStickerTag } from '@/integrations/spoolMatch';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { describeActivity, logSystemActivity } from '@/services/activity';
-import { boardOf, buildFor, checkFirmwareNow, compareVersions, firmwareFile, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
+import { boardOf, buildFor, hasNoScreen, checkFirmwareNow, compareVersions, firmwareFile, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
 import { buildOverview, displayOnline as isOnline, displayPrinter, displayRow, forDisplay, itemSelect, locationTree, MAX_ROWS, POLL_SECONDS } from '@/services/deviceOverview';
 import { isSpoolKey, itemForKey, readTagKey, readUid, spoolKey, tagIdFor } from '@/services/deviceTags';
 import { endFind, findForDevice, isSought } from '@/services/find';
@@ -438,6 +438,9 @@ const tapInput = z.object({
  * this one) is taken out and is "on the move" until it is put away or a printer reports it loaded; any other is
  * put away here. Answers like the lookup above, with `message` saying what was done.
  *
+ * A reader with no screen that has a printer beside it marks the spool as the next one going into that printer
+ * instead, the same as `/insert`.
+ *
  * `:uid` is the chip's UID. With a Bambu Lab spool the display also sends the tag's data, and the spool is known
  * by the id read from it; every later call for that tag uses the key in the answer's `uid`.
  */
@@ -475,6 +478,17 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
 
   let tree = await locationTree(prisma, workspaceId);
   let message = '';
+  if (device.canWrite && hasNoScreen(device.model) && device.machineId && device.machine) {
+    // A reader with no screen beside a printer has no "Into the printer" button to press, so the tap is that
+    // button: the spool is the next one going into the printer, whatever location the reader was given.
+    const expiresAt = armPendingSpool(workspaceId, device.machineId, item);
+    if (expiresAt === null) throw new HttpError(409, `${device.machine.name} is not reporting right now, so Wrkbench cannot see a spool go in`);
+    await logChange(device, 'printer.pending', `Tapped ${item.name} to go into ${device.machine.name} next`, item.id);
+    const shown = knownTag(device, key, item, tree);
+    // `here` is what the reader's light and tune go by: this tap counts as putting the spool in.
+    res.json({ ...shown, item: { ...shown.item, here: true }, expiresAt, message: `Put it into ${forDisplay(device.machine.name)} in the next 2 minutes` });
+    return;
+  }
   if (device.canWrite && device.locationId) {
     const place = tree.byId.get(device.locationId)?.name ?? 'this location';
     const keptHere = item.locationId !== null && tree.subtree(device.locationId).includes(item.locationId);

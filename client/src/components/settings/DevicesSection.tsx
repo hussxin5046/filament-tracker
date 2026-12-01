@@ -97,6 +97,8 @@ export function DevicesSection({ catalog }: { catalog: Catalog }) {
 
       {devices.data.map((device) => {
         const pairing = pairings[device.id];
+        // A tag reader with no screen has no buttons, so a tap does the whole job: the hints say what a tap does.
+        const screenless = device.model.startsWith('esp32-reader');
         return (
           <div key={device.id} className={styles.general}>
             <div className={styles.bridgeHead}>
@@ -131,7 +133,7 @@ export function DevicesSection({ catalog }: { catalog: Catalog }) {
                 value={device.locationId ?? ''}
                 onChange={(value) => update(device, { locationId: value || null }, 'Location changed')}
                 disabled={!canEdit || busy}
-                hint="Items in this location and the ones inside it."
+                hint={screenless ? 'Where a tapped spool is put away, when no printer is chosen beside it.' : 'Items in this location and the ones inside it.'}
               >
                 <option value="">No location yet</option>
                 {locations.map((location) => (
@@ -145,7 +147,7 @@ export function DevicesSection({ catalog }: { catalog: Catalog }) {
                 value={device.machineId ?? ''}
                 onChange={(value) => update(device, { machineId: value || null }, 'Printer changed')}
                 disabled={!canEdit || busy}
-                hint="For “going into the printer” when a spool is tapped."
+                hint={screenless ? 'A tapped spool is marked as the next one going into this printer.' : 'For “going into the printer” when a spool is tapped.'}
               >
                 <option value="">None</option>
                 {catalog.machines.map((machine) => (
@@ -157,7 +159,11 @@ export function DevicesSection({ catalog }: { catalog: Catalog }) {
             </FormGrid>
             <Checkbox
               label="Allow changes from this display"
-              hint="Tapping a tag may put the spool away here, mark it for the printer, or link a new sticker. Off: the display only shows things."
+              hint={
+                screenless
+                  ? 'Tapping a tag may mark the spool for the printer, or put it away here. Off: taps change nothing.'
+                  : 'Tapping a tag may put the spool away here, mark it for the printer, or link a new sticker. Off: the display only shows things.'
+              }
               checked={device.canWrite}
               disabled={!canEdit || busy}
               onChange={(canWrite) =>

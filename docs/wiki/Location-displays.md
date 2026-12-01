@@ -218,25 +218,30 @@ It has no screen to show a set-up network or to type a code on, so it is flashed
 
 1. Plug the board into a computer and open Wrkbench in **Chrome or Edge**.
 2. In **Settings**, **Displays**, choose **Flash a new display**.
-3. For **Board** choose **Tag reader with no screen (ESP32 dev board)**. Give it a name, choose the location it puts spools away in, and enter your Wi-Fi name and password.
+3. For **Board** choose **Tag reader with no screen (ESP32 dev board)**. Give it a name, choose a location, and enter your Wi-Fi name and password. The location is where it puts spools away; a reader that goes beside a printer does not use it.
 4. Press **Connect, flash and set up**.
 
 Its card turns to **Connected** within a minute or two. To move it to another Wi-Fi or another workspace, or after it was removed in Settings, flash it again the same way.
 
-Then, on its card, choose the **Printer beside it** if you fitted a status light.
+Then, on its card, choose the **Printer beside it** if the reader sits at a printer. That decides what a tap does (below), and it is the printer a status light shows.
 
 ### Using it
 
-Hold a spool to the reader, by its sticker or a Bambu Lab spool's own tag. A tap does what it does on a display: a spool kept in the reader's location is taken out and is [on the move](#on-the-move); any other spool is put away in the reader's location. See [A tap tags the spool in or out](#a-tap-tags-the-spool-in-or-out).
+Hold a spool to the reader, by its sticker or a Bambu Lab spool's own tag. What a tap does depends on whether a **Printer beside it** is chosen on the reader's card:
+
+- **At a printer** (a printer is chosen): the spool is marked as the next one going into that printer, the same as [scan, then insert](Spool-tags.md#scan-then-insert). Put it in within two minutes and Wrkbench loads it into the slot the printer reports. The spool is not moved to the reader's location, so the reader needs none. Every tap does this: tapping again starts the two minutes again.
+- **At a shelf** (no printer is chosen): a tap does what it does on a display. A spool kept in the reader's location is taken out and is [on the move](#on-the-move); any other spool is put away in the reader's location. See [A tap tags the spool in or out](#a-tap-tags-the-spool-in-or-out).
+
+So a spool taken out at a shelf's display and carried to the printer is tapped on the printer's reader, then put in.
 
 | What happened | Buzzer | Light | Status light |
 | --- | --- | --- | --- |
 | The tag was read | A tick | | |
-| Put away here | Two notes going up | One long flash | Green |
+| Put away here, or marked for the printer | Two notes going up | One long flash | Green |
 | Taken out | Two notes going down | Two flashes | White |
 | Nothing was changed | Three low notes | Three quick flashes | Red |
 
-Nothing is changed when Wrkbench does not know the tag, when **Allow changes from this display** is off, when the reader has no location, or when Wrkbench cannot be reached. A Bambu Lab spool that is not in stock yet still leaves its notice in **Inventory**, where you sort it out.
+Nothing is changed when Wrkbench does not know the tag, when **Allow changes from this display** is off, when the reader has neither a printer beside it nor a location, when the printer beside it is not reporting, or when Wrkbench cannot be reached. A Bambu Lab spool that is not in stock yet still leaves its notice in **Inventory**, where you sort it out.
 
 Between taps the lights show how the reader is doing:
 
@@ -255,7 +260,7 @@ While the reader is ready, the status light shows the **Printer beside it** in t
 
 ### What it cannot do
 
-There are no buttons, so it cannot link a new sticker to an item, write a sticker, mark a spool as going into the printer, or undo a tap: tap the spool again, or do these in Wrkbench or at a display. You rarely need to mark a spool for the printer: a spool taken out is matched to the printer when it is loaded (see [Into a printer](#into-a-printer)).
+There are no buttons, so it cannot link a new sticker to an item, write a sticker, or undo a tap: do these in Wrkbench or at a display. A reader with a printer beside it cannot put a spool away or take it out, and one without cannot mark a spool for a printer.
 
 A printable case for it is in the project's files, under hardware, reader-case.
 
@@ -285,6 +290,6 @@ A display has its own key, separate from any member's sign-in. With it, it can r
 - **Bambu Lab tags read on real hardware.** A new Bambu Lab spool that no printer had seen was read, showed **Not in stock yet**, and was sorted out from **Inventory**. Still to try: tap a spool the printer has already recognised, to check it is matched without help. Spools on the move and matching them to a printer were checked by sending Wrkbench what a display sends. If that spool shows **Not in stock yet**, the id on the tag is not the one the printer reports; link the tag to its spool once with **Sort it out** in **Inventory** and it is known from then on.
 - **Writing stickers works on a real display** with firmware 0.5.0: a new sticker linked to a spool on the display was written, and a Zebra TC56 read it back in Wrkbench. **Check for new firmware** and **Update to** brought that firmware to the display. Still to try: **Write sticker** on an older sticker, and pulling a sticker away part way through a write.
 - **Finding a spool has not been tried on a real display yet.** It was checked by sending Wrkbench what a display sends and reading what it would be told to show, and the firmware was built and its reading of that answer tested. Still to try on real hardware: how the lit row looks across a room, and touching it.
-- **The tag reader with no screen has not tagged a spool in or out on real hardware yet.** On an ESP32 dev board with a PN532 it starts, finds the tag reader, reads a sticker's id and refuses a bad set-up over USB. Still to try on real hardware: setting it up and tagging a spool in and out, a Bambu Lab spool's own tag, the buzzer and the status light, and setting it up from **Flash a new display**, which lists it once firmware that includes it has been published.
+- **The tag reader with no screen has not tagged a spool in or out on real hardware yet.** On an ESP32 dev board with a PN532 it starts, finds the tag reader, reads a sticker's id and refuses a bad set-up over USB. It has been set up from **Flash a new display** and has looked a tapped spool up in Wrkbench. Still to try on real hardware: marking a spool for a printer, tagging a spool in and out, a Bambu Lab spool's own tag, the buzzer and the status light.
 - The display asks for updates every 10 seconds; when nothing changed the answer is a few bytes.
 - On your own server, `DEVICES_ENABLED=false` switches displays off and `DEVICE_MAX_PER_WORKSPACE` changes the limit of five. See [Self-hosting](Self-hosting.md).

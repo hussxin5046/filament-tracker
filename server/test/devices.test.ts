@@ -295,6 +295,31 @@ describe('tapping a tag on the display', () => {
     expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'Dry box', summary: 'Tapped Needs a tag to go into X1C next' } })).toBe(1);
   });
 
+  it('marks a spool for the printer when it is tapped on a reader with no screen', async () => {
+    // The reader has the printer beside it and a location too: the printer wins, and the spool is not moved.
+    const made = await app.call('POST', ws('/devices'), admin, { name: 'X1C reader', locationId: loc.bin });
+    await app.call('PATCH', ws(`/devices/${made.body!.id as string}`), admin, { machineId });
+    const code = (made.body!.pairing as { code: string }).code;
+    const reader = (await app.call('POST', '/device/pair', '', { code, model: 'esp32-reader+pn532', version: '0.5.1' })).body!.token as string;
+    const before = await prisma.item.findFirstOrThrow({ where: { workspaceId, name: 'Needs a tag' } });
+
+    const tapped = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(tapped.status).toBe(200);
+    expect(tapped.body).toMatchObject({ known: true, message: 'Put it into X1C in the next 2 minutes', item: { here: true } });
+    expect(Number(tapped.body?.expiresAt)).toBeGreaterThan(Date.now() + 100_000);
+    expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'X1C reader', summary: 'Tapped Needs a tag to go into X1C next' } })).toBe(1);
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: before.id } });
+    expect([after.locationId, after.outSince]).toEqual([before.locationId, before.outSince]);
+
+    // A display with a screen and the same printer still tags the spool in or out: marking it is a button there.
+    const onDisplay = await app.call('POST', '/device/tag/11223344/tap', token, {});
+    expect(String(onDisplay.body?.message)).toMatch(/^(Put away|Taken out)/);
+
+    // With no printer beside it the reader goes back to putting the spool away.
+    await app.call('PATCH', ws(`/devices/${made.body!.id as string}`), admin, { machineId: null });
+    expect((await app.call('POST', '/device/tag/11223344/tap', reader, {})).body).toMatchObject({ message: expect.stringMatching(/^Put away in /) });
+  });
+
   it('shows the status of the printer beside it', async () => {
     // The simulated X1C is printing bracket_v3: 37 %, 94 minutes left, layer 112 of 300, AMS 1 slot 1 feeding.
     const { body } = await app.call('GET', '/device/overview', token);
