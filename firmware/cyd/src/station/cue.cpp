@@ -5,7 +5,8 @@
 
 // The light: GPIO 2 is the blue one most ESP32 dev boards carry. The buzzer is optional (a passive piezo between
 // its pin and GND); -1 leaves it out. So is the status light: one or more WS2812 ("NeoPixel") lights in a row on
-// one data pin, all showing the same colour.
+// one data pin. All show the same colour, except that the end of a row of three or more is the workshop's signal
+// while the reader is ready (wb::readyLights). A single light on the pin is the first of the row: the printer.
 #ifndef WB_LED_PIN
 #define WB_LED_PIN 2
 #endif
@@ -72,19 +73,34 @@ constexpr Sequence sequence(const Step (&steps)[N], uint32_t colour) {
 Sequence idleNow = sequence(BUSY, DIM);
 Sequence playing = {nullptr, 0, 0};
 uint32_t readyColour = DIM;
-uint32_t shown = 0xFF000000;  // not a colour: nothing sent to the status light yet
+wb::Workshop signalNow = wb::Workshop::None;
+uint32_t signalSince = 0;  // when the ready light, or its signal, last began
+wb::LightColours shown = {0xFF000000, 0xFF000000};  // not a colour: nothing sent to the status light yet
 size_t at = 0;
 uint32_t stepEnds = 0;
 bool started = false;
 
+/** Sends colours to the status light, only when they changed. */
+void paint(const wb::LightColours &colours) {
+  if (!pixels || (colours.printer == shown.printer && colours.workshop == shown.workshop)) return;
+  pixels->fill(colours.printer);
+  const uint16_t end = wb::workshopLights(WB_LIGHT_COUNT);
+  if (end) pixels->fill(colours.workshop, WB_LIGHT_COUNT - end, end);  // a count of 0 would mean all of them
+  pixels->show();
+  shown = colours;
+}
+
+bool showingReady() { return !playing.steps && idleNow.steps == READY; }
+
+void paintReady() { paint(wb::readyLights(WB_LIGHT_COUNT, readyColour, signalNow, millis() - signalSince)); }
+
 void apply(const Step &step) {
   digitalWrite(WB_LED_PIN, step.light ? WB_LED_ON : !WB_LED_ON);
-  const Sequence &current = playing.steps ? playing : idleNow;
-  const uint32_t colour = step.light ? (current.steps == READY ? readyColour : current.colour) : 0;
-  if (pixels && colour != shown) {
-    pixels->fill(colour);
-    pixels->show();
-    shown = colour;
+  if (showingReady()) {
+    paintReady();
+  } else {
+    const uint32_t colour = step.light ? (playing.steps ? playing : idleNow).colour : 0;
+    paint({colour, colour});
   }
   if (WB_BUZZER_PIN >= 0) ledcWriteTone(BUZZER_CHANNEL, step.hz);
   stepEnds = millis() + step.ms;
@@ -92,6 +108,7 @@ void apply(const Step &step) {
 
 void restart(Sequence next, bool once) {
   if (once) playing = next;
+  if (showingReady()) signalSince = millis();
   at = 0;
   apply(next.steps[0]);
 }
@@ -114,10 +131,13 @@ void begin() {
   restart(idleNow, false);
 }
 
-void ready(uint32_t colour) {
-  if (colour == readyColour) return;
+void ready(uint32_t colour, wb::Workshop signal) {
   readyColour = colour;
-  if (started && !playing.steps && idleNow.steps == READY) restart(idleNow, false);
+  if (signal != signalNow) {
+    signalNow = signal;
+    signalSince = millis();
+  }
+  if (started && showingReady()) paintReady();
 }
 
 void idle(Idle state) {
@@ -147,7 +167,10 @@ void play(Sound sound) {
 }
 
 void tick() {
-  if (!started || static_cast<int32_t>(millis() - stepEnds) < 0) return;
+  if (!started) return;
+  // The workshop's signal blinks to a time of its own, not the steps'.
+  if (showingReady()) paintReady();
+  if (static_cast<int32_t>(millis() - stepEnds) < 0) return;
   at++;
   if (playing.steps) {
     if (at < playing.count) return apply(playing.steps[at]);

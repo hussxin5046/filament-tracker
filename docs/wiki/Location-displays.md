@@ -186,14 +186,14 @@ A spool that carries the printer's own tag cannot be given a sticker from the di
 
 ## A tag reader with no screen
 
-Where a screen is not needed, beside a machine say, a plain ESP32 board and a tag reader do the tagging in and out on their own. Wrkbench treats it as a display: it is added, updated and removed in **Settings**, **Displays**, has a location and can have a **Printer beside it**, and counts towards the five a workspace can have. In place of the screen it answers with a light, and with a buzzer and a coloured status light if you fit them.
+Where a screen is not needed, beside a machine say, a plain ESP32 board and a tag reader do the tagging in and out on their own. Wrkbench treats it as a display: it is added, updated and removed in **Settings**, **Displays**, has a location and can have a **Printer beside it**, and counts towards the five a workspace can have. In place of the screen it answers with a light, and with a buzzer and a coloured status light if you fit them. The status light also shows when anything in the workshop is low on stock or overdue for maintenance, and it [works without the tag reader](#a-status-light-without-a-tag-reader) too.
 
 ### What to buy
 
 - **An ESP32 dev board** with an ESP32-WROOM-32 module, often sold as "ESP32 DevKit" (30 or 38 pins). Boards with a different chip, such as the ESP32-C3 or ESP32-S3, need firmware of their own and are not supported yet.
-- **A PN532 NFC module** set to **I2C**, as for a display, and four jumper wires.
+- **A PN532 NFC module** set to **I2C**, as for a display, and four jumper wires. Leave it out if you only want a [status light](#a-status-light-without-a-tag-reader).
 - **Optional, a buzzer**: a small passive piezo buzzer.
-- **Optional, a status light**: one WS2812 light (sold as "NeoPixel"), on its little round board.
+- **Optional, a status light**: a stick of eight WS2812 lights (sold as "NeoPixel"). One light on a little round board works too, but shows only the printer, never the yellow for low stock and maintenance.
 - A USB cable and a USB power supply.
 
 ### Wiring
@@ -209,6 +209,13 @@ Where a screen is not needed, beside a machine say, a plain ESP32 board and a ta
 | Status light | 5V (or VCC) | VIN (5V) |
 | Status light | GND | GND |
 | Status light | DIN (data in) | GPIO 4 |
+
+A stick of eight is wired with the same three wires as a single light:
+
+- Connect GPIO 4 to the end marked **DIN**. Leave the other end, marked **DOUT**, empty: a stick wired from that end stays dark.
+- If the stick has two GND pads, either will do.
+- Its power comes from the board's VIN pin, so from the USB supply. The firmware keeps the lights dim for that reason.
+- The two lights farthest from **DIN** are the ones that show low stock and maintenance.
 
 The board's own small light (on GPIO 2 on most boards) is used too, so the reader works with nothing but the tag reader fitted. A reader wired up after the board was powered is found within a few seconds.
 
@@ -247,10 +254,10 @@ Between taps the lights show how the reader is doing:
 
 | Light | Status light | What it means |
 | --- | --- | --- |
-| Steady | The printer's colour (below) | Ready |
+| Steady | The printer's colour, with yellow for the workshop (both below) | Ready |
 | Quick blink | Dim white | Joining the Wi-Fi, waiting for Wrkbench, or installing firmware |
 | A short flash every two seconds | Purple | It cannot reach Wrkbench |
-| Two flashes, then a pause | Purple | The tag reader is not answering: check its wiring and its I2C switches |
+| Two flashes, then a pause | Purple | The tag reader did not answer when the board started, though this board has had one: check its wiring and its I2C switches |
 | Slow blink | Purple | It needs setting up: flash it again from Settings |
 | Flicker | White | Someone pressed **Where is it?** for a spool kept here. Tap that spool to take it out |
 
@@ -258,15 +265,40 @@ Between taps the lights show how the reader is doing:
 
 While the reader is ready, the status light shows the **Printer beside it** in the colours a display uses for its dot: blue while it works, green when idle or finished, orange when paused or warning, red when it has stopped or reports a fault. It is a dim white when the printer is not reporting or no printer is chosen. It follows the printer within about 10 seconds.
 
+### The status light and the workshop
+
+While the reader is ready, yellow on the status light means something in the workshop needs you. It counts the whole workspace, not only the reader's location:
+
+| What needs you | A stick of eight | One or two lights |
+| --- | --- | --- |
+| At least one item is low on stock | The last two lights are steady yellow | One short yellow flash every 10 seconds |
+| At least one maintenance task is overdue | The last two lights blink yellow slowly | Two short yellow flashes every 10 seconds |
+| Neither | No yellow: the whole stick shows the printer | No yellow |
+
+- When both are true, it shows the overdue maintenance.
+- When the printer has stopped or reports a fault, the whole stick is red and the yellow waits until that is cleared.
+- Low stock means below the item's minimum, as in the reorder list. Archived items and offcuts are not counted.
+- It can take a little over a minute to change after you restock or log the maintenance.
+- **The firmware is made for a stick of eight.** A single light is the first of the eight, so it shows the printer and never the yellow. The column for one or two lights is for firmware you build yourself with that number set: see [firmware/README.md](../../firmware/README.md).
+
+### A status light without a tag reader
+
+The board works as a status light on its own. Leave the tag reader out, wire the stick, then flash it and set it up in the same way, choosing **Tag reader with no screen (ESP32 dev board)**. Choose a **Printer beside it** to see that printer's colours; the yellow needs nothing chosen.
+
+- With no tag reader it goes straight to the ready colours. **Where is it?** still makes it flicker for a spool kept in its location, but there is no reader to tap the spool on.
+- It keeps looking for a tag reader every five seconds, so you can add one later without setting it up again.
+- Once it has found a tag reader, it remembers. If the reader does not answer the next time the board starts, the light gives the two purple flashes instead of carrying on as a plain light. A reader that comes loose while the board is running is only noticed when the board restarts.
+- To go back to a plain light after taking the reader off, flash the board again from **Settings**, **Displays**. That clears what it remembers.
+
 ### What it cannot do
 
 There are no buttons, so it cannot link a new sticker to an item, write a sticker, or undo a tap: do these in Wrkbench or at a display. A reader with a printer beside it cannot put a spool away or take it out, and one without cannot mark a spool for a printer.
 
-A printable case for it is in the project's files, under hardware, reader-case.
+A printable case for it is in the project's files, under hardware, reader-case. It has a place for a single round light, not for a stick of eight.
 
 ## What the display can do
 
-A display has its own key, separate from any member's sign-in. With it, it can read the items, locations and amounts of its workspace. While **Allow changes** is on, it can also take a tapped spool out of its location or put it away there, take out the spool someone is looking for there, mark a spool for its printer and link tags to items kept in its location. It can also write a spool's sticker on its reader. It cannot change amounts, delete anything or reach any other part of Wrkbench. If a display is lost, **Remove** it in Settings and its key stops working at once.
+A display has its own key, separate from any member's sign-in. With it, it can read the items, locations and amounts of its workspace. While **Allow changes** is on, it can also take a tapped spool out of its location or put it away there, take out the spool someone is looking for there, mark a spool for its printer and link tags to items kept in its location. It can also write a spool's sticker on its reader. A board with no screen can also read two counts for the whole workspace: how many items are low on stock and how many maintenance tasks are overdue. It gets the numbers only, not which items or tasks they are. A display cannot change amounts, delete anything or reach any other part of Wrkbench. If a display is lost, **Remove** it in Settings and its key stops working at once.
 
 ## Troubleshooting
 
@@ -290,6 +322,6 @@ A display has its own key, separate from any member's sign-in. With it, it can r
 - **Bambu Lab tags read on real hardware.** A new Bambu Lab spool that no printer had seen was read, showed **Not in stock yet**, and was sorted out from **Inventory**. Still to try: tap a spool the printer has already recognised, to check it is matched without help. Spools on the move and matching them to a printer were checked by sending Wrkbench what a display sends. If that spool shows **Not in stock yet**, the id on the tag is not the one the printer reports; link the tag to its spool once with **Sort it out** in **Inventory** and it is known from then on.
 - **Writing stickers works on a real display** with firmware 0.5.0: a new sticker linked to a spool on the display was written, and a Zebra TC56 read it back in Wrkbench. **Check for new firmware** and **Update to** brought that firmware to the display. Still to try: **Write sticker** on an older sticker, and pulling a sticker away part way through a write.
 - **Finding a spool has not been tried on a real display yet.** It was checked by sending Wrkbench what a display sends and reading what it would be told to show, and the firmware was built and its reading of that answer tested. Still to try on real hardware: how the lit row looks across a room, and touching it.
-- **The tag reader with no screen has not tagged a spool in or out on real hardware yet.** On an ESP32 dev board with a PN532 it starts, finds the tag reader, reads a sticker's id and refuses a bad set-up over USB. It has been set up from **Flash a new display** and has looked a tapped spool up in Wrkbench. Still to try on real hardware: marking a spool for a printer, tagging a spool in and out, a Bambu Lab spool's own tag, the buzzer and the status light.
+- **The tag reader with no screen has not tagged a spool in or out on real hardware yet.** On an ESP32 dev board with a PN532 it starts, finds the tag reader, reads a sticker's id and refuses a bad set-up over USB. It has been set up from **Flash a new display** and has looked a tapped spool up in Wrkbench. Still to try on real hardware: marking a spool for a printer, tagging a spool in and out, a Bambu Lab spool's own tag, the buzzer and the status light, including the stick of eight, its yellow for low stock and maintenance, and using it without a tag reader.
 - The display asks for updates every 10 seconds; when nothing changed the answer is a few bytes.
 - On your own server, `DEVICES_ENABLED=false` switches displays off and `DEVICE_MAX_PER_WORKSPACE` changes the limit of five. See [Self-hosting](Self-hosting.md).

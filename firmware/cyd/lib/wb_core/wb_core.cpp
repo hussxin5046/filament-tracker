@@ -130,7 +130,39 @@ bool parseOverview(const char *json, size_t len, Overview &out) {
     out.hasFind = true;
     readItem(sought, out.find);
   }
+  // Older servers do not send this, and it is then no signal.
+  JsonObjectConst attention = doc["attention"];
+  out.attention.low = attention["low"] | 0;
+  out.attention.overdue = attention["overdue"] | 0;
   return true;
+}
+
+Workshop workshopSignal(const Overview &overview) {
+  if (overview.hasPrinter && overview.printer.tone == Tone::Error) return Workshop::None;
+  if (overview.attention.overdue > 0) return Workshop::Overdue;
+  return overview.attention.low > 0 ? Workshop::Low : Workshop::None;
+}
+
+size_t workshopLights(size_t count) {
+  if (count < 3) return 0;
+  return count < 8 ? 1 : count / 4;
+}
+
+LightColours readyLights(size_t count, uint32_t printer, Workshop signal, uint32_t ms) {
+  if (signal == Workshop::None) return {printer, printer};
+  if (workshopLights(count) > 0) {
+    const bool lit = signal == Workshop::Low || ms % 2000 < 1000;
+    return {printer, lit ? WORKSHOP_YELLOW : 0};
+  }
+  // One or two lights: flashes at the end of every ten seconds, with dark around them so they stand out from any
+  // colour of the printer's.
+  constexpr uint32_t EVERY = 10000, FLASH = 200, DARK = 150;
+  const uint32_t flashes = signal == Workshop::Overdue ? 2 : 1;
+  const uint32_t length = flashes * (DARK + FLASH) + DARK;
+  const uint32_t at = ms % EVERY;
+  if (at < EVERY - length) return {printer, printer};
+  const uint32_t colour = (at - (EVERY - length)) % (DARK + FLASH) < DARK ? 0 : WORKSHOP_YELLOW;
+  return {colour, colour};
 }
 
 bool parseTag(const char *json, size_t len, TagInfo &out) {

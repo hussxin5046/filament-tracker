@@ -11,6 +11,7 @@ import { isStickerTag } from '@/integrations/spoolMatch';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { describeActivity, logSystemActivity } from '@/services/activity';
+import { attentionFor } from '@/services/attention';
 import { boardOf, buildFor, checkFirmwareNow, compareVersions, firmwareFile, hasNoScreen, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
 import { buildOverview, displayOnline as isOnline, displayPrinter, displayRow, forDisplay, itemSelect, locationTree, MAX_ROWS, POLL_SECONDS } from '@/services/deviceOverview';
 import { isSpoolKey, itemForKey, readTagKey, readUid, spoolKey, tagIdFor } from '@/services/deviceTags';
@@ -353,7 +354,9 @@ deviceRouter.get('/overview', async (req, res) => {
   const sought = await findForDevice(prisma, device);
   const tree = sought ? await locationTree(prisma, device.workspaceId) : null;
   const find = sought && tree ? displayRow(sought, device.locationId, (id) => tree.byId.get(id)?.name ?? '') : null;
-  const overview = await buildOverview(prisma, device, asked ?? device.locationId, printerBeside(device), update, find);
+  // Only a board with no screen has a status light for these. A display with one gets the same overview as before.
+  const attention = hasNoScreen(device.model) ? await attentionFor(prisma, device.workspaceId) : null;
+  const overview = await buildOverview(prisma, device, asked ?? device.locationId, printerBeside(device), update, find, attention);
   if (typeof req.query.since === 'string' && req.query.since === overview.v) {
     res.status(304).end();
     return;

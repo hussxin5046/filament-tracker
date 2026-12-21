@@ -4,7 +4,10 @@
 // To Wrkbench it is a location display like any other: it pairs with a set-up code, polls the server, sends each
 // tapped tag to the same route and updates its firmware the same way (net.cpp, shared with the display). What
 // differs is what a person sees: the board's light, an optional buzzer and an optional coloured status light
-// (cue.cpp) in place of the screen. The status light shows how the printer chosen as beside it is doing.
+// (cue.cpp) in place of the screen. The status light shows how the printer chosen as beside it is doing, and in
+// yellow whether anything in the workspace is low on stock or overdue for maintenance.
+//
+// The PN532 is optional too: a board that has never found one is a status light and nothing else.
 //
 // With no screen there is nowhere to show a set-up network's password or to type a code, so it is set up over
 // USB only: the web app's flasher sends one line of JSON (Settings, Displays, Flash a new display), at any time.
@@ -35,6 +38,7 @@ constexpr uint32_t READER_RETRY_MS = 5000; // how often a missing reader is look
 
 store::Settings settings;
 bool hasReader = false;
+bool readerSeen = false;  // a reader has been found since this board was set up (kept in flash)
 bool running = false;   // set up, and the network task started
 bool updating = false;
 bool finding = false;   // someone is looking for a spool kept here
@@ -53,6 +57,15 @@ uint32_t printerColour(const wb::Overview &overview) {
     case wb::Tone::Off: break;              // not reporting
   }
   return 0x181818;
+}
+
+/** A reader answered. Remembered, so if it does not answer another time that is a fault, not a board without one. */
+void readerFound() {
+  hasReader = true;
+  reader::start();
+  if (readerSeen) return;
+  readerSeen = true;
+  store::setReaderSeen(true);
 }
 
 /** Whether a Wi-Fi network is saved in the ESP32's own Wi-Fi settings, where set-up over USB puts it. */
@@ -79,6 +92,7 @@ void setUpOverUsb(const char *line, size_t len) {
   settings.insecure = setup.insecure;
   settings.token[0] = '\0';
   store::save(settings);
+  store::setReaderSeen(false);  // set up again: it may be a plain status light from now on
   WiFi.persistent(true);
   WiFi.mode(WIFI_STA);
   WiFi.begin(setup.ssid, setup.password);
@@ -149,7 +163,7 @@ void handle(net::Result &result) {
       finding = lit;
       wb::copyText(findingId, sizeof findingId, lit ? overview->find.id : "");
       updating = false;
-      if (overview) cue::ready(printerColour(*overview));
+      if (overview) cue::ready(printerColour(*overview), wb::workshopSignal(*overview));
       free(overview);
       break;
     }
@@ -213,7 +227,7 @@ cue::Idle idleLight() {
     case net::Phase::Offline: return cue::Idle::Offline;
     case net::Phase::Online: break;
   }
-  if (!hasReader) return cue::Idle::NoReader;
+  if (!hasReader && readerSeen) return cue::Idle::NoReader;
   return finding ? cue::Idle::Finding : cue::Idle::Ready;
 }
 
@@ -224,9 +238,14 @@ void setup() {
   Serial.printf("\nWrkbench tag reader %s\n", WB_VERSION);
   cue::begin();
   store::load(settings);
-  hasReader = reader::begin();
-  if (hasReader) reader::start();
-  else Serial.println("No tag reader found: check the PN532's wiring and that its switches are set to I2C.");
+  readerSeen = store::readerSeen();
+  if (reader::begin()) {
+    readerFound();
+  } else if (readerSeen) {
+    Serial.println("The tag reader is not answering: check the PN532's wiring and that its switches are set to I2C.");
+  } else {
+    Serial.println("No tag reader found, so this is a status light only. If one is fitted, check the PN532's wiring and that its switches are set to I2C.");
+  }
 
   if (settings.url[0] && wifiSaved()) {
     WiFi.setAutoReconnect(true);
@@ -241,13 +260,12 @@ void setup() {
 void loop() {
   cue::tick();
   readUsb();
-  // A reader wired up (or fixed) after the board started is found without a restart.
+  // A reader wired up (or fixed) after the board started is found without a restart, on a plain status light too.
   static uint32_t readerTriedAt = 0;
   if (!hasReader && millis() - readerTriedAt > READER_RETRY_MS) {
     readerTriedAt = millis();
-    hasReader = reader::begin();
-    if (hasReader) {
-      reader::start();
+    if (reader::begin()) {
+      readerFound();
       net::setReader(true);
       Serial.println("Tag reader found");
     }

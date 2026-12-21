@@ -73,6 +73,12 @@ struct FirmwareOffer {
   char md5[33];  // of the whole image, in lowercase hex
 };
 
+/** Counts across the whole workspace, for a board with a status light. Both 0 when the server does not send them. */
+struct Attention {
+  int low;      // items low on stock
+  int overdue;  // maintenance tasks past due
+};
+
 struct Overview {
   char v[24];
   int poll;
@@ -94,6 +100,7 @@ struct Overview {
   FirmwareOffer update;
   bool hasFind;       // someone is looking for a spool kept here: its row is lit until this is gone
   Item find;
+  Attention attention;
 };
 
 /** What the server said about a tapped tag. */
@@ -210,6 +217,34 @@ struct UsbSetup {
  * it is usable, or why not in a few words.
  */
 const char *parseUsbSetup(const char *json, size_t len, UsbSetup &out);
+
+/** What the status light says about the workshop, on top of the printer's colour. */
+enum class Workshop : uint8_t { None, Low, Overdue };
+
+/** Overdue maintenance wins over low stock. A printer fault wins over both: it has the whole light to itself. */
+Workshop workshopSignal(const Overview &overview);
+
+/** The workshop's yellow: well away from the 0xFF6000 orange of a paused printer. */
+constexpr uint32_t WORKSHOP_YELLOW = 0xFFD000;
+
+/**
+ * How many lights at the end of a row of `count` show the workshop's signal: a quarter of them, at least one.
+ * 0 when there are only one or two, which take turns with the printer's colour instead.
+ */
+size_t workshopLights(size_t count);
+
+/** The two colours of a row of lights: its last workshopLights() ones, and the rest. */
+struct LightColours {
+  uint32_t printer;
+  uint32_t workshop;
+};
+
+/**
+ * A row of `count` status lights while the reader is ready, `ms` after the signal began. With three lights or
+ * more its end is steady yellow for low stock and blinks slowly for overdue maintenance; with fewer, the
+ * printer's colour is broken every ten seconds by one yellow flash or two. With no signal, all of it is `printer`.
+ */
+LightColours readyLights(size_t count, uint32_t printer, Workshop signal, uint32_t ms);
 
 /** Copy that always ends in a NUL and never overruns. */
 void copyText(char *out, size_t outLen, const char *in);

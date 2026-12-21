@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { PrinterState } from '@/integrations/types';
 import type { Db } from '@/db';
+import type { Attention } from '@/services/attention';
 import { isLow } from '@/services/reorder';
 import { round } from '@/services/stock';
 
@@ -149,6 +150,8 @@ export interface Overview {
   update?: DisplayUpdate;
   /** A spool someone is looking for that is kept here: the display lights its row until this is gone. */
   find?: { row: DisplayRow };
+  /** Counts across the whole workspace, for the status light of a board with no screen. Other displays do not get it. */
+  attention?: Attention;
 }
 
 // ---- The printer beside the display ---------------------------------------------------------
@@ -266,6 +269,7 @@ export async function buildOverview(
   printer: DisplayPrinter | null = null,
   update: DisplayUpdate | null = null,
   find: DisplayRow | null = null,
+  attention: Attention | null = null,
 ): Promise<Overview> {
   const tree = await locationTree(db, device.workspaceId);
   const shown = locationId ? tree.byId.get(locationId) : undefined;
@@ -296,6 +300,7 @@ export async function buildOverview(
     ...(update ? { update } : {}),
     // Inside what `v` is made from, so a display that already has everything else still hears of it.
     ...(find ? { find: { row: find } } : {}),
+    ...(attention ? { attention } : {}),
   };
   const v = createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 12);
   return { v, ...body };

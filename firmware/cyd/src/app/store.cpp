@@ -35,6 +35,22 @@ void clearToken() {
   prefs.end();
 }
 
+// These use a Preferences of their own: the network task may be saving its settings through `prefs` meanwhile.
+bool readerSeen() {
+  Preferences own;
+  own.begin("wb", true);
+  const bool seen = own.getBool("reader", false);
+  own.end();
+  return seen;
+}
+
+void setReaderSeen(bool seen) {
+  Preferences own;
+  own.begin("wb", false);
+  own.putBool("reader", seen);
+  own.end();
+}
+
 void wipe() {
   prefs.begin("wb", false);
   prefs.clear();
