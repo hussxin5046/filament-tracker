@@ -173,7 +173,7 @@ export function simFleet(): SimPrinter[] {
       ] }],
       external: [null],
       state: 'FAILED',
-      hms: [{ attr: 0x07008011, code: 0x00020002 }],
+      hms: [{ attr: 0x07002000, code: 0x00020002 }],
     },
     {
       serial: '09400A000000004', modelCode: 'O1D', productName: 'H2D', name: 'H2D Sim', firmware: '01.02.00.00',
