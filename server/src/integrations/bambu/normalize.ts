@@ -59,7 +59,8 @@ function readErrors(print: Doc, modelName: string | null): PrinterError[] {
     const attr = int(obj(entry)?.attr);
     const code = int(obj(entry)?.code);
     if (!attr || !code) continue;
-    errors.push(readHms(attr, code, modelName));
+    const error = readHms(attr, code, modelName);
+    if (error) errors.push(error);
   }
   const printError = readPrintError(int(print.print_error) ?? 0, modelName);
   if (printError) errors.push(printError);

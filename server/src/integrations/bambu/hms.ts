@@ -72,18 +72,21 @@ function hmsSeverity(code: number): PrinterError['severity'] {
   }
 }
 
-export function readHms(attr: number, code: number, modelName: string | null): PrinterError {
+/**
+ * A standing problem from the health list, or null when there is nothing worth showing. Printers can sit on
+ * numbers the maker has published neither words nor a page for, while nothing is wrong. With the texts loaded,
+ * those are left out. Fatal ones are always kept: a bare number beats silence about a stopped machine.
+ */
+export function readHms(attr: number, code: number, modelName: string | null): PrinterError | null {
   const display = formatHmsCode(attr, code);
   const key = display.replace(/_/g, '');
   const model = modelKey(modelName);
-  const link = pick(data()?.links[key], model);
-  return {
-    kind: 'hms',
-    code: display,
-    severity: hmsSeverity(code),
-    message: pick(data()?.hms[key], model),
-    url: link ? `${WIKI}${link}` : WIKI_HOME,
-  };
+  const severity = hmsSeverity(code);
+  const texts = data();
+  const message = pick(texts?.hms[key], model) || null;
+  const link = pick(texts?.links[key], model);
+  if (texts && !message && !link && severity !== 'fatal') return null;
+  return { kind: 'hms', code: display, severity, message, url: link ? `${WIKI}${link}` : WIKI_HOME };
 }
 
 /** Values of `print_error` that only say what someone did. Shown as a note, never as a fault. */

@@ -80,14 +80,17 @@ describe('reading a Bambu status document', () => {
       url: 'https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_2000_0002_0012',
     });
     // A model with wording of its own gets it; others get the default.
-    expect(readHms(0x03000200, 0x00010001, 'H2D').message).toMatch(/right nozzle/);
-    expect(readHms(0x03000200, 0x00010001, 'P1S').message).not.toMatch(/right nozzle/);
-    // A code nobody has written up still shows, pointing at the maker's index.
-    expect(readHms(0x7fff0000, 0x00030001, 'P1S')).toMatchObject({ message: null, severity: 'warning', url: 'https://wiki.bambulab.com/en/hms/home' });
+    expect(readHms(0x03000200, 0x00010001, 'H2D')?.message).toMatch(/right nozzle/);
+    expect(readHms(0x03000200, 0x00010001, 'P1S')?.message).not.toMatch(/right nozzle/);
+    // A number the maker has published nothing about is left out (an X2D sits on this one while fine)...
+    expect(readHms(0x05000100, 0x0002000b, 'X2D')).toBeNull();
+    expect(readBambu({ print: { gcode_state: 'RUNNING', hms: [{ attr: 0x05000100, code: 0x0002000b }] } }).errors).toEqual([]);
+    // ...unless it is fatal, which shows as a bare number pointing at the maker's index.
+    expect(readHms(0x7fff0000, 0x00010001, 'P1S')).toMatchObject({ message: null, severity: 'fatal', url: 'https://wiki.bambulab.com/en/hms/home' });
     const reading = readBambu(simDocument(a1));
     expect(reading.phase).toBe('failed');
     expect(reading.errors).toHaveLength(1);
-    expect(reading.errors[0]).toMatchObject({ kind: 'hms', code: '0700_8011_0002_0002', severity: 'error' });
+    expect(reading.errors[0]).toMatchObject({ kind: 'hms', code: '0700_2000_0002_0002', severity: 'error' });
   });
 
   it('does not call a cancelled print an error, and drops numbers that mean nothing', () => {
