@@ -55,7 +55,9 @@ const tagId = (value: unknown): string | null => {
 
 function readErrors(print: Doc, modelName: string | null): PrinterError[] {
   const errors: PrinterError[] = [];
-  for (const entry of list(print.hms).slice(0, 20)) {
+  for (const entry of list(print.hms)) {
+    // The limit counts what is shown, so hidden numbers cannot crowd out a real problem.
+    if (errors.length === 20) break;
     const attr = int(obj(entry)?.attr);
     const code = int(obj(entry)?.code);
     if (!attr || !code) continue;

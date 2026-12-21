@@ -93,6 +93,12 @@ describe('reading a Bambu status document', () => {
     expect(reading.errors[0]).toMatchObject({ kind: 'hms', code: '0700_2000_0002_0002', severity: 'error' });
   });
 
+  it('does not let hidden codes use up the limit on the health list', () => {
+    const hidden = Array.from({ length: 20 }, () => ({ attr: 0x05000100, code: 0x0002000b }));
+    const { errors } = readBambu({ print: { gcode_state: 'IDLE', hms: [...hidden, { attr: 0x07002300, code: 0x00020012 }] } });
+    expect(errors.map((error) => error.code)).toEqual(['0700_2300_0002_0012']);
+  });
+
   it('does not call a cancelled print an error, and drops numbers that mean nothing', () => {
     expect(readPrintError(50348044, 'P1S')).toMatchObject({ code: '0300_400C', severity: 'info', message: 'The task was canceled.' });
     expect(readPrintError(0, 'P1S')).toBeNull();
