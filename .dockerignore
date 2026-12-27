@@ -11,5 +11,8 @@ server/uploads
 # The bridge has its own image; this one only needs its manifest so the workspace list resolves.
 bridge/*
 !bridge/package.json
+# Likewise the printer control program, which people run on their own computer.
+printer-mcp/*
+!printer-mcp/package.json
 # Firmware for the location displays is built with PlatformIO, not part of the server image.
 firmware

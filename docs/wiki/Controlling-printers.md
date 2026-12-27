@@ -1,0 +1,96 @@
+# Controlling printers with Claude (draft)
+
+A separate program, the **printer control program**, lets Claude on your computer send prints to a Bambu Lab printer and pause, resume or cancel them. It can also look up your stock and queue in Wrkbench, so you can ask things like "which slot has enough black PLA for this?"
+
+> **This is a first draft and has not been tried on a real printer.** Stay beside the printer the first few times, and be ready to use the stop button on its screen.
+
+The [bridge](Bridge-reference.md) is not part of this. It still only reads your printers, and nothing changes for you unless you set this program up.
+
+## What it can do
+
+| Ask Claude to | What happens |
+| --- | --- |
+| Show what a printer is doing, or what a sliced file needs | Straight away |
+| Look up stock, loaded spools or the queue in Wrkbench | Straight away. It can never change them |
+| Pause a print, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
+| Copy a sliced file to the printer | Straight away. Nothing starts |
+| **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form and must tick the box first** |
+
+Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked.
+
+Before asking you to start a print, it checks that the printer is free, no laser is fitted, the file was sliced for that printer and nozzle size, and each slot holds the right material. It cannot see whether the plate is empty, so look before you tick the box.
+
+It does not slice models, use a spool holder outside an AMS, load or unload filament, run laser jobs, or send its own G-code.
+
+## What you give up
+
+Bambu Lab printers only take commands like these with **LAN Only Mode** and **Developer Mode** both on. While they are on:
+
+- **Bambu Handy and Bambu's cloud stop working** for that printer.
+- **Anything on your network that has the access code can control the printer**, not only this program. Use a network you trust.
+- **Filament is not taken from stock by itself.** The bridge still follows prints as jobs, but in LAN mode it cannot read what they use, so enter the material by hand. See [Prints and filament use](Prints-and-filament-use.md#good-to-know).
+
+You can turn both off again to go back.
+
+## Before you start
+
+You need:
+
+- a computer on the same network as the printer, with Node.js 22.9 or newer and a copy of the repository;
+- Claude Code, or the Claude desktop app, on that computer. It has to be able to show forms: Claude Code in a terminal and a chat in the desktop app can, Cowork and scheduled tasks cannot;
+- the printer's address, serial number and access code (see [Connecting printers](Connecting-printers.md#before-you-start));
+- files already sliced in Bambu Studio and saved with **Export plate sliced file**.
+
+## Set it up
+
+1. In the copy of the repository, run:
+
+   ```
+   npm install
+   npm run build -w printer-mcp
+   node printer-mcp/dist/cli.cjs init
+   ```
+
+2. Open the settings file it names and fill in the printer, and the folder you keep sliced files in. Only files in that folder can be sent. Treat this file like a password.
+3. On the printer, turn on **LAN Only Mode** and then **Developer Mode**.
+4. Check it can read the printer. This sends no commands:
+
+   ```
+   node printer-mcp/dist/cli.cjs check
+   ```
+
+5. Add it to Claude Code, with the full path to your copy:
+
+   ```
+   claude mcp add wrkbench-printers -- node /full/path/to/printer-mcp/dist/cli.cjs
+   ```
+
+6. For the first try, ask Claude to turn the printer's light off and on. Then try pausing a small print before you let it start one.
+
+### Adding Wrkbench
+
+To let it read your stock and queue, make a second Wrkbench account, add it to your workspace as a **Viewer**, and put it in the settings file:
+
+```
+"wrkbench": { "server": "https://your-wrkbench-address", "email": "...", "password": "..." }
+```
+
+It refuses to use an account that can change anything, or one with two-step sign-in.
+
+## Trying it without a printer
+
+This uses pretend printers and takes sliced files from the folder you name:
+
+```
+claude mcp add wrkbench-pretend -- node /full/path/to/printer-mcp/dist/cli.cjs --simulate /full/path/to/folder
+```
+
+## When something is wrong
+
+| What you see | Likely cause and what to do |
+| --- | --- |
+| "this app cannot show the confirmation form" | Use Claude Code in a terminal, or a chat in the Claude desktop app |
+| "it is not known whether it worked" | The printer did not answer. Look at it before trying again. If it never answers, check **LAN Only Mode** and **Developer Mode** are both on |
+| "Could not reach" the printer | It is off, its address changed, or it is on another network |
+| "A different device answers at this address than before" | The address now belongs to something else, or the printer was reset. If you are sure it is your printer, delete `certificates.json` beside the settings file |
+| "That file has not been sliced" | Slice it in Bambu Studio and use **Export plate sliced file** |

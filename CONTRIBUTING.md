@@ -23,7 +23,7 @@ Run these from the root of the repository.
 | `npm run setup` | Install dependencies, create the database and add the demo data |
 | `npm run dev` | Run the API and web app with live reload |
 | `npm test` | Run all tests (server, client, bridge) |
-| `npm test -w server` | Run one package's tests. Also `-w client`, `-w bridge` |
+| `npm test -w server` | Run one package's tests. Also `-w client`, `-w bridge`, `-w printer-mcp` |
 | `npm run typecheck` | Type-check every package |
 | `npm run build` | Build for production. **This also type-checks and runs the server tests** |
 | `npm start` | Run the production build |
@@ -32,6 +32,7 @@ Run these from the root of the repository.
 | `npm run db:reset` | Wipe the development database and seed it again |
 | `npm run db:backup`, `db:backups`, `db:restore -- <name>` | Make, list and put back a backup in the bucket named by the `BACKUP_S3_` settings. See [Self-hosting](docs/wiki/Self-hosting.md#backups) |
 | `npm run bridge -- ...` | Run the printer bridge from source. See the [Bridge reference](docs/wiki/Bridge-reference.md) |
+| `npm run printer-mcp -- ...` | Run the printer control program from source. See [Controlling printers](docs/wiki/Controlling-printers.md) |
 | `pio run -d firmware/cyd` | Build the location display firmware (needs [PlatformIO](https://platformio.org/)). See [firmware/README.md](firmware/README.md) |
 | `pio run -d firmware/cyd -e cyd-st7789 -t upload` | Build and flash a display plugged in by USB |
 
@@ -71,13 +72,14 @@ Both copies use the same database file unless you also set `DATABASE_URL`.
 
 ## How the code is laid out
 
-This is an npm workspaces monorepo, all TypeScript, with four packages, plus the display firmware:
+This is an npm workspaces monorepo, all TypeScript, with five packages, plus the display firmware:
 
 | Package | What it is |
 | --- | --- |
 | `server/` | The API: Express, Prisma on SQLite, socket.io for live updates. Also serves the built web app in production |
 | `client/` | The web app: React, Vite, CSS Modules. Installable as a PWA |
 | `bridge/` | A separate command-line program that reads Bambu Lab printers on a workshop's network and reports to the server |
+| `printer-mcp/` | Draft. A separate program that lets Claude command Bambu Lab printers in Developer Mode (an MCP server). Kept apart so the bridge stays unable to command anything |
 | `protocol/` | The messages the server and the bridge exchange, shared by both |
 | `firmware/` | Firmware for Wrkbench's own hardware: the CYD location display. Built with PlatformIO, not an npm workspace |
 
@@ -159,6 +161,17 @@ It writes the server's list and the web app's copy of it; a server test fails if
 Printers are read the way community tools do, not through an official Bambu Lab interface. Parts written without a printer to hand (how some models report trays, dual-nozzle details, discovery) are marked in `server/src/integrations/bambu/normalize.ts` and tested with made-up data in `protocol/src/fixtures.ts`.
 
 To test without hardware, run the bridge with `--simulate`; see [Trying it without a printer](docs/wiki/Bridge-reference.md#trying-it-without-a-printer). To turn guesses into facts, `wrkbench-bridge record` saves what a real printer reports, with serial numbers and addresses replaced, ready to become test data. Recordings from models we have not seen are very welcome.
+
+### Commanding printers
+
+The bridge must stay unable to command a printer: people install it on that promise. Anything that sends commands lives in `printer-mcp/`, and there:
+
+- every message a printer can be sent is built in `printer-mcp/src/commands.ts`. Do not add a way to send raw G-code;
+- starting, resuming, cancelling and heating go through `Confirmations` (`printer-mcp/src/confirm.ts`), which asks the person, not Claude;
+- a printer that does not answer is reported as "not known", never as done;
+- the commands come from community notes and are not confirmed on hardware. Say so until they are.
+
+Try it with `--simulate`.
 
 ## Documentation
 

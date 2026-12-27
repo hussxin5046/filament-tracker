@@ -1,0 +1,126 @@
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { simDocument, simFleet } from '@filament-tracker/protocol/fixtures';
+import h2dLaser from '../../server/test/fixtures/h2d-laser.json';
+import { buildCommand } from '../src/commands';
+import { Pins, initConfig, loadConfig, parseConfig } from '../src/config';
+import { allowedFile, readSlicedFile } from '../src/files';
+import { planPrint } from '../src/plan';
+import { readStatus } from '../src/status';
+import { temporaryFolder, writeSliced } from './helpers';
+
+const h2d = () => simFleet().find((printer) => printer.productName === 'H2D')!;
+const statusOf = (printer = h2d()) => readStatus(simDocument(printer), printer.serial);
+
+describe('settings', () => {
+  const good = { printers: [{ name: 'H2D', serial: '09400A000000004', host: '192.168.1.50', accessCode: '12345678' }], printFolders: ['/prints'] };
+  it('only takes printers on a private network, and never repeats an access code in an error', () => {
+    expect(parseConfig(good).printers[0].name).toBe('H2D');
+    for (const host of ['8.8.8.8', 'printer.local', '127.0.0.1']) expect(() => parseConfig({ ...good, printers: [{ ...good.printers[0], host }] })).toThrow(/own network/);
+    try {
+      parseConfig({ ...good, printers: [{ ...good.printers[0], accessCode: 'abc' }] });
+      expect.unreachable();
+    } catch (cause) {
+      expect((cause as Error).message).toContain('accessCode');
+      expect((cause as Error).message).not.toContain('abc');
+    }
+  });
+  it('makes a file to fill in, and will not run on it unfilled or replace it', () => {
+    const dir = temporaryFolder();
+    initConfig(dir);
+    expect(() => loadConfig(dir)).toThrow(/serial/);
+    expect(() => initConfig(dir)).toThrow(/already exists/);
+  });
+  it('remembers the first certificate and refuses another', () => {
+    const dir = temporaryFolder();
+    expect(new Pins(dir).accept('S', 'mqtt', 'AA')).toBe(true);
+    expect(new Pins(dir).accept('S', 'mqtt', 'AA')).toBe(true);
+    expect(new Pins(dir).accept('S', 'mqtt', 'BB')).toBe(false);
+    expect(new Pins(dir).accept('S', 'ftps', 'BB')).toBe(true);
+  });
+});
+
+describe('files', () => {
+  it('stay inside the print folders, links included', () => {
+    const folder = temporaryFolder();
+    const outside = writeSliced(temporaryFolder(), 'secret.3mf');
+    const inside = writeSliced(folder, 'lid.gcode.3mf');
+    symlinkSync(outside, path.join(folder, 'link.3mf'));
+    mkdirSync(path.join(folder, 'folder.3mf'));
+    writeFileSync(path.join(folder, 'notes.txt'), 'x');
+    expect(allowedFile(inside, [folder])).toContain('lid.gcode.3mf');
+    expect(allowedFile('lid.gcode.3mf', [folder])).toContain('lid.gcode.3mf');
+    for (const bad of [outside, path.join(folder, 'link.3mf'), path.join(folder, 'folder.3mf'), path.join(folder, 'notes.txt'), '../secret.3mf']) {
+      expect(() => allowedFile(bad, [folder])).toThrow(/print folders/);
+    }
+  });
+  it('get a name on the printer that is safe and changes with the contents', () => {
+    const folder = temporaryFolder();
+    const one = readSlicedFile(writeSliced(folder, 'Lid é "v2"\r\nDELE x.gcode.3mf'));
+    const two = readSlicedFile(writeSliced(folder, 'other.3mf', { filaments: [{ id: 1, type: 'ABS', color: '#ffffff' }] }));
+    expect(one.remoteName).toMatch(/^[A-Za-z0-9._-]+-[0-9a-f]{8}\.gcode\.3mf$/);
+    expect(one.remoteName.slice(-19)).not.toBe(two.remoteName.slice(-19));
+  });
+  it('must be sliced', () => {
+    const folder = temporaryFolder();
+    expect(() => readSlicedFile(writeSliced(folder, 'a.3mf', { gcode: false }))).toThrow(/not been sliced/);
+    writeFileSync(path.join(folder, 'b.3mf'), 'not a zip');
+    expect(() => readSlicedFile(path.join(folder, 'b.3mf'))).toThrow(/could not be opened/);
+  });
+});
+
+describe('checking a print', () => {
+  const plan = (file: Parameters<typeof writeSliced>[2], slots: Record<string, string>, status = statusOf(), plate = 1) => planPrint(readSlicedFile(writeSliced(temporaryFolder(), 'lid.3mf', file)), plate, slots, status);
+
+  it('accepts a matching file, and says where each filament comes from', () => {
+    const ok = plan({}, { 1: '0:0' });
+    expect(ok.problems).toEqual([]);
+    expect(ok.warnings).toEqual([]);
+    expect(ok.summary[0]).toBe('Filament 1 (PLA #000000, 9.2 g) from AMS 1 slot 1: PLA #000000, 55% left');
+    expect(ok.start.slots).toEqual([{ feeder: 0, tray: 0 }]);
+  });
+  it('refuses the wrong printer, nozzle, material, slot, plate or a printer in use', () => {
+    expect(plan({ printerCode: 'C12' }, { 1: '0:0' }).problems[0]).toMatch(/sliced for a P1S, and this printer is a H2D/);
+    expect(plan({ nozzles: '0.8' }, { 1: '0:0' }).problems[0]).toMatch(/0.8 mm nozzle/);
+    expect(plan({}, { 1: '0:1' }).problems[0]).toMatch(/holds ABS/);
+    expect(plan({}, { 1: '0:2' }).problems[0]).toMatch(/is empty/);
+    expect(plan({}, { 1: '9:0' }).problems[0]).toMatch(/no AMS slot "9:0"/);
+    expect(plan({}, {}).problems[0]).toMatch(/no AMS slot chosen/);
+    expect(plan({}, { 1: '0:0', 2: '0:1' }).problems[0]).toMatch(/does not use filament 2/);
+    expect(plan({}, { 1: '0:0' }, statusOf(), 4).problems[0]).toMatch(/Plate 4 is not in the file/);
+    expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'RUNNING' })).problems[0]).toMatch(/busy/);
+    expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'SOMETHING_NEW' })).problems[0]).toMatch(/busy/);
+  });
+  it('warns when it cannot tell which printer the file is for', () => {
+    expect(plan({ printerCode: 'ZZ9' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/Could not check which printer/)] });
+  });
+  it('keeps a gap for a filament number the plate does not use, and knows an AMS HT', () => {
+    const { start, problems } = plan({ filaments: [{ id: 3, type: 'PA-CF', color: '#111111' }] }, { 3: '128:0' });
+    expect(problems).toEqual([]);
+    const { print } = buildCommand({ kind: 'print', ...start }, '7') as { print: Record<string, unknown> };
+    expect(print.ams_mapping).toEqual([-1, -1, 128]);
+    expect(print.ams_mapping2).toEqual([{ ams_id: 255, slot_id: 255 }, { ams_id: 255, slot_id: 255 }, { ams_id: 128, slot_id: 0 }]);
+  });
+  it('will not start a 3D print on a real H2D recording with its laser fitted', () => {
+    const status = readStatus(h2dLaser as never, '09400A000000004');
+    expect(status.model).toBe('H2D');
+    expect(status.toolFitted).toBe(true);
+    // The two AMS 2 Pro units in the recording say they feed different nozzles.
+    expect(status.trays.find((tray) => tray.slot === '1:0')?.nozzle).toBe('right');
+    expect(status.trays.find((tray) => tray.slot === '2:0')?.nozzle).toBe('left');
+    expect(plan({}, { 1: '1:0' }, status).problems.join()).toMatch(/laser or cutting tool/);
+  });
+});
+
+describe('commands', () => {
+  it('cannot be built with a temperature outside the limits or anything but a number', () => {
+    for (const celsius of [-1, 301, 20.5, NaN, '60\nM112' as unknown as number]) expect(() => buildCommand({ kind: 'heat', heater: 'nozzle', celsius }, '1')).toThrow();
+    expect(buildCommand({ kind: 'heat', heater: 'bed', celsius: 60 }, '1')).toEqual({ print: { sequence_id: '1', command: 'gcode_line', param: 'M140 S60\n' } });
+  });
+  it('point the printer at the file that was uploaded', () => {
+    expect(buildCommand({ kind: 'print', remoteName: 'lid-1.gcode.3mf', title: 'lid', plate: 2, slots: [{ feeder: 1, tray: 2 }] }, '1').print).toMatchObject({
+      command: 'project_file', url: 'ftp:///lid-1.gcode.3mf', param: 'Metadata/plate_2.gcode', use_ams: true, ams_mapping: [6], ams_mapping2: [{ ams_id: 1, slot_id: 2 }],
+    });
+  });
+});

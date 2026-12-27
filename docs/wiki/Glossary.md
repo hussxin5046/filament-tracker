@@ -26,6 +26,7 @@ Words used in Wrkbench and in this wiki, in alphabetical order.
 | **On the move** | A spool taken out of its location, at a location display or with **Take out**, and not yet put away or loaded into a machine. See [Location displays](Location-displays.md#on-the-move) |
 | **Offcut** | A usable leftover piece, such as half a sheet. Also called a remnant. See [Inventory](Inventory.md#offcuts) |
 | **Passkey** | A way to sign in with your fingerprint, face or screen lock instead of a password. It is kept by your device and only works on your copy of Wrkbench. See [Getting started](Getting-started.md#passkeys) |
+| **Printer control program** | A separate, optional program that lets Claude send prints to a printer, asking you first. Not part of the bridge. See [Controlling printers with Claude](Controlling-printers.md) |
 | **Project** | A piece of work made up of several jobs, usually for one customer. It adds up their cost and shows the profit, or a recommended price. See [Jobs and the queue](Jobs-and-queue.md#projects) |
 | **Queue** | The order each machine will run its open jobs in. See [Jobs and the queue](Jobs-and-queue.md#the-queue) |
 | **Recommended price** | The price for a project that would leave your target margin as profit. Shown until you enter the price you invoiced |

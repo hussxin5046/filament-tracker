@@ -7,6 +7,8 @@
 server/src
 server/prisma
 server/test
+printer-mcp/src
+printer-mcp/test
 client/src
 client/public
 docs

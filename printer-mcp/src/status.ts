@@ -1,0 +1,110 @@
+import type { Doc } from '@filament-tracker/protocol';
+import { bambuModelName } from '../../server/src/integrations/bambu/models';
+
+/**
+ * The parts of a printer's status that decide whether a command is safe to send. The full reading, for showing on
+ * screen, is the server's (server/src/integrations/bambu/normalize.ts); this one only has to be cautious:
+ * anything it does not recognise counts as "busy".
+ */
+
+export interface LoadedTray {
+  /** What a print's filaments are matched to: "1:0" is feeder 1, first tray. */
+  slot: string;
+  label: string;
+  material: string | null;
+  colour: string | null;
+  remainingPercent: number | null;
+  /** Which nozzle this feeder supplies on a two-nozzle printer, when the printer says. */
+  nozzle: 'left' | 'right' | null;
+}
+
+export interface Status {
+  model: string | null;
+  state: string;
+  /** Idle, or done with the last print. */
+  free: boolean;
+  printing: boolean;
+  paused: boolean;
+  job: { name: string; percent: number | null; layer: number | null; layers: number | null; minutesLeft: number | null } | null;
+  /** A laser or cutting tool is fitted, so a 3D print must not be started. */
+  toolFitted: boolean;
+  bed: { now: number; target: number } | null;
+  nozzles: Array<{ name: string; now: number; target: number; diameter: number | null }>;
+  trays: LoadedTray[];
+  /** The printer is showing an error about the current or last print. */
+  hasError: boolean;
+}
+
+const obj = (value: unknown): Doc => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Doc) : {});
+const list = (value: unknown): Doc[] => (Array.isArray(value) ? value.map(obj) : []);
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : null);
+const num = (value: unknown): number | null => {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number.parseFloat(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+function readTrays(print: Doc, dual: boolean): LoadedTray[] {
+  return list(obj(print.ams).ams).flatMap((unit) => {
+    const id = num(unit.id);
+    if (id === null) return [];
+    // Bits 8-11 of the unit's info say which nozzle it feeds: 0 right, 1 left. Agrees with our H2D and X2D
+    // recordings as far as they go, but is not confirmed, so it only ever warns.
+    const info = Number.parseInt(String(unit.info ?? ''), 16);
+    const side = Number.isFinite(info) ? (info >> 8) & 0xf : null;
+    const nozzle = !dual || side === null ? null : side === 0 ? 'right' : side === 1 ? 'left' : null;
+    const name = id >= 128 ? `AMS HT ${id - 127}` : `AMS ${id + 1}`;
+    return list(unit.tray).map((tray, index): LoadedTray => {
+      const position = num(tray.id) ?? index;
+      const colour = /^[0-9a-f]{6}/i.exec(String(tray.tray_color ?? ''))?.[0];
+      const remain = num(tray.remain);
+      const tagged = /[^0]/.test(String(tray.tray_uuid ?? ''));
+      return {
+        slot: `${id}:${position}`,
+        label: id >= 128 ? name : `${name} slot ${position + 1}`,
+        material: text(tray.tray_type),
+        colour: colour ? `#${colour.toLowerCase()}` : null,
+        remainingPercent: tagged && remain !== null && remain >= 0 ? remain : null,
+        nozzle,
+      };
+    });
+  });
+}
+
+function readNozzles(print: Doc): Status['nozzles'] {
+  const device = obj(print.device);
+  const extruders = list(obj(device.extruder).info);
+  if (extruders.length >= 2) {
+    const fitted = list(obj(device.nozzle).info);
+    return extruders.map((extruder, index) => {
+      const id = num(extruder.id) ?? index;
+      const packed = num(extruder.temp) ?? 0;
+      return { name: ['right', 'left'][id] ?? `nozzle ${id + 1}`, now: packed & 0xffff, target: (packed >>> 16) & 0xffff, diameter: num(fitted.find((entry) => num(entry.id) === id)?.diameter) };
+    });
+  }
+  const now = num(print.nozzle_temper);
+  return now === null ? [] : [{ name: 'nozzle', now, target: num(print.nozzle_target_temper) ?? 0, diameter: num(print.nozzle_diameter) }];
+}
+
+export function readStatus(doc: Doc, serial: string): Status {
+  const print = obj(doc.print);
+  const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
+  const model = text(ota?.product_name)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name), serial) || null);
+  const state = (text(print.gcode_state) ?? 'UNKNOWN').toUpperCase();
+  const free = ['IDLE', 'FINISH', 'FAILED'].includes(state);
+  const nozzles = readNozzles(print);
+  const name = text(print.subtask_name) ?? text(print.gcode_file);
+  const bed = num(print.bed_temper);
+  return {
+    model,
+    state,
+    free,
+    printing: state === 'RUNNING',
+    paused: state === 'PAUSE',
+    job: name && !free ? { name, percent: num(print.mc_percent), layer: num(print.layer_num), layers: num(print.total_layer_num), minutesLeft: num(print.mc_remaining_time) } : null,
+    toolFitted: num(obj(obj(print.device).ext_tool).mount) === 1,
+    bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) ?? 0 },
+    nozzles,
+    trays: readTrays(print, nozzles.length > 1),
+    hasError: (num(print.print_error) ?? 0) !== 0,
+  };
+}

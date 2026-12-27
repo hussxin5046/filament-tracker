@@ -1,0 +1,85 @@
+import type { Doc } from '@filament-tracker/protocol';
+
+/**
+ * Every message this program can send a printer. There is no "send this G-code" command on purpose: the few lines
+ * of G-code used are built here from checked numbers.
+ *
+ * UNCONFIRMED ON HARDWARE. Written from public notes on how community tools talk to these printers (the
+ * bambu-printer-manager protocol reference, OpenBambuAPI). Bambu Lab publishes no specification.
+ */
+
+export const SPEEDS = { quiet: 1, standard: 2, sport: 3, ludicrous: 4 } as const;
+
+/**
+ * The hottest this program will ask for. These are our own cautious limits, NOT the printer's specification;
+ * the printer applies its own as well.
+ */
+export const HEAT_LIMITS = { nozzle: 300, bed: 110 } as const;
+export type Heater = keyof typeof HEAT_LIMITS;
+
+export interface TraySlot {
+  /** 0-15 for a feeder with four trays, 128 and up for a single-spool AMS HT. */
+  feeder: number;
+  /** From 0. */
+  tray: number;
+}
+
+export interface PrintStart {
+  remoteName: string;
+  title: string;
+  plate: number;
+  /** One entry per filament number in the file, from 1. Null for a number this plate does not use. */
+  slots: Array<TraySlot | null>;
+}
+
+export type Command =
+  | { kind: 'pause' | 'resume' | 'stop' }
+  | { kind: 'speed'; speed: keyof typeof SPEEDS }
+  | { kind: 'light'; on: boolean }
+  | { kind: 'heat'; heater: Heater; celsius: number }
+  | ({ kind: 'print' } & PrintStart);
+
+/** The printer's own number for a tray: counted across four-tray feeders; an AMS HT unit is its own number. */
+export const trayNumber = ({ feeder, tray }: TraySlot): number => (feeder >= 128 ? feeder : feeder * 4 + tray);
+
+export function buildCommand(command: Command, sequenceId: string): Doc {
+  switch (command.kind) {
+    case 'pause':
+    case 'resume':
+    case 'stop':
+      return { print: { sequence_id: sequenceId, command: command.kind, param: '' } };
+    case 'speed':
+      return { print: { sequence_id: sequenceId, command: 'print_speed', param: String(SPEEDS[command.speed]) } };
+    case 'light':
+      return {
+        system: { sequence_id: sequenceId, command: 'ledctrl', led_node: 'chamber_light', led_mode: command.on ? 'on' : 'off', led_on_time: 500, led_off_time: 500, loop_times: 0, interval_time: 0 },
+      };
+    case 'heat': {
+      const { heater, celsius } = command;
+      if (!Number.isInteger(celsius) || celsius < 0 || celsius > HEAT_LIMITS[heater]) throw new Error(`${heater} temperature must be a whole number from 0 to ${HEAT_LIMITS[heater]}`);
+      // With no tool number, M104 sets the nozzle in use.
+      return { print: { sequence_id: sequenceId, command: 'gcode_line', param: `${heater === 'bed' ? 'M140' : 'M104'} S${celsius}\n` } };
+    }
+    case 'print':
+      return {
+        print: {
+          sequence_id: sequenceId,
+          command: 'project_file',
+          param: `Metadata/plate_${command.plate}.gcode`,
+          file: command.remoteName,
+          url: `ftp:///${command.remoteName}`,
+          subtask_name: command.title,
+          md5: '',
+          // All zero for a print that did not come from Bambu Lab's cloud.
+          project_id: '0', profile_id: '0', task_id: '0', subtask_id: '0',
+          bed_type: 'auto',
+          // Dual-nozzle firmware is reported to want 0/1 for these, but true/false for the two below.
+          bed_leveling: 1, flow_cali: 1, vibration_cali: 1, layer_inspect: 0,
+          timelapse: false,
+          use_ams: true,
+          ams_mapping: command.slots.map((slot) => (slot ? trayNumber(slot) : -1)),
+          ams_mapping2: command.slots.map((slot) => (slot ? { ams_id: slot.feeder, slot_id: slot.tray } : { ams_id: 255, slot_id: 255 })),
+        },
+      };
+  }
+}

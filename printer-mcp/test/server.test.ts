@@ -1,0 +1,164 @@
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport, type McpServer, type ServerContext } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { Confirmations } from '../src/confirm';
+import { serverFactory } from '../src/server';
+import { SimPrinters } from '../src/simulate';
+import { temporaryFolder, writeSliced } from './helpers';
+
+type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string | number | boolean | string[]> };
+const yes: Answer = { action: 'accept', content: { confirm: true } };
+const open: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const close of open.splice(0)) await close();
+});
+
+/** A client joined to the server, answering its forms the way a person might. `answer` null: an app with no forms. */
+async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answer>) | null) {
+  const folder = temporaryFolder();
+  const file = writeSliced(folder, 'lid.gcode.3mf');
+  const printers = new SimPrinters();
+  const [theirs, ours] = InMemoryTransport.createLinkedPair();
+  const handle = serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null }), { transport: ours });
+  const client = new Client({ name: 'test', version: '1' }, { capabilities: answer ? { elicitation: { form: {} } } : {}, versionNegotiation: { mode: era === 'newer' ? { pin: '2026-07-28' } : 'legacy' } });
+  const questions: string[] = [];
+  if (answer) {
+    client.setRequestHandler('elicitation/create', async (request) => {
+      questions.push(request.params.message);
+      return answer();
+    });
+  }
+  await client.connect(theirs);
+  open.push(async () => {
+    await client.close();
+    await handle.close();
+  });
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    return { text: (result.content[0] as { text: string }).text, isError: result.isError === true };
+  };
+  const h2d = [...printers.fleet.values()].find((printer) => printer.productName === 'H2D')!;
+  const start = (extra = {}) => call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' }, ...extra });
+  return { call, start, printers, questions, folder, file, h2d, client };
+}
+
+describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (era) => {
+  it('starts a print only after the person ticks the box, and shows them what will happen', async () => {
+    const { start, printers, questions } = await join(era, () => yes);
+    const result = await start();
+    expect(result).toEqual({ text: 'H2D Sim has started "lid" (it says RUNNING).', isError: false });
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('Start "lid", plate 1, on H2D Sim?');
+    expect(questions[0]).toContain('from AMS 1 slot 1');
+    expect(printers.sent.map(({ command }) => command.kind)).toEqual(['print']);
+    expect((await start()).text).toMatch(/busy/);
+  });
+
+  it.each<[string, Answer]>([
+    ['says no', { action: 'decline' }],
+    ['closes the form', { action: 'cancel' }],
+    ['accepts without ticking the box', { action: 'accept', content: {} }],
+    ['accepts with the box off', { action: 'accept', content: { confirm: false } }],
+    ['answers with something else', { action: 'accept', content: { confirm: 'true' } }],
+  ])('sends nothing when the person %s', async (_what, answer) => {
+    const { start, call, printers } = await join(era, () => answer);
+    expect((await start()).text).toMatch(/^Nothing was sent/);
+    expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/^Nothing was sent/);
+    expect((await call('stop_print', { printer: 'X1C Sim' })).text).toMatch(/^Nothing was sent/);
+    expect(printers.sent).toEqual([]);
+    expect(printers.files.size).toBe(0);
+  });
+
+  it('refuses everything that needs a person when the app cannot ask one, but can still pause', async () => {
+    const { start, call, printers } = await join(era, null);
+    for (const result of [await start(), await call('stop_print', { printer: 'X1C Sim' }), await call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 200 })]) {
+      expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/cannot show the confirmation form/) });
+    }
+    expect(printers.sent).toEqual([]);
+    expect((await call('pause_print', { printer: 'X1C Sim' })).text).toBe('The printer accepted the pause.');
+    expect((await call('resume_print', { printer: 'X1C Sim' })).isError).toBe(true);
+    expect(printers.sent.map(({ command }) => command.kind)).toEqual(['pause']);
+  });
+
+  it('sends nothing when the printer or the file changed while the person was deciding', async () => {
+    const busy = await join(era, () => {
+      busy.h2d.state = 'RUNNING';
+      return yes;
+    });
+    expect((await busy.start()).text).toMatch(/busy/);
+    const swapped = await join(era, () => {
+      swapped.h2d.feeders[0].trays[0] = { type: 'PLA', color: 'ff0000' };
+      return yes;
+    });
+    expect((await swapped.start()).text).toMatch(/changed after the question/);
+    const edited = await join(era, () => {
+      writeSliced(edited.folder, path.basename(edited.file), { maps: '1' });
+      return yes;
+    });
+    expect((await edited.start()).text).toMatch(/changed after the question/);
+    expect([busy, swapped, edited].flatMap(({ printers }) => printers.sent)).toEqual([]);
+  });
+});
+
+describe('the rest of the tools', () => {
+  it('mark which ones only read, and offer no way to send raw commands', async () => {
+    const { client } = await join('newer', null);
+    const { tools } = await client.listTools();
+    const names = (hint: 'readOnlyHint' | 'destructiveHint') => tools.filter((tool) => tool.annotations?.[hint]).map((tool) => tool.name).sort();
+    expect(names('readOnlyHint')).toEqual(['inspect_print_file', 'list_print_files', 'list_printers', 'printer_status']);
+    expect(names('destructiveHint')).toEqual(['resume_print', 'set_temperature', 'start_print', 'stop_print']);
+    expect(tools).toHaveLength(12);
+    expect(JSON.stringify(tools)).not.toMatch(/g-?code_line|raw/i);
+  });
+  it('turn heaters off without asking, and never heat past the limit or during a print', async () => {
+    const { call, printers, questions } = await join('newer', () => yes);
+    expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 0 })).isError).toBe(false);
+    expect(questions).toEqual([]);
+    expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 200 })).text).toMatch(/110 °C is the most/);
+    expect((await call('set_temperature', { printer: 'X1C Sim', heater: 'bed', celsius: 0 })).text).toMatch(/busy/);
+    expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/accepted 60/);
+    expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'bed', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 60 }]);
+  });
+  it('never give away an access code', async () => {
+    const { call } = await join('newer', null);
+    for (const text of [(await call('list_printers')).text, (await call('printer_status', { printer: 'H2D Sim' })).text, (await call('printer_status', { printer: 'nope' })).text]) expect(text).not.toContain('12345678');
+  });
+  it('start one print when two are approved at the same moment', async () => {
+    let release = () => undefined as void;
+    const both = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    const session = await join('newer', async () => {
+      if ((asked += 1) === 2) release();
+      await both;
+      return yes;
+    });
+    // Two starts approved together: the second finds the printer taken.
+    const results = await Promise.all([session.start(), session.start()]);
+    expect(results.filter((result) => !result.isError)).toHaveLength(1);
+    expect(session.printers.sent).toHaveLength(1);
+  });
+});
+
+describe('a confirmation', () => {
+  const server = { server: { getClientCapabilities: () => ({ elicitation: {} }) } } as unknown as McpServer;
+  const context = (state?: unknown, answered = false) => ({ mcpReq: { requestState: () => state, inputResponses: answered ? { confirm: { action: 'accept', content: { confirm: true } } } : undefined } }) as unknown as ServerContext;
+
+  it('counts once, for what was asked, and only if it was asked here', async () => {
+    const confirmations = new Confirmations();
+    const ask = (ctx: ServerContext, subject = 'heat to 60') => confirmations.ask(server, ctx, subject, 'Heat?', 'Yes');
+    const asked = (await ask(context())) as { requestState: string };
+    const state = await confirmations.verify(asked.requestState, context());
+    expect(await ask(context(state, true))).toBeNull();
+    expect(await ask(context(state, true))).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/already been used/) }] });
+
+    const other = (await ask(context())) as { requestState: string };
+    const otherState = await confirmations.verify(other.requestState, context());
+    expect(await ask(context(otherState, true), 'heat to 90')).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/changed after/) }] });
+
+    // An answer that arrives with no question behind it only gets the question.
+    expect(await ask(context(undefined, true))).toHaveProperty('requestState');
+    await expect(confirmations.verify(`${other.requestState.slice(0, -3)}AAA`, context())).rejects.toThrow();
+  });
+});
