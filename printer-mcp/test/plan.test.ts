@@ -5,7 +5,7 @@ import { simDocument, simFleet } from '@filament-tracker/protocol/fixtures';
 import h2dLaser from '../../server/test/fixtures/h2d-laser.json';
 import { buildCommand } from '../src/commands';
 import { Pins, initConfig, loadConfig, parseConfig } from '../src/config';
-import { allowedFile, readSlicedFile } from '../src/files';
+import { allowedFile, readPlateDetails, readSlicedFile } from '../src/files';
 import { planPrint } from '../src/plan';
 import { readStatus } from '../src/status';
 import { temporaryFolder, writeSliced } from './helpers';
@@ -71,7 +71,10 @@ describe('files', () => {
 });
 
 describe('checking a print', () => {
-  const plan = (file: Parameters<typeof writeSliced>[2], slots: Record<string, string>, status = statusOf(), plate = 1) => planPrint(readSlicedFile(writeSliced(temporaryFolder(), 'lid.3mf', file)), plate, slots, status);
+  const plan = (file: Parameters<typeof writeSliced>[2], slots: Record<string, string>, status = statusOf(), plate = 1) => {
+    const sliced = readSlicedFile(writeSliced(temporaryFolder(), 'lid.3mf', file));
+    return planPrint(sliced, plate, slots, status, readPlateDetails(sliced, plate), ['grid']);
+  };
 
   it('accepts a matching file, and says where each filament comes from', () => {
     const ok = plan({}, { 1: '0:0' });
@@ -91,6 +94,26 @@ describe('checking a print', () => {
     expect(plan({}, { 1: '0:0' }, statusOf(), 4).problems[0]).toMatch(/Plate 4 is not in the file/);
     expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'RUNNING' })).problems[0]).toMatch(/busy/);
     expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'SOMETHING_NEW' })).problems[0]).toMatch(/busy/);
+  });
+  it('says what the layers hold, and refuses an infill the settings rule out', () => {
+    expect(plan({}, { 1: '0:0' }).summary.slice(2)).toEqual(['2 layers, 0.4 mm tall', 'Infill: gyroid 15%', 'Sliced for this build plate: Textured PEI Plate']);
+    expect(plan({ infill: 'grid' }, { 1: '0:0' }).problems.join()).toMatch(/uses grid infill/);
+    expect(plan({ partInfill: 'grid' }, { 1: '0:0' }).problems.join()).toMatch(/uses grid infill/);
+  });
+  it('warns about the wrong colour and a spool that will run out, without stopping the print', () => {
+    const red = plan({ filaments: [{ id: 1, type: 'PLA', color: '#ff0000' }] }, { 1: '0:0' });
+    expect(red.problems).toEqual([]);
+    expect(red.warnings).toEqual(['Filament 1: The file shows #ff0000, but AMS 1 slot 1 holds #000000']);
+    expect(plan({ filaments: [{ id: 1, type: 'PLA', color: '#141414' }] }, { 1: '0:0' }).warnings).toEqual([]);
+    const printer = h2d();
+    printer.feeders[0].trays[0]!.remain = 1;
+    printer.feeders[0].trays[0]!.weight = 1000;
+    // Two filaments of 9.2 g each from one spool with 10 g on it: only together do they run out.
+    const two = plan({ filaments: [{ id: 1, type: 'PLA', color: '#000000' }, { id: 2, type: 'PLA', color: '#000000' }] }, { 1: '0:0', 2: '0:0' }, statusOf(printer));
+    expect(two.warnings).toEqual(['Filament 2: AMS 1 slot 1 has about 10 g left, and the print needs about 18.4 g from it']);
+  });
+  it('says so when the layers cannot be read', () => {
+    expect(plan({ gcode: 'G28' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/layers could not be drawn/)] });
   });
   it('warns when it cannot tell which printer the file is for', () => {
     expect(plan({ printerCode: 'ZZ9' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/Could not check which printer/)] });

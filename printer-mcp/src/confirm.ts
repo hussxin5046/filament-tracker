@@ -32,9 +32,10 @@ export class Confirmations {
 
   /**
    * @param subject everything that is about to happen; the answer only counts while this stays the same
+   * @param before runs once, just before the person is asked; if it fails they are not asked
    * @returns null once the person has said yes, otherwise what the tool must return now
    */
-  async ask(server: McpServer, ctx: ServerContext, subject: unknown, message: string, tick: string): Promise<CallToolResult | InputRequiredResult | null> {
+  async ask(server: McpServer, ctx: ServerContext, subject: unknown, message: string, tick: string, before?: () => void): Promise<CallToolResult | InputRequiredResult | null> {
     const digest = createHash('sha256').update(JSON.stringify([subject, message])).digest('hex');
     const asked = ctx.mcpReq.requestState<Asked>();
     const answer = inputResponse(ctx.mcpReq.inputResponses, 'confirm');
@@ -46,6 +47,7 @@ export class Confirmations {
       if (!capabilities?.elicitation) {
         return say('Nothing was sent. This needs a person to confirm it, and this app cannot show the confirmation form. Use Claude Code in a terminal or a chat in the Claude desktop app.', true);
       }
+      before?.();
       if (this.waiting.size >= MAX_WAITING) this.waiting.delete(this.waiting.values().next().value!);
       const id = randomUUID();
       this.waiting.add(id);

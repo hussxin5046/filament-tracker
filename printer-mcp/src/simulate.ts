@@ -15,7 +15,7 @@ export class SimPrinters implements Printers {
   readonly files = new Map<string, number>();
 
   config(printFolders: string[]): Config {
-    return { printFolders, printers: [...this.fleet.values()].map((printer, index) => ({ name: printer.name, serial: printer.serial, host: `192.168.50.${11 + index}`, accessCode: '12345678' })) };
+    return { printFolders, neverInfill: ['grid'], printers: [...this.fleet.values()].map((printer, index) => ({ name: printer.name, serial: printer.serial, host: `192.168.50.${11 + index}`, accessCode: '12345678' })) };
   }
 
   async connect({ serial }: { serial: string }): Promise<PrinterLink> {

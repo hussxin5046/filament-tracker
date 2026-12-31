@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { isPng } from '@filament-tracker/protocol';
 import { pickEntries } from '../../bridge/src/jobFile';
 import { SLICE_INFO, readSliceInfo, type SlicedPlate } from '../../server/src/integrations/threemf';
+import { readLayers, type LayerPreview } from './gcode';
 
 /** Sliced files on this computer: only from the folders in the settings, and only once they have been sliced. */
 
@@ -97,4 +100,43 @@ export function readSlicedFile(file: string): SlicedFile {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const safe = title.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+/, '').slice(0, 60) || 'print';
   return { path: file, title: title.slice(0, 100), bytes, sha256, remoteName: `${safe}-${sha256.slice(0, 8)}.gcode.3mf`, plates };
+}
+
+const MAX_GCODE = 450 * 1024 * 1024;
+const MAX_PICTURE = 3 * 1024 * 1024;
+
+/** What there is to look at on one plate, beyond the slicer's summary. */
+export interface PlateDetails {
+  /** Null when the G-code could not be read; `layersMissing` says why. */
+  layers: LayerPreview | null;
+  layersMissing: string | null;
+  /** The slicer's own picture of the plate, a PNG. */
+  picture: Buffer | null;
+  /** Infill patterns set on single parts in the project, where the file still says so. */
+  partInfills: string[];
+}
+
+let lastDetails: { key: string; details: PlateDetails } | null = null;
+
+/** Reads the G-code itself, which takes seconds on a big plate, so the last answer is kept. */
+export function readPlateDetails(file: SlicedFile, plate: number): PlateDetails {
+  const key = `${file.sha256}:${plate}`;
+  if (lastDetails?.key === key) return lastDetails.details;
+  const limits: Record<string, number> = { [`Metadata/plate_${plate}.gcode`]: MAX_GCODE, [`Metadata/plate_${plate}.png`]: MAX_PICTURE, 'Metadata/model_settings.config': MAX_PICTURE };
+  const found = unzipSync(file.bytes, { filter: (entry) => entry.originalSize <= (limits[entry.name] ?? -1) });
+  const [gcode, png, parts] = Object.keys(limits).map((name) => found[name]);
+  let layers: LayerPreview | null = null;
+  let layersMissing: string | null = null;
+  if (!gcode) layersMissing = 'the plate is too big to draw';
+  else {
+    try {
+      layers = readLayers(gcode);
+    } catch (cause) {
+      layersMissing = (cause as Error).message;
+    }
+  }
+  const partInfills = parts ? [...strFromU8(parts).matchAll(/key="sparse_infill_pattern" value="([^"]{1,40})"/g)].map((match) => match[1]) : [];
+  const details = { layers, layersMissing, picture: png && isPng(png) ? Buffer.from(png) : null, partInfills: [...new Set(partInfills)] };
+  lastDetails = { key, details };
+  return details;
 }

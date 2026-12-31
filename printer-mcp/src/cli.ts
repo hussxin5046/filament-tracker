@@ -1,5 +1,8 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Pins, VERSION, defaultDir, initConfig, loadConfig } from './config';
+import { openInBrowser } from './preview';
 import { BambuPrinters, type Printers } from './printer';
 import { serverFactory } from './server';
 import { SimPrinters } from './simulate';
@@ -41,7 +44,7 @@ async function main(): Promise<void> {
   if (command === '--simulate') {
     if (!folder) throw new Error('Say which folder the sliced files are in: --simulate <folder>');
     const printers = new SimPrinters();
-    serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null }), { onerror: (error) => tell(error.message) });
+    serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null, previewFolder: path.join(tmpdir(), 'wrkbench-previews'), openPreview: openInBrowser }), { onerror: (error) => tell(error.message) });
     return;
   }
   const dir = defaultDir();
@@ -52,7 +55,7 @@ async function main(): Promise<void> {
   const pins = new Pins(dir);
   const printers = new BambuPrinters((serial, service, fingerprint) => pins.accept(serial, service, fingerprint));
   if (command === 'check') return check(printers, config);
-  serveStdio(serverFactory({ config, printers, wrkbench: config.wrkbench ? new Wrkbench(config.wrkbench) : null }), { onerror: (error) => tell(error.message) });
+  serveStdio(serverFactory({ config, printers, wrkbench: config.wrkbench ? new Wrkbench(config.wrkbench) : null, previewFolder: path.join(dir, 'previews'), openPreview: openInBrowser }), { onerror: (error) => tell(error.message) });
 }
 
 main().catch((cause: unknown) => {

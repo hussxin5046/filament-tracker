@@ -1,3 +1,4 @@
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
@@ -20,8 +21,10 @@ async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answ
   const folder = temporaryFolder();
   const file = writeSliced(folder, 'lid.gcode.3mf');
   const printers = new SimPrinters();
+  const opened: string[] = [];
+  const previewFolder = temporaryFolder();
   const [theirs, ours] = InMemoryTransport.createLinkedPair();
-  const handle = serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null }), { transport: ours });
+  const handle = serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null, previewFolder, openPreview: (page) => opened.push(page) }), { transport: ours });
   const client = new Client({ name: 'test', version: '1' }, { capabilities: answer ? { elicitation: { form: {} } } : {}, versionNegotiation: { mode: era === 'newer' ? { pin: '2026-07-28' } : 'legacy' } });
   const questions: string[] = [];
   if (answer) {
@@ -41,17 +44,19 @@ async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answ
   };
   const h2d = [...printers.fleet.values()].find((printer) => printer.productName === 'H2D')!;
   const start = (extra = {}) => call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' }, ...extra });
-  return { call, start, printers, questions, folder, file, h2d, client };
+  return { call, start, printers, questions, folder, file, h2d, client, opened, previewFolder };
 }
 
 describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (era) => {
   it('starts a print only after the person ticks the box, and shows them what will happen', async () => {
-    const { start, printers, questions } = await join(era, () => yes);
+    const { start, printers, questions, opened } = await join(era, () => yes);
     const result = await start();
     expect(result).toEqual({ text: 'H2D Sim has started "lid" (it says RUNNING).', isError: false });
     expect(questions).toHaveLength(1);
     expect(questions[0]).toContain('Start "lid", plate 1, on H2D Sim?');
     expect(questions[0]).toContain('from AMS 1 slot 1');
+    expect(opened).toHaveLength(1);
+    expect(questions[0]).toContain(opened[0]);
     expect(printers.sent.map(({ command }) => command.kind)).toEqual(['print']);
     expect((await start()).text).toMatch(/busy/);
   });
@@ -109,8 +114,8 @@ describe('the rest of the tools', () => {
     const names = (hint: 'readOnlyHint' | 'destructiveHint') => tools.filter((tool) => tool.annotations?.[hint]).map((tool) => tool.name).sort();
     expect(names('readOnlyHint')).toEqual(['inspect_print_file', 'list_print_files', 'list_printers', 'printer_status']);
     expect(names('destructiveHint')).toEqual(['resume_print', 'set_temperature', 'start_print', 'stop_print']);
-    expect(tools).toHaveLength(12);
-    expect(JSON.stringify(tools)).not.toMatch(/g-?code_line|raw/i);
+    expect(tools).toHaveLength(13);
+    expect(JSON.stringify(tools)).not.toMatch(/g-?code_line|\braw\b/i);
   });
   it('turn heaters off without asking, and never heat past the limit or during a print', async () => {
     const { call, printers, questions } = await join('newer', () => yes);
@@ -120,6 +125,26 @@ describe('the rest of the tools', () => {
     expect((await call('set_temperature', { printer: 'X1C Sim', heater: 'bed', celsius: 0 })).text).toMatch(/busy/);
     expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/accepted 60/);
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'bed', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 60 }]);
+  });
+  it('open the preview before asking, and ask nothing when there is none to look at', async () => {
+    const session = await join('newer', () => {
+      expect(readFileSync(session.opened[0], 'utf8')).toContain('"title":"lid"');
+      return yes;
+    });
+    expect((await session.start()).isError).toBe(false);
+    const broken = await join('newer', () => yes);
+    rmSync(broken.previewFolder, { recursive: true });
+    writeFileSync(broken.previewFolder, 'in the way');
+    expect((await broken.start()).isError).toBe(true);
+    expect(broken.questions).toEqual([]);
+    expect(broken.printers.sent).toEqual([]);
+  });
+  it('show a preview without starting anything, problems included', async () => {
+    const { call, printers, questions, opened, file } = await join('newer', () => yes);
+    const { text } = await call('preview_print', { printer: 'H2D Sim', file, slots: { 1: '0:1' } });
+    expect(JSON.parse(text)).toMatchObject({ page: opened[0], problems: [expect.stringMatching(/holds ABS/)] });
+    expect(readFileSync(opened[0], 'utf8')).toContain('AMS 1 slot 2 holds ABS');
+    expect([questions, printers.sent]).toEqual([[], []]);
   });
   it('never give away an access code', async () => {
     const { call } = await join('newer', null);

@@ -11,6 +11,7 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 | Ask Claude to | What happens |
 | --- | --- |
 | Show what a printer is doing, or what a sliced file needs | Straight away |
+| Preview a sliced file: its layers, AMS slots and settings | Straight away. A page opens in your browser and nothing starts |
 | Look up stock, loaded spools or the queue in Wrkbench | Straight away. It can never change them |
 | Pause a print, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
 | Copy a sliced file to the printer | Straight away. Nothing starts |
@@ -18,7 +19,36 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 
 Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked.
 
-Before asking you to start a print, it checks that the printer is free, no laser is fitted, the file was sliced for that printer and nozzle size, and each slot holds the right material. It cannot see whether the plate is empty, so look before you tick the box.
+It cannot see whether the plate is empty, so look before you tick the box.
+
+## Checking a print before it starts
+
+Each time you ask to start a print, a preview page opens in your browser before the form appears. You can also ask for the page on its own, for example "preview the bracket with the black PLA from slot 3". Nothing can be started from the page.
+
+It shows:
+
+- **Layers.** Every layer, read from the instructions the printer will follow. Drag the slider or press **Play**, and zoom in to look closely. **Colours** switches between what is loaded, what the file asks for, and the type of line (walls, infill, supports and so on).
+- **Filament and AMS.** For each filament, what the file asks for beside what the chosen slot holds, how much is needed and roughly how much is left.
+- **Settings in the file.** Build plate, layer height, infill, walls, supports and temperatures, where the file lists them.
+- **Slicer's picture** of the plate, if the file has one.
+
+Some things stop the print, and you are told why:
+
+- the printer is busy, or has a laser or cutting tool fitted;
+- the file was sliced for another printer model or nozzle size;
+- a slot is empty or holds a different material, or a filament has no slot chosen;
+- the file uses an infill you never want. This is **grid** to start with; change the `neverInfill` list in the settings file.
+
+Others are shown as **Check these first**, and you decide:
+
+- the loaded colour looks different from the one in the file;
+- the spool looks too short for the print. This only works for spools the AMS can measure, and it is an estimate;
+- a filament looks sliced for the other nozzle;
+- the layers could not be drawn, or something could not be checked.
+
+The page shows what is in the file. It cannot tell you whether a part will stick, warp or need supports. If you gave single parts their own infill, look at the layers too, because the file does not always say so.
+
+Pages are kept for about a week in a `previews` folder beside the settings file.
 
 It does not slice models, use a spool holder outside an AMS, load or unload filament, run laser jobs, or send its own G-code.
 

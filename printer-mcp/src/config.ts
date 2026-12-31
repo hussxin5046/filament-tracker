@@ -27,6 +27,8 @@ const configFile = z.object({
     .refine((list) => new Set(list.map((entry) => entry.name.toLowerCase())).size === list.length, 'every printer needs its own name'),
   /** Folders sliced files may be taken from. Nothing outside them can be read or sent. */
   printFolders: z.array(z.string().refine((folder) => path.isAbsolute(folder), 'write the folder out in full')).min(1),
+  /** Infill patterns a print must never use, by the slicer's name for them, such as "grid". */
+  neverInfill: z.array(z.string().trim().toLowerCase()).default([]),
   wrkbench: z.object({ server: z.string().transform(checkServer), email: z.string().min(3), password: z.string().min(1) }).optional(),
 });
 
@@ -77,6 +79,7 @@ export function initConfig(dir: string): string {
   writePrivate(file, {
     printers: [{ name: 'H2D', serial: 'YOUR-SERIAL', host: '192.168.1.50', accessCode: 'YOUR-CODE' }],
     printFolders: [path.join(homedir(), 'Prints')],
+    neverInfill: ['grid'],
   });
   return file;
 }

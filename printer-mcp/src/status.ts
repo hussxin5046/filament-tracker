@@ -14,6 +14,8 @@ export interface LoadedTray {
   material: string | null;
   colour: string | null;
   remainingPercent: number | null;
+  /** Worked out from the percentage and the spool's size, for spools with a tag. */
+  gramsLeft: number | null;
   /** Which nozzle this feeder supplies on a two-nozzle printer, when the printer says. */
   nozzle: 'left' | 'right' | null;
 }
@@ -58,12 +60,15 @@ function readTrays(print: Doc, dual: boolean): LoadedTray[] {
       const colour = /^[0-9a-f]{6}/i.exec(String(tray.tray_color ?? ''))?.[0];
       const remain = num(tray.remain);
       const tagged = /[^0]/.test(String(tray.tray_uuid ?? ''));
+      const remainingPercent = tagged && remain !== null && remain >= 0 ? remain : null;
+      const weight = num(tray.tray_weight);
       return {
         slot: `${id}:${position}`,
         label: id >= 128 ? name : `${name} slot ${position + 1}`,
         material: text(tray.tray_type),
         colour: colour ? `#${colour.toLowerCase()}` : null,
-        remainingPercent: tagged && remain !== null && remain >= 0 ? remain : null,
+        remainingPercent,
+        gramsLeft: remainingPercent !== null && weight ? Math.round((remainingPercent * weight) / 100) : null,
         nozzle,
       };
     });

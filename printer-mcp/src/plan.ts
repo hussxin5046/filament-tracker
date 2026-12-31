@@ -1,9 +1,24 @@
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import type { PrintStart, TraySlot } from './commands';
-import type { SlicedFile } from './files';
-import type { Status } from './status';
+import type { PlateDetails, SlicedFile } from './files';
+import type { LoadedTray, Status } from './status';
 
 /** Checking a print against the printer before anyone is asked to approve it. */
+
+export interface PlannedFilament {
+  id: number;
+  material: string | null;
+  colour: string | null;
+  grams: number;
+  /** The nozzle it was sliced for, on a two-nozzle printer. */
+  nozzle: 'left' | 'right' | null;
+  /** What was asked for, whether or not it exists. */
+  slot: string | null;
+  tray: LoadedTray | null;
+  /** What is wrong with this choice; `problem` stops the print. */
+  problem: string | null;
+  warnings: string[];
+}
 
 export interface PlannedPrint {
   /** Reasons it cannot start. */
@@ -12,23 +27,35 @@ export interface PlannedPrint {
   warnings: string[];
   /** What will happen, one line each. */
   summary: string[];
+  filaments: PlannedFilament[];
   start: PrintStart;
 }
 
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+const infillName = (value: string) => value.trim().toLowerCase();
 
 export function parseSlot(slot: string): TraySlot {
   const [feeder, tray] = slot.split(':').map(Number);
   return { feeder, tray };
 }
 
-const duration = (seconds: number) => `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`;
+export const duration = (seconds: number) => {
+  const minutes = Math.round(seconds / 60);
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
+
+/** Far enough apart that a person would call them different colours. Slicers and spools rarely agree exactly. */
+export function coloursDiffer(a: string, b: string): boolean {
+  const part = (colour: string, at: number) => Number.parseInt(colour.slice(at, at + 2), 16);
+  return Math.hypot(...[1, 3, 5].map((at) => part(a, at) - part(b, at))) > 90;
+}
 
 /** @param slots which tray feeds each filament number, e.g. { "1": "0:2" } */
-export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<string, string>, status: Status): PlannedPrint {
+export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<string, string>, status: Status, details: PlateDetails, neverInfill: string[] = []): PlannedPrint {
   const problems: string[] = [];
   const warnings: string[] = [];
   const summary: string[] = [];
+  const filaments: PlannedFilament[] = [];
   const mapping: Array<TraySlot | null> = [];
 
   if (!status.free) problems.push(`The printer is busy (it says ${status.state})`);
@@ -50,31 +77,56 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
     if (fitted.length && missing.length) problems.push(`The file needs a ${missing[0]} mm nozzle, and the printer reports ${fitted.join(' and ')} mm`);
 
     if (plate.filaments.length === 0) problems.push('The file does not say which filaments it uses');
-    for (const filament of plate.filaments) {
-      if (filament.id > 64) {
-        problems.push(`Filament number ${filament.id} is out of range`);
+    /** Grams wanted from each slot, since two filaments may share one. */
+    const wanted = new Map<string, number>();
+    for (const { id, material, colour, grams } of plate.filaments) {
+      if (id > 64) {
+        problems.push(`Filament number ${id} is out of range`);
         continue;
       }
-      while (mapping.length < filament.id) mapping.push(null);
-      const need = `Filament ${filament.id} (${filament.material ?? 'unknown material'}${filament.colour ? ` ${filament.colour}` : ''}, ${filament.grams} g)`;
-      const slot = slots[String(filament.id)];
-      const tray = status.trays.find((candidate) => candidate.slot === slot);
-      if (!slot) problems.push(`${need} has no AMS slot chosen`);
-      else if (!tray) problems.push(`${need}: the printer has no AMS slot "${slot}"`);
-      else if (!tray.material) problems.push(`${need}: ${tray.label} is empty`);
-      else if (filament.material && !same(filament.material, tray.material)) problems.push(`${need}: ${tray.label} holds ${tray.material}`);
-      else {
-        mapping[filament.id - 1] = parseSlot(slot);
-        summary.push(`${need} from ${tray.label}: ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}`);
-        if (!filament.material) warnings.push(`The file does not name the material of filament ${filament.id}`);
-        const side = plate.nozzleOf[filament.id - 1];
-        if (side && tray.nozzle && side !== tray.nozzle) warnings.push(`Filament ${filament.id} looks sliced for the ${side} nozzle, but ${tray.label} looks connected to the ${tray.nozzle} one`);
+      while (mapping.length < id) mapping.push(null);
+      const need = `Filament ${id} (${material ?? 'unknown material'}${colour ? ` ${colour}` : ''}, ${grams} g)`;
+      const slot = slots[String(id)] ?? null;
+      const tray = status.trays.find((candidate) => candidate.slot === slot) ?? null;
+      const entry: PlannedFilament = { id, material, colour, grams, nozzle: plate.nozzleOf[id - 1] ?? null, slot, tray, problem: null, warnings: [] };
+      filaments.push(entry);
+
+      if (!slot) entry.problem = 'has no AMS slot chosen';
+      else if (!tray) entry.problem = `the printer has no AMS slot "${slot}"`;
+      else if (!tray.material) entry.problem = `${tray.label} is empty`;
+      else if (material && !same(material, tray.material)) entry.problem = `${tray.label} holds ${tray.material}`;
+      if (entry.problem || !slot || !tray) {
+        problems.push(`${need}${slot ? ':' : ''} ${entry.problem}`);
+        continue;
       }
+
+      mapping[id - 1] = parseSlot(slot);
+      wanted.set(slot, (wanted.get(slot) ?? 0) + grams);
+      summary.push(`${need} from ${tray.label}: ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}`);
+      if (!material) entry.warnings.push('The file does not name the material');
+      if (colour && tray.colour && coloursDiffer(colour, tray.colour)) entry.warnings.push(`The file shows ${colour}, but ${tray.label} holds ${tray.colour}`);
+      if (tray.gramsLeft !== null && tray.gramsLeft < wanted.get(slot)!) entry.warnings.push(`${tray.label} has about ${tray.gramsLeft} g left, and the print needs about ${Math.round(wanted.get(slot)! * 10) / 10} g from it`);
+      if (entry.nozzle && tray.nozzle && entry.nozzle !== tray.nozzle) entry.warnings.push(`Looks sliced for the ${entry.nozzle} nozzle, but ${tray.label} looks connected to the ${tray.nozzle} one`);
+      warnings.push(...entry.warnings.map((warning) => `Filament ${id}: ${warning}`));
     }
     const used = new Set(plate.filaments.map((filament) => String(filament.id)));
     const extra = Object.keys(slots).filter((id) => !used.has(id));
     if (extra.length) problems.push(`Plate ${plate.index} does not use filament ${extra.join(', ')}`);
     if (plate.seconds) summary.push(`Slicer's estimate: ${duration(plate.seconds)}`);
+
+    const { layers } = details;
+    if (!layers) warnings.push(`The layers could not be drawn (${details.layersMissing}). Check them in Bambu Studio`);
+    else {
+      const { sparse_infill_pattern: infill, sparse_infill_density: density, curr_bed_type: bed } = layers.settings;
+      summary.push(`${layers.z.length} layers, ${layers.z[layers.z.length - 1]} mm tall`);
+      if (infill) summary.push(`Infill: ${infill}${density ? ` ${density}` : ''}`);
+      if (bed) summary.push(`Sliced for this build plate: ${bed}`);
+      const forbidden = [...new Set([infill ?? '', ...details.partInfills].map(infillName))].filter((name) => neverInfill.includes(name));
+      if (forbidden.length) problems.push(`The file uses ${forbidden.join(' and ')} infill, which the settings say never to use. Slice it again with another pattern`);
+      if (!infill && neverInfill.length) warnings.push('The file does not say which infill it uses. Look at the layers');
+      const strangers = layers.filaments.filter((id) => !used.has(String(id)));
+      if (strangers.length) warnings.push(`The G-code also prints with filament ${strangers.join(', ')}, which the file's own summary leaves out`);
+    }
   }
-  return { problems, warnings, summary, start: { remoteName: file.remoteName, title: file.title, plate: plateNumber, slots: mapping } };
+  return { problems, warnings, summary, filaments, start: { remoteName: file.remoteName, title: file.title, plate: plateNumber, slots: mapping } };
 }
