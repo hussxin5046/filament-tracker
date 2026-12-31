@@ -241,12 +241,13 @@ const memberName = async (userId: string) => (await prisma.user.findUnique({ whe
 
 export function registerRequestRoutes(router: Router): void {
   router.get('/job-requests', async (req, res) => {
-    const requests = await prisma.jobRequest.findMany({
-      where: { workspaceId: req.workspaceId },
-      orderBy: { createdAt: 'asc' },
-      take: 500,
-      include: requestInclude,
-    });
+    // Everything still to deal with, however old, and the latest of the rest.
+    const finished = ['done', 'rejected'];
+    const [open, closed] = await Promise.all([
+      prisma.jobRequest.findMany({ where: { workspaceId: req.workspaceId, status: { notIn: finished } }, include: requestInclude }),
+      prisma.jobRequest.findMany({ where: { workspaceId: req.workspaceId, status: { in: finished } }, orderBy: { createdAt: 'desc' }, take: 500, include: requestInclude }),
+    ]);
+    const requests = [...open, ...closed].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     res.json(requests.map((request) => present(request, req.role !== 'viewer')));
   });
 
