@@ -181,10 +181,10 @@ export function registerItemRoutes(router: Router): void {
 
   router.delete('/items/:id', async (req, res) => {
     const id = param(req, 'id');
-    const existing = await prisma.item.findFirst({ where: { id, workspaceId: req.workspaceId }, include: { _count: { select: { jobUsages: true } } } });
+    const existing = await prisma.item.findFirst({ where: { id, workspaceId: req.workspaceId }, include: { _count: { select: { jobUsages: true, maintenanceParts: true } } } });
     if (!existing) throw notFound('Item');
-    if (existing._count.jobUsages > 0) {
-      // Keep job history and costs intact: retire the item instead of erasing it.
+    if (existing._count.jobUsages > 0 || existing._count.maintenanceParts > 0) {
+      // Keep job history, costs and service records intact: retire the item instead of erasing it.
       await prisma.$transaction([
         prisma.slot.updateMany({ where: { itemId: id }, data: { itemId: null } }),
         prisma.item.update({ where: { id }, data: { archived: true } }),

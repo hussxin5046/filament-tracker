@@ -58,7 +58,7 @@ Open an item to see its details and history.
 - The **plus and minus** buttons add or take away common amounts.
 - **Counted or weighed? Set the exact amount** replaces the figure with what you measured.
 - **History** lists the latest changes: when, by whom, and why.
-- **Delete** (admins) removes the item from inventory straight away, without asking first. A message with **Undo** stays on screen for a few seconds; press it and the item is back as if nothing happened. Past jobs keep their record of a deleted item.
+- **Delete** (admins) removes the item from inventory straight away, without asking first. A message with **Undo** stays on screen for a few seconds; press it and the item is back as if nothing happened. Past jobs and services keep their record of a deleted item.
 
 **Print label** prints a QR label for the item; scanning it opens this sheet on any phone. See [Labels and scanning](Labels-and-scanning.md). For filament, **Spool tag** writes an NFC sticker and **Load into…** puts the spool in a machine's slot: see [Spool tags](Spool-tags.md).
 
