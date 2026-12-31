@@ -4,7 +4,7 @@ import { prisma, type Db } from '@/db';
 import { ownerOnly, requireAuth, ROLES, workspaceGuard } from '@/auth';
 import { HttpError, notFound, param, parse } from '@/http';
 import { idempotent } from '@/idempotency';
-import { broadcastChanges } from '@/realtime';
+import { broadcastChanges, stopWatching } from '@/realtime';
 import { registerReferenceRoutes } from '@/routes/reference';
 import { recordActivity } from '@/services/activity';
 import { confirmationRequired } from '@/services/mail';
@@ -127,6 +127,7 @@ workspacesRouter.post('/workspaces/:wid/leave', async (req, res) => {
     }
     await tx.membership.delete({ where: { id: membership.id } });
   });
+  stopWatching(workspaceId, req.userId);
   res.status(204).end();
 });
 
@@ -207,9 +208,11 @@ scoped.patch('/members/:id', ownerOnly, async (req, res) => {
 
 scoped.delete('/members/:id', ownerOnly, async (req, res) => {
   const id = param(req, 'id');
-  await prisma.$transaction(async (tx) => {
-    await assertNotLastOwner(tx, req.workspaceId, id);
+  const removed = await prisma.$transaction(async (tx) => {
+    const target = await assertNotLastOwner(tx, req.workspaceId, id);
     await tx.membership.delete({ where: { id } });
+    return target;
   });
+  stopWatching(req.workspaceId, removed.userId);
   res.status(204).end();
 });
