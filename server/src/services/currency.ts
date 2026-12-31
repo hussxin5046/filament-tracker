@@ -1,4 +1,5 @@
 import type { Db } from '@/db';
+import type { Snapshot } from '@/services/snapshot';
 
 /** Whether anything in the workspace carries an amount of money, which is in the workspace's currency. */
 export async function hasAmounts(db: Db, workspaceId: string): Promise<boolean> {
@@ -16,3 +17,16 @@ export async function hasAmounts(db: Db, workspaceId: string): Promise<boolean> 
       })),
   );
 }
+
+/** The same, for a workspace file. */
+export function snapshotHasAmounts({ items, machines, projects, jobs }: Snapshot): boolean {
+  return (
+    items.some((item) => item.unitCost > 0) ||
+    machines.some((machine) => machine.hourlyCost > 0) ||
+    projects.some((project) => (project.price ?? 0) > 0) ||
+    jobs.some((job) => [job.extraCost, job.materialCost, job.toolingCost, job.machineCost, job.totalCost, ...job.usages.map((usage) => usage.cost)].some((cost) => cost > 0))
+  );
+}
+
+/** A currency code as written in a file, or null where the file does not say. */
+export const currencyCode = (value: string | undefined): string | null => value?.trim().toUpperCase() || null;

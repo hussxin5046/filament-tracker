@@ -6,9 +6,10 @@ import { parseCsv, toCsv } from '@/services/csv';
 import { EXPORT_PARTS, exportSnapshot, importSnapshot, snapshotSchema } from '@/services/snapshot';
 import { normalizeFields } from '@/routes/items';
 import { insertItems, newId, tagsInUse, type NewItem } from '@/services/bulkItems';
+import { currencyCode, snapshotHasAmounts } from '@/services/currency';
 import { TAG_PATTERN } from '@/services/tags';
 
-const BASE_COLUMNS = ['type', 'name', 'sku', 'quantity', 'unit', 'capacity', 'min_quantity', 'unit_cost', 'supplier', 'location', 'notes', 'usage_hours', 'life_hours', 'tag_id'] as const;
+const BASE_COLUMNS = ['type', 'name', 'sku', 'quantity', 'unit', 'capacity', 'min_quantity', 'unit_cost', 'unit_cost_currency', 'supplier', 'location', 'notes', 'usage_hours', 'life_hours', 'tag_id'] as const;
 
 const slug = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const toNumber = (value: string | undefined): number | undefined => {
@@ -39,16 +40,25 @@ export function registerTransferRoutes(router: Router): void {
 
   router.post('/import', async (req, res) => {
     const snapshot = parse(snapshotSchema, req.body);
-    const summary = await prisma.$transaction((tx) => importSnapshot(tx, req.workspaceId, snapshot, req.userId), {
-      timeout: 120_000,
-      maxWait: 10_000,
-    });
+    const summary = await prisma.$transaction(
+      async (tx) => {
+        // Amounts are stored as plain numbers: taking them from another currency would relabel them.
+        const theirs = currencyCode(snapshot.workspace?.currency);
+        const { currency } = await tx.workspace.findUniqueOrThrow({ where: { id: req.workspaceId }, select: { currency: true } });
+        if (theirs && theirs !== currency && snapshotHasAmounts(snapshot)) {
+          throw new HttpError(409, `The amounts in this file are in ${theirs}, but this workspace uses ${currency}. Import it into a workspace that uses ${theirs}.`);
+        }
+        return importSnapshot(tx, req.workspaceId, snapshot, req.userId);
+      },
+      { timeout: 120_000, maxWait: 10_000 },
+    );
     res.json({ summary });
   });
 
   /** Flat inventory sheet. Custom fields become extra columns named after their key. */
   router.get('/export/items.csv', async (req, res) => {
-    const [items, types] = await Promise.all([
+    const [workspace, items, types] = await Promise.all([
+      prisma.workspace.findUniqueOrThrow({ where: { id: req.workspaceId }, select: { currency: true } }),
       prisma.item.findMany({
         where: { workspaceId: req.workspaceId, archived: false },
         orderBy: [{ itemTypeId: 'asc' }, { name: 'asc' }],
@@ -63,7 +73,7 @@ export function registerTransferRoutes(router: Router): void {
       const values = (item.fields ?? {}) as Record<string, unknown>;
       return [
         typeById.get(item.itemTypeId)?.name ?? '', item.name, item.sku, item.quantity, item.unit?.symbol ?? '',
-        item.capacity ?? '', item.minQuantity, item.unitCost, item.supplier?.name ?? '', item.location?.name ?? '',
+        item.capacity ?? '', item.minQuantity, item.unitCost, workspace.currency, item.supplier?.name ?? '', item.location?.name ?? '',
         item.notes, item.usageHours, item.lifeHours ?? '', item.tagId ?? '',
         ...fieldKeys.map((key) => values[key] ?? ''),
       ];
@@ -88,7 +98,8 @@ export function registerTransferRoutes(router: Router): void {
 
     const result = await prisma.$transaction(
       async (tx) => {
-        const [types, units, suppliers, locations] = await Promise.all([
+        const [workspace, types, units, suppliers, locations] = await Promise.all([
+          tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { currency: true } }),
           tx.itemType.findMany({ where: { workspaceId }, include: { fields: true } }),
           tx.unit.findMany({ where: { workspaceId } }),
           tx.supplier.findMany({ where: { workspaceId } }),
@@ -113,6 +124,10 @@ export function registerTransferRoutes(router: Router): void {
               ? units.find((u) => u.symbol.toLowerCase() === record.unit.toLowerCase() || u.name.toLowerCase() === record.unit.toLowerCase())
               : undefined;
             if (record.unit && !unit) throw new Error(`unknown unit "${record.unit}"`);
+
+            const unitCost = Math.max(0, toNumber(record.unit_cost) ?? 0);
+            const priced = currencyCode(record.unit_cost_currency);
+            if (unitCost > 0 && priced && priced !== workspace.currency) throw new Error(`the price is in ${priced}, but this workspace uses ${workspace.currency}`);
 
             let supplier = record.supplier ? suppliers.find((s) => s.name.toLowerCase() === record.supplier.toLowerCase()) : undefined;
             if (record.supplier && !supplier) {
@@ -149,7 +164,7 @@ export function registerTransferRoutes(router: Router): void {
               quantity,
               capacity: toNumber(record.capacity) || null,
               minQuantity: Math.max(0, toNumber(record.min_quantity) ?? 0),
-              unitCost: Math.max(0, toNumber(record.unit_cost) ?? 0),
+              unitCost,
               unitId: unit?.id ?? type.defaultUnitId,
               supplierId: supplier?.id ?? null,
               locationId: location?.id ?? null,

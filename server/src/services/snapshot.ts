@@ -52,7 +52,7 @@ export const customFieldSchema = z.object({
 
 export const snapshotSchema = z.object({
   version: z.literal(1).default(1),
-  workspace: z.object({ name: text, description: text, currency: z.string().default('GBP'), targetMargin: z.number().min(0).max(95).optional() }).optional(),
+  workspace: z.object({ name: text, description: text, currency: z.string().optional(), targetMargin: z.number().min(0).max(95).optional() }).optional(),
   units: z
     .array(z.object({ ref, name: z.string().min(1), symbol: z.string().min(1), decimals: z.number().int().min(0).max(4).default(0) }))
     .default([]),

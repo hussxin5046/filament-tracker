@@ -83,7 +83,7 @@ The **Reorder** screen lists everything below its minimum, plus tooling that has
 ![The Reorder screen, grouped by supplier](images/reorder.png)
 
 - When a pack size is set, the suggested amount is rounded up to whole packs.
-- **Copy list** and **Download CSV** give you the list to send to a supplier.
+- **Copy list** and **Download CSV** give you the list to send to a supplier. The CSV says which currency the estimated costs are in.
 - **Received** adds the suggested amount to stock when the order arrives.
 
 ## Bring in a spreadsheet
