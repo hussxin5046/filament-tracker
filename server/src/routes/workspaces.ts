@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@/db';
+import { prisma, type Db } from '@/db';
 import { ownerOnly, requireAuth, ROLES, workspaceGuard } from '@/auth';
 import { HttpError, notFound, param, parse } from '@/http';
 import { idempotent } from '@/idempotency';
@@ -115,15 +115,18 @@ workspacesRouter.post('/workspaces', async (req, res) => {
 /** Any member, including a viewer, may leave. Registered before the guard, which limits viewer and operator writes. */
 workspacesRouter.post('/workspaces/:wid/leave', async (req, res) => {
   const workspaceId = param(req, 'wid');
-  const membership = await prisma.membership.findUnique({
-    where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+  // Counting the owners and leaving happen together, so two owners leaving at once cannot both be let go.
+  await prisma.$transaction(async (tx) => {
+    const membership = await tx.membership.findUnique({
+      where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+    });
+    if (!membership) throw notFound('Workspace');
+    if (membership.role === 'owner') {
+      const owners = await tx.membership.count({ where: { workspaceId, role: 'owner' } });
+      if (owners <= 1) throw new HttpError(409, 'You are the only owner. Make someone else an owner first, or delete the workspace.');
+    }
+    await tx.membership.delete({ where: { id: membership.id } });
   });
-  if (!membership) throw notFound('Workspace');
-  if (membership.role === 'owner') {
-    const owners = await prisma.membership.count({ where: { workspaceId, role: 'owner' } });
-    if (owners <= 1) throw new HttpError(409, 'You are the only owner. Make someone else an owner first, or delete the workspace.');
-  }
-  await prisma.membership.delete({ where: { id: membership.id } });
   res.status(204).end();
 });
 
@@ -180,11 +183,12 @@ scoped.post('/members', ownerOnly, async (req, res) => {
   res.status(201).json({ id: member.id, role, userId: user.id, name: user.name, email: user.email });
 });
 
-async function assertNotLastOwner(workspaceId: string, membershipId: string) {
-  const target = await prisma.membership.findFirst({ where: { id: membershipId, workspaceId } });
+/** Call inside the transaction that makes the change: two owners changed at once must not both pass. */
+async function assertNotLastOwner(db: Db, workspaceId: string, membershipId: string) {
+  const target = await db.membership.findFirst({ where: { id: membershipId, workspaceId } });
   if (!target) throw notFound('Member');
   if (target.role === 'owner') {
-    const owners = await prisma.membership.count({ where: { workspaceId, role: 'owner' } });
+    const owners = await db.membership.count({ where: { workspaceId, role: 'owner' } });
     if (owners <= 1) throw new HttpError(409, 'A workspace needs at least one owner');
   }
   return target;
@@ -193,15 +197,19 @@ async function assertNotLastOwner(workspaceId: string, membershipId: string) {
 scoped.patch('/members/:id', ownerOnly, async (req, res) => {
   const { role } = parse(z.object({ role: roleSchema }), req.body);
   const id = param(req, 'id');
-  if (role !== 'owner') await assertNotLastOwner(req.workspaceId, id);
-  else if (!(await prisma.membership.findFirst({ where: { id, workspaceId: req.workspaceId } }))) throw notFound('Member');
-  const member = await prisma.membership.update({ where: { id }, data: { role } });
+  const member = await prisma.$transaction(async (tx) => {
+    if (role !== 'owner') await assertNotLastOwner(tx, req.workspaceId, id);
+    else if (!(await tx.membership.findFirst({ where: { id, workspaceId: req.workspaceId } }))) throw notFound('Member');
+    return tx.membership.update({ where: { id }, data: { role } });
+  });
   res.json({ id: member.id, role: member.role });
 });
 
 scoped.delete('/members/:id', ownerOnly, async (req, res) => {
   const id = param(req, 'id');
-  await assertNotLastOwner(req.workspaceId, id);
-  await prisma.membership.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    await assertNotLastOwner(tx, req.workspaceId, id);
+    await tx.membership.delete({ where: { id } });
+  });
   res.status(204).end();
 });
