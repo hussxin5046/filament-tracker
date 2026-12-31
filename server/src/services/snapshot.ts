@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db, Json } from '@/db';
-import { TAG_PATTERN, tagIsFree } from '@/services/tags';
+import { insertItems, newId, tagsInUse, takenItemIds, type NewItem } from '@/services/bulkItems';
+import { TAG_PATTERN } from '@/services/tags';
 
 /**
  * A snapshot is a portable description of a workspace. The same format powers
@@ -370,45 +371,48 @@ export async function importSnapshot(db: Db, workspaceId: string, snapshot: Snap
 
   // Items (parents first so offcuts can point at their source sheet)
   const orderedItems = [...snapshot.items].sort((a, b) => Number(Boolean(a.parent)) - Number(Boolean(b.parent)));
+  const takenIds = await takenItemIds(db, orderedItems.map((item) => item.ref).filter(looksLikeId));
+  const usedTags = await tagsInUse(db, workspaceId);
+  const newItems: NewItem[] = [];
+  const fitsMachines: Array<{ id: string; machineIds: string[] }> = [];
   for (const item of orderedItems) {
     const itemTypeId = lookup(ids.itemType, item.type);
     if (!itemTypeId) continue;
     const machineIds = item.compatibleMachines.map((m) => ids.machine.get(m)).filter((id): id is string => Boolean(id));
-    const keepId = looksLikeId(item.ref) && !(await db.item.findUnique({ where: { id: item.ref }, select: { id: true } }));
+    const id = looksLikeId(item.ref) && !takenIds.has(item.ref) ? item.ref : newId();
+    takenIds.add(id);
     // A tag already on an item here stays with it: the spool in stock is the one known to carry it.
-    const tagId = item.tagId && (await tagIsFree(db, workspaceId, item.tagId)) ? item.tagId : null;
-    const created = await db.item.create({
-      data: {
-        ...(keepId ? { id: item.ref } : {}),
-        workspaceId,
-        itemTypeId,
-        tagId,
-        name: item.name,
-        sku: item.sku,
-        quantity: item.quantity,
-        capacity: item.capacity ?? null,
-        minQuantity: item.minQuantity,
-        unitCost: item.unitCost,
-        unitId: lookup(ids.unit, item.unit),
-        supplierId: lookup(ids.supplier, item.supplier),
-        locationId: lookup(ids.location, item.location),
-        notes: item.notes,
-        fields: item.fields as Json,
-        usageHours: item.usageHours,
-        lifeHours: item.lifeHours ?? null,
-        wearFlag: item.wearFlag,
-        isRemnant: item.isRemnant,
-        parentId: lookup(ids.item, item.parent),
-        compatibleMachines: { connect: machineIds.map((id) => ({ id })) },
-      },
+    const tagId = item.tagId && !usedTags.has(item.tagId) ? item.tagId : null;
+    if (tagId) usedTags.add(tagId);
+    newItems.push({
+      id,
+      workspaceId,
+      itemTypeId,
+      tagId,
+      name: item.name,
+      sku: item.sku,
+      quantity: item.quantity,
+      capacity: item.capacity ?? null,
+      minQuantity: item.minQuantity,
+      unitCost: item.unitCost,
+      unitId: lookup(ids.unit, item.unit),
+      supplierId: lookup(ids.supplier, item.supplier),
+      locationId: lookup(ids.location, item.location),
+      notes: item.notes,
+      fields: item.fields as Json,
+      usageHours: item.usageHours,
+      lifeHours: item.lifeHours ?? null,
+      wearFlag: item.wearFlag,
+      isRemnant: item.isRemnant,
+      parentId: lookup(ids.item, item.parent),
     });
-    ids.item.set(item.ref, created.id);
+    if (machineIds.length) fitsMachines.push({ id, machineIds });
+    ids.item.set(item.ref, id);
     summary.items++;
-    if (item.quantity > 0) {
-      await db.stockMovement.create({
-        data: { workspaceId, itemId: created.id, delta: item.quantity, balanceAfter: item.quantity, reason: 'import', userId },
-      });
-    }
+  }
+  await insertItems(db, newItems, userId);
+  for (const { id, machineIds } of fitsMachines) {
+    await db.item.update({ where: { id }, data: { compatibleMachines: { connect: machineIds.map((machineId) => ({ id: machineId })) } } });
   }
 
   // Sub-units and slots

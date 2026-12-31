@@ -5,7 +5,8 @@ import { HttpError, parse } from '@/http';
 import { parseCsv, toCsv } from '@/services/csv';
 import { EXPORT_PARTS, exportSnapshot, importSnapshot, snapshotSchema } from '@/services/snapshot';
 import { normalizeFields } from '@/routes/items';
-import { TAG_PATTERN, tagIsFree } from '@/services/tags';
+import { insertItems, newId, tagsInUse, type NewItem } from '@/services/bulkItems';
+import { TAG_PATTERN } from '@/services/tags';
 
 const BASE_COLUMNS = ['type', 'name', 'sku', 'quantity', 'unit', 'capacity', 'min_quantity', 'unit_cost', 'supplier', 'location', 'notes', 'usage_hours', 'life_hours', 'tag_id'] as const;
 
@@ -94,7 +95,8 @@ export function registerTransferRoutes(router: Router): void {
           tx.location.findMany({ where: { workspaceId } }),
         ]);
         const errors: Array<{ row: number; message: string }> = [];
-        let created = 0;
+        const usedTags = await tagsInUse(tx, workspaceId);
+        const items: NewItem[] = [];
 
         for (const [index, cells] of rows.entries()) {
           const rowNumber = index + 2;
@@ -134,40 +136,35 @@ export function registerTransferRoutes(router: Router): void {
             // A spool's tag comes back with it, unless an item already in stock carries that tag.
             const tag = (record.tag_id ?? '').toUpperCase();
             if (tag && !TAG_PATTERN.test(tag)) throw new Error(`tag_id "${record.tag_id}" is not a tag`);
-            const tagId = tag && (await tagIsFree(tx, workspaceId, tag)) ? tag : null;
+            const tagId = tag && !usedTags.has(tag) ? tag : null;
+            if (tagId) usedTags.add(tagId);
 
             const quantity = Math.max(0, toNumber(record.quantity) ?? 0);
-            const item = await tx.item.create({
-              data: {
-                workspaceId,
-                itemTypeId: type.id,
-                name: record.name.slice(0, 200),
-                sku: record.sku ?? '',
-                quantity,
-                capacity: toNumber(record.capacity) || null,
-                minQuantity: Math.max(0, toNumber(record.min_quantity) ?? 0),
-                unitCost: Math.max(0, toNumber(record.unit_cost) ?? 0),
-                unitId: unit?.id ?? type.defaultUnitId,
-                supplierId: supplier?.id ?? null,
-                locationId: location?.id ?? null,
-                notes: record.notes ?? '',
-                usageHours: Math.max(0, toNumber(record.usage_hours) ?? 0),
-                lifeHours: toNumber(record.life_hours) || null,
-                fields: fields as Json,
-                tagId,
-              },
+            items.push({
+              id: newId(),
+              workspaceId,
+              itemTypeId: type.id,
+              name: record.name.slice(0, 200),
+              sku: record.sku ?? '',
+              quantity,
+              capacity: toNumber(record.capacity) || null,
+              minQuantity: Math.max(0, toNumber(record.min_quantity) ?? 0),
+              unitCost: Math.max(0, toNumber(record.unit_cost) ?? 0),
+              unitId: unit?.id ?? type.defaultUnitId,
+              supplierId: supplier?.id ?? null,
+              locationId: location?.id ?? null,
+              notes: record.notes ?? '',
+              usageHours: Math.max(0, toNumber(record.usage_hours) ?? 0),
+              lifeHours: toNumber(record.life_hours) || null,
+              fields: fields as Json,
+              tagId,
             });
-            if (quantity > 0) {
-              await tx.stockMovement.create({
-                data: { workspaceId, itemId: item.id, delta: quantity, balanceAfter: quantity, reason: 'import', userId: req.userId },
-              });
-            }
-            created++;
           } catch (error) {
             errors.push({ row: rowNumber, message: error instanceof Error ? error.message : 'could not be read' });
           }
         }
-        return { created, errors };
+        await insertItems(tx, items, req.userId);
+        return { created: items.length, errors };
       },
       { timeout: 120_000, maxWait: 10_000 },
     );
