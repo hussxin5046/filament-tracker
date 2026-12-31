@@ -4,11 +4,12 @@ import { prisma, type Db } from '@/db';
 import { ownerOnly, requireAuth, ROLES, workspaceGuard } from '@/auth';
 import { HttpError, notFound, param, parse } from '@/http';
 import { idempotent } from '@/idempotency';
-import { broadcastChanges, stopWatching } from '@/realtime';
+import { rateLimit } from '@/rateLimit';
+import { broadcastChanges, notifyWorkspace, stopWatching } from '@/realtime';
 import { registerReferenceRoutes } from '@/routes/reference';
-import { recordActivity } from '@/services/activity';
+import { describeActivity, recordActivity } from '@/services/activity';
 import { hasAmounts } from '@/services/currency';
-import { confirmationRequired } from '@/services/mail';
+import { invitableEmail, sendInvitation, stillOpen } from '@/services/invitations';
 import { addFromReference, pickSchema } from '@/services/reference';
 import { MAX_MARGIN } from '@/services/projects';
 import { importSnapshot, snapshotSchema } from '@/services/snapshot';
@@ -132,6 +133,53 @@ workspacesRouter.post('/workspaces/:wid/leave', async (req, res) => {
   res.status(204).end();
 });
 
+// ---- Invitations to answer ---------------------------------------------------
+
+workspacesRouter.get('/invitations', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  if (!email) return void res.json([]);
+  const invitations = await prisma.invitation.findMany({
+    where: { email, ...stillOpen() },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, role: true, workspace: { select: { name: true } }, invitedBy: { select: { name: true } } },
+  });
+  res.json(invitations.map(({ id, role, workspace, invitedBy }) => ({ id, role, workspace: workspace.name, invitedBy: invitedBy?.name ?? null })));
+});
+
+/** Takes the invitation away, so it can be answered once only, and only by the person it was sent to. */
+async function takeInvitation(db: Db, id: string, email: string | null) {
+  const invitation = email ? await db.invitation.findFirst({ where: { id, email, ...stillOpen() } }) : null;
+  if (!invitation) throw notFound('Invitation');
+  await db.invitation.delete({ where: { id } });
+  return invitation;
+}
+
+workspacesRouter.post('/invitations/:id/accept', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  const workspaceId = await prisma.$transaction(async (tx) => {
+    const { workspaceId, role } = await takeInvitation(tx, param(req, 'id'), email);
+    const { user } = await tx.membership.upsert({
+      where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+      create: { userId: req.userId, workspaceId, role },
+      update: {},
+      select: { user: { select: { name: true } } },
+    });
+    await tx.activityLog.create({
+      data: { workspaceId, userId: req.userId, userName: user.name, action: 'member.create', entityType: 'member', summary: `Joined as ${role}`, movementIds: [] },
+    });
+    return workspaceId;
+  });
+  notifyWorkspace(workspaceId);
+  res.json({ workspaceId });
+});
+
+workspacesRouter.post('/invitations/:id/decline', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  const { workspaceId } = await prisma.$transaction((tx) => takeInvitation(tx, param(req, 'id'), email));
+  notifyWorkspace(workspaceId);
+  res.status(204).end();
+});
+
 const scoped = Router({ mergeParams: true });
 workspacesRouter.use('/workspaces/:wid', workspaceGuard, broadcastChanges, recordActivity, scoped);
 export const workspaceScope = scoped;
@@ -178,20 +226,44 @@ scoped.get('/members', async (req, res) => {
 
 const roleSchema = z.enum(ROLES);
 
-scoped.post('/members', ownerOnly, async (req, res) => {
-  const { email, role } = parse(z.object({ email: z.string().trim().toLowerCase(), role: roleSchema }), req.body);
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) throw new HttpError(404, 'No account uses that email yet. Ask them to register first, then add them here.');
-  // Until the address is confirmed, the account may belong to someone who only typed it in.
-  if (confirmationRequired() && !user.emailVerifiedAt) {
-    throw new HttpError(409, 'That account has not confirmed its email address yet. Ask them to open the link Wrkbench emailed them, then add them here.');
+// ---- Invitations -------------------------------------------------------------
+
+const inviteLimit = rateLimit(20, 60 * 60 * 1000, { key: (req) => `invite:${req.userId}`, message: 'That is a lot of invitations in a row. Wait an hour, then send more.' });
+const invitationFields = { id: true, email: true, role: true, createdAt: true } as const;
+
+scoped.get('/invitations', ownerOnly, async (req, res) => {
+  res.json(await prisma.invitation.findMany({ where: { workspaceId: req.workspaceId, ...stillOpen() }, orderBy: { createdAt: 'asc' }, select: invitationFields }));
+});
+
+/** The answer is the same whether or not the address has an account, so this cannot be used to find out who does. */
+scoped.post('/invitations', ownerOnly, inviteLimit, async (req, res) => {
+  const { email, role } = parse(z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a valid email address')), role: roleSchema }), req.body);
+  const inviter = await prisma.user.findUniqueOrThrow({ where: { id: req.userId }, select: { isGuest: true } });
+  if (inviter.isGuest) throw new HttpError(403, 'Create an account to invite people. Guest sessions are temporary.');
+  const from = await invitableEmail(req.userId);
+  if (!from) throw new HttpError(403, 'Confirm your own email address before you invite people.');
+  // Members can already see each other's addresses, so this gives nothing away.
+  if (await prisma.membership.findFirst({ where: { workspaceId: req.workspaceId, user: { email } } })) {
+    throw new HttpError(409, 'They are already a member of this workspace');
   }
-  const existing = await prisma.membership.findUnique({
-    where: { userId_workspaceId: { userId: user.id, workspaceId: req.workspaceId } },
+  const again = { role, invitedById: req.userId, createdAt: new Date() };
+  const invitation = await prisma.invitation.upsert({
+    where: { workspaceId_email: { workspaceId: req.workspaceId, email } },
+    create: { workspaceId: req.workspaceId, email, ...again },
+    update: again,
+    select: invitationFields,
   });
-  if (existing) throw new HttpError(409, 'They are already a member of this workspace');
-  const member = await prisma.membership.create({ data: { userId: user.id, workspaceId: req.workspaceId, role } });
-  res.status(201).json({ id: member.id, role, userId: user.id, name: user.name, email: user.email });
+  sendInvitation(email, from);
+  // Without the address: everyone in the workspace can read its activity.
+  describeActivity(`Invited someone as ${role}`);
+  res.status(201).json(invitation);
+});
+
+scoped.delete('/invitations/:id', ownerOnly, async (req, res) => {
+  const { count } = await prisma.invitation.deleteMany({ where: { id: param(req, 'id'), workspaceId: req.workspaceId } });
+  if (count !== 1) throw notFound('Invitation');
+  describeActivity('Cancelled an invitation');
+  res.status(204).end();
 });
 
 /** Call inside the transaction that makes the change: two owners changed at once must not both pass. */

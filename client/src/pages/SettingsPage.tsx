@@ -258,7 +258,7 @@ function GeneralSection() {
   }, 'Workspace saved');
 
   const leave = async () => {
-    const ok = await confirm({ title: 'Leave workspace?', message: `You will lose access to "${workspace.name}" until an owner adds you again.`, confirmLabel: 'Leave', danger: true });
+    const ok = await confirm({ title: 'Leave workspace?', message: `You will lose access to "${workspace.name}" until an owner invites you again.`, confirmLabel: 'Leave', danger: true });
     if (ok && (await run(() => api.post(wsPath('/leave')!).then(reload), 'You left the workspace'))) navigate('/');
   };
 

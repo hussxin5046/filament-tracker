@@ -59,6 +59,11 @@ export function PrivacyPage() {
           activity log that records which member did what.
         </li>
         <li>
+          <strong>Invitations:</strong> the email address a workspace owner invites, which may belong to someone without
+          an account. It is used to send the invitation and deleted when it is accepted, declined or cancelled, or
+          after 30 days.
+        </li>
+        <li>
           <strong>Job requests (no account needed):</strong> the requester&apos;s name, email address, request text,
           comments and any files they upload.
         </li>
@@ -82,7 +87,7 @@ export function PrivacyPage() {
       <h2>Why we use it</h2>
       <p>
         To provide the service you asked for (sign-in, running a workspace, handling a request), to keep it secure, and
-        to send service emails such as password resets and request status updates. Where the law requires a legal basis,
+        to send service emails such as password resets, invitations and request status updates. Where the law requires a legal basis,
         that is performing a contract with you or our legitimate interest in running a secure service.
       </p>
 

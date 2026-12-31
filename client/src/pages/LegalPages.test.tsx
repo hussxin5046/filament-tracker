@@ -14,4 +14,8 @@ describe('the privacy policy says what the app does', () => {
     expect(text).toMatch(/files.*90 days after the request is finished or rejected/);
     expect(text).not.toMatch(/Requester details and files stay in the workspace until/);
   });
+
+  it('says an invited address is kept, and for how long', () => {
+    expect(text).toMatch(/email address a workspace owner invites.*after 30 days/);
+  });
 });

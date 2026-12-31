@@ -44,6 +44,22 @@ export interface Member {
   email: string;
 }
 
+/** Someone asked to join, as the workspace's owners see it. */
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+}
+
+/** The same, as the person invited sees it. */
+export interface InvitationToMe {
+  id: string;
+  role: Role;
+  workspace: string;
+  invitedBy: string | null;
+}
+
 export interface Unit {
   id: string;
   name: string;
