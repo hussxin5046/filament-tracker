@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quantityToSave, unreadableAmount } from '@/lib/itemAmounts';
+import { convertAmount, quantityToSave, unreadableAmount } from '@/lib/itemAmounts';
 
 describe('the quantity an edited item is saved with', () => {
   it('is left out when nobody touched it, so stock taken meanwhile is not put back', () => {
@@ -18,5 +18,19 @@ describe('amounts that cannot be read', () => {
   it('are named, instead of being saved as zero', () => {
     expect(unreadableAmount([['Quantity in stock', '12 kg'], ['Price', '3']])).toBe('Quantity in stock');
     expect(unreadableAmount([['Quantity in stock', '1,000'], ['Price', '']])).toBeNull();
+  });
+});
+
+describe('changing the unit of an item', () => {
+  it('converts what is typed between units of the same kind', () => {
+    expect(convertAmount('1000', 'g', 'kg')).toBe('1');
+    expect(convertAmount('2', 'lb', 'g')).toBe('907.1847');
+    expect(convertAmount('1.5', 'm', 'mm')).toBe('1500');
+    expect(convertAmount('', 'g', 'kg')).toBe('');
+  });
+
+  it('says so when the two units have nothing to do with each other', () => {
+    expect(convertAmount('10', 'g', 'pcs')).toBeNull();
+    expect(convertAmount('10', 'm', 'ml')).toBeNull();
   });
 });

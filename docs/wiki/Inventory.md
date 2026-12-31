@@ -20,7 +20,7 @@ The fields that matter most:
 
 | Field | What it does |
 | --- | --- |
-| **Quantity in stock** and **Unit** | How much you have, in grams, metres, sheets, pieces and so on |
+| **Quantity in stock** and **Unit** | How much you have, in grams, metres, sheets, pieces and so on. When you change the unit of an item you already have, the amounts are converted where Wrkbench knows both units (grams to kilograms or pounds, for example); otherwise it asks before saving |
 | **Minimum stock level** | Below this the item counts as **low stock** and joins the reorder list |
 | **Full / pack size** | Optional. Shows a fill gauge and sets how much to reorder |
 | **Price** | Used to work out stock value and job costs |
