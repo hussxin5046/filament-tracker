@@ -59,6 +59,13 @@ const present = ({ compatibleMachines, ...item }: ItemRow) => ({
   compatibleMachineIds: compatibleMachines.map((m) => m.id),
 });
 
+/** "2026-04-03", and a day that exists. */
+function isCalendarDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
 /** Coerce and validate custom field values against the type's field definitions. Unknown keys are dropped. */
 export function normalizeFields(definitions: CustomField[], input: Record<string, FieldValue>): Record<string, FieldValue> {
   const output: Record<string, FieldValue> = {};
@@ -89,6 +96,11 @@ export function normalizeFields(definitions: CustomField[], input: Record<string
       case 'color':
         if (!/^#[0-9a-f]{6}$/i.test(String(raw))) throw new HttpError(400, `${field.label} must be a colour like #1a2b3c`);
         output[field.key] = String(raw).toLowerCase();
+        break;
+      case 'date':
+        // Anything else would be guessed at later: 03/04 is April in one country and March in another.
+        if (!isCalendarDate(String(raw))) throw new HttpError(400, `${field.label} must be a date written year-month-day, like 2026-04-03`);
+        output[field.key] = String(raw);
         break;
       default:
         output[field.key] = String(raw).slice(0, 500);

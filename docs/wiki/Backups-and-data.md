@@ -37,6 +37,7 @@ To start fresh from a backup, create a new blank workspace and import the file i
 
 - The file needs a `name` column.
 - Optional columns: `type` (the category), `sku`, `quantity`, `unit`, `capacity` (the full or pack size), `min_quantity`, `unit_cost`, `supplier`, `location`, `notes`, `tag_id`, plus any custom field by its label (for example `Colour` or `Diameter`).
+- Write dates as year-month-day, such as `2026-04-03`. A row with any other date is skipped and listed, because 03/04 means different days in different countries.
 - Choose a **Category for rows without a type column**.
 
 The easiest way to get the columns right is to export your inventory as CSV first and use that file as a template.
