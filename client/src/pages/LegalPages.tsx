@@ -8,8 +8,9 @@ import styles from '@/pages/LegalPages.module.css';
  */
 export const LEGAL_CONTACT = 'hello@wrkbench.xyz';
 const UPDATED = '21 November 2026';
+const PRIVACY_UPDATED = '31 December 2026';
 
-function Doc({ title, children }: { title: string; children: ReactNode }) {
+function Doc({ title, updated = UPDATED, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <main className={styles.page}>
       <article className={styles.doc}>
@@ -17,7 +18,7 @@ function Doc({ title, children }: { title: string; children: ReactNode }) {
           <Link to="/">Back to Wrkbench</Link>
         </p>
         <h1>{title}</h1>
-        <p className={styles.meta}>Last updated {UPDATED}</p>
+        <p className={styles.meta}>Last updated {updated}</p>
         {children}
         <p className={styles.meta}>
           <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms of Service</Link> ·{' '}
@@ -33,7 +34,7 @@ function Doc({ title, children }: { title: string; children: ReactNode }) {
 
 export function PrivacyPage() {
   return (
-    <Doc title="Privacy Policy">
+    <Doc title="Privacy Policy" updated={PRIVACY_UPDATED}>
       <p>
         Wrkbench is a workshop inventory and maintenance manager. This policy explains what personal data it handles and
         why. Contact: <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>.
@@ -98,6 +99,12 @@ export function PrivacyPage() {
           is sent a small part of a scrambled form of the password, which is not enough to work the password out, and
           nothing that says who you are.
         </li>
+        <li>
+          <strong>Anthropic</strong> answers questions and writes the daily summary, but only if this server has the AI
+          assistant switched on. It is sent the workspace&apos;s name and currency, and the stock, job, machine, supplier
+          and maintenance figures the answer needs, including their names, along with the question. Members&apos; names
+          and email addresses, notes and uploaded files are not added to it.
+        </li>
         <li>Other members of a workspace can see the workspace data and activity you create in it.</li>
       </ul>
       <p>We do not sell personal data.</p>
@@ -106,7 +113,8 @@ export function PrivacyPage() {
       <p>
         Account and workspace data is kept until you delete it. Deleting your account removes workspaces you were the
         only member of; in shared workspaces your name may remain in the activity log. Guest data is removed after 7
-        days. Requester details and files stay in the workspace until the workspace owner deletes them.
+        days. Requester details and messages stay in the workspace until the workspace owner deletes them. The files
+        sent with a request are normally deleted 90 days after the request is finished or rejected.
       </p>
 
       <h2>Your rights</h2>
