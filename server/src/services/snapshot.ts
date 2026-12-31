@@ -179,7 +179,8 @@ export const snapshotSchema = z.object({
         createdAt: z.string().optional(),
         completedAt: z.string().nullish(),
         usages: z
-          .array(z.object({ item: ref, quantity: z.number().min(0).default(0), hours: z.number().min(0).default(0), cost: z.number().min(0).default(0) }))
+          // `name` is only there for an item the file leaves out (one deleted since), so that an import can say what is missing.
+          .array(z.object({ item: ref, name: z.string().optional(), quantity: z.number().min(0).default(0), hours: z.number().min(0).default(0), cost: z.number().min(0).default(0) }))
           .default([]),
       }),
     )
@@ -201,6 +202,17 @@ export interface ImportSummary {
   maintenanceTasks: number;
   projects: number;
   jobs: number;
+  /** Material lines of jobs whose item is not in the file, so they could not be brought back. Left out when there are none. */
+  droppedMaterials?: DroppedMaterial[];
+}
+
+export interface DroppedMaterial {
+  job: string;
+  /** Null in files made before the name was written down. */
+  material: string | null;
+  quantity: number;
+  hours: number;
+  cost: number;
 }
 
 const toDate = (value: string | null | undefined): Date | undefined => {
@@ -504,6 +516,9 @@ export async function importSnapshot(db: Db, workspaceId: string, snapshot: Snap
     const lines = usages
       .map((u) => ({ itemId: ids.item.get(u.item), quantity: u.quantity, hours: u.hours, cost: u.cost }))
       .filter((u): u is { itemId: string; quantity: number; hours: number; cost: number } => Boolean(u.itemId));
+    for (const { item, name, quantity, hours, cost } of usages) {
+      if (!ids.item.has(item)) (summary.droppedMaterials ??= []).push({ job: job.name, material: name ?? null, quantity, hours, cost });
+    }
     await db.job.create({
       data: {
         workspaceId,
@@ -574,7 +589,7 @@ export async function exportSnapshot(db: Db, workspaceId: string, parts?: Iterab
     want.has('maintenance') ? db.maintenanceTask.findMany({ where: { workspaceId }, include: { logs: { orderBy: { performedAt: 'asc' } } } }) : [],
     // Projects only group jobs, so they travel with them.
     want.has('jobs') ? db.project.findMany({ where: { workspaceId }, orderBy: { createdAt: 'asc' } }) : [],
-    want.has('jobs') ? db.job.findMany({ where: { workspaceId }, orderBy: { createdAt: 'asc' }, include: { usages: true } }) : [],
+    want.has('jobs') ? db.job.findMany({ where: { workspaceId }, orderBy: { createdAt: 'asc' }, include: { usages: { include: { item: { select: { name: true, archived: true } } } } } }) : [],
   ]);
 
   return snapshotSchema.parse({
@@ -626,7 +641,7 @@ export async function exportSnapshot(db: Db, workspaceId: string, parts?: Iterab
       name: j.name, machine: j.machineId, project: j.projectId, status: j.status, durationHours: j.durationHours, notes: j.notes,
       extraCost: j.extraCost, materialCost: j.materialCost, toolingCost: j.toolingCost, machineCost: j.machineCost,
       totalCost: j.totalCost, createdAt: j.createdAt.toISOString(), completedAt: j.completedAt?.toISOString() ?? null,
-      usages: j.usages.map((u) => ({ item: u.itemId, quantity: u.quantity, hours: u.hours, cost: u.cost })),
+      usages: j.usages.map((u) => ({ item: u.itemId, ...(u.item.archived ? { name: u.item.name } : {}), quantity: u.quantity, hours: u.hours, cost: u.cost })),
     })),
   });
 }

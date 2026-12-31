@@ -29,6 +29,8 @@ Both exports carry each spool's tag (the one a printer reads, or the serial of i
 
 Prices and costs are never converted. A file with amounts in one currency is refused by a workspace that uses another.
 
+A job can have used an item that was deleted later, which the file leaves out. The job is still added, with its costs, and the import lists each material it had to leave behind, with the job it belongs to.
+
 To start fresh from a backup, create a new blank workspace with the same **Currency** and import the file into it.
 
 **Printed labels and written stickers** point at an item or location by its id. An import gives items and locations the same ids back whenever nothing else in that Wrkbench holds them, so restoring a backup into an emptied Wrkbench leaves every [label](Labels-and-scanning.md) and [spool tag](Spool-tags.md) working. Importing next to the originals (a second copy in the same Wrkbench) makes new ids for the copies, and the labels keep pointing at the originals. A tag that an item already in the workspace carries stays with that item.

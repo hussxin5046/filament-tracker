@@ -260,6 +260,14 @@ export interface MaintenanceLog {
   parts: Array<{ id: string; quantity: number; item: { name: string } }>;
 }
 
+/** A part a service used more of than was in stock: only what was there was taken. */
+export interface ServiceShortfall {
+  itemId: string;
+  name: string;
+  requested: number;
+  taken: number;
+}
+
 export interface JobUsage {
   id: string;
   itemId: string;

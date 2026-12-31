@@ -5,6 +5,7 @@ import { prisma } from '@/db';
 import { bearerToken, requireAuth, signResetToken, signToken, signTwoStepChallenge, signVerifyToken, userForReset, userForSession, userForTwoStep, userForVerify } from '@/auth';
 import { HttpError, parse } from '@/http';
 import { rateLimit } from '@/rateLimit';
+import { endConnections } from '@/realtime';
 import { removeUsers, workspacesOnlyOwnedBy } from '@/services/accounts';
 import { attemptCounter } from '@/services/attempts';
 import { createGuest, GUEST_DAYS, isGuestEmail } from '@/services/guests';
@@ -292,8 +293,11 @@ export async function confirmPassword(userId: string, password: unknown) {
 }
 
 /** Raising the version revokes every token and reset link issued so far. The caller gets a fresh token. */
-const revokeSessions = (userId: string, data: { passwordHash?: string; emailVerifiedAt?: Date } = {}) =>
-  prisma.user.update({ where: { id: userId }, data: { ...data, tokenVersion: { increment: 1 } } });
+async function revokeSessions(userId: string, data: { passwordHash?: string; emailVerifiedAt?: Date } = {}) {
+  const user = await prisma.user.update({ where: { id: userId }, data: { ...data, tokenVersion: { increment: 1 } } });
+  endConnections(userId);
+  return user;
+}
 
 /** So that a password changed by someone else does not go unnoticed. */
 function sendPasswordChanged(user: { email: string; name: string }): void {
@@ -490,6 +494,7 @@ authRouter.post('/two-step/enable', passwordLimit, requireAuth, async (req, res)
     // Other devices signed in with the password alone are signed out; this one carries on with a new token.
     prisma.user.update({ where: { id: user.id }, data: { totpEnabledAt: new Date(), totpLastStep: step, tokenVersion: { increment: 1 } } }),
   ]);
+  endConnections(user.id);
   sendAccountNotice(updated, 'Two-step sign-in is now on for your Wrkbench account', [
     'From now on, signing in to your Wrkbench account asks for a code from your authenticator app as well as your password.',
     '',
