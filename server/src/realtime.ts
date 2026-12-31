@@ -65,6 +65,19 @@ export function notifyWorkspaceSoon(workspaceId: string): void {
   );
 }
 
+/**
+ * Someone stopped being a member: their open browsers hear no more about this workspace. They are told once that
+ * something changed, so their screen reloads and finds the workspace gone.
+ */
+export function stopWatching(workspaceId: string, userId: string): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId !== userId || !socket.rooms.has(room(workspaceId))) continue;
+    socket.leave(room(workspaceId));
+    socket.emit('workspace:changed', { by: null, at: Date.now() });
+    watchersChanged(workspaceId);
+  }
+}
+
 /** Send one named event to everyone looking at a workspace, without making them reload anything. */
 export function emitToWorkspace(workspaceId: string, event: string, payload: unknown): void {
   io?.to(room(workspaceId)).emit(event, payload);

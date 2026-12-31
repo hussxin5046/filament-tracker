@@ -258,7 +258,7 @@ function GeneralSection() {
   }, 'Workspace saved');
 
   const leave = async () => {
-    const ok = await confirm({ title: 'Leave workspace?', message: `You will lose access to "${workspace.name}" until an owner adds you again.`, confirmLabel: 'Leave', danger: true });
+    const ok = await confirm({ title: 'Leave workspace?', message: `You will lose access to "${workspace.name}" until an owner invites you again.`, confirmLabel: 'Leave', danger: true });
     if (ok && (await run(() => api.post(wsPath('/leave')!).then(reload), 'You left the workspace'))) navigate('/');
   };
 
@@ -284,7 +284,7 @@ function GeneralSection() {
       >
         <FormGrid>
           <TextField label="Name" value={name} onChange={setName} disabled={!isOwner} />
-          <TextField label="Currency" value={currency} onChange={setCurrency} maxLength={3} disabled={!isOwner} hint="3-letter code, e.g. GBP, EUR, USD." />
+          <TextField label="Currency" value={currency} onChange={setCurrency} maxLength={3} disabled={!isOwner} hint="3-letter code, e.g. GBP, EUR, USD. Cannot change once a price or cost is stored." />
           <NumberField
             label="Target margin"
             value={margin}

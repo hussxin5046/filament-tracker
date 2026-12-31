@@ -32,7 +32,7 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Wrkbench <no-reply@localhost>'),
-  // Whether a new account must open a link sent to its address before it can be added to someone else's workspace.
+  // Whether a new account must open a link sent to its address before it can join someone else's workspace.
   // "auto" asks for it when email can actually be sent (RESEND_API_KEY or SMTP_URL), and not otherwise.
   EMAIL_CONFIRMATION: z.enum(['auto', 'on', 'off']).default('auto'),
   // Whether a new password is looked up among passwords known from data leaks (the Have I Been Pwned range

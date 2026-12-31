@@ -164,7 +164,7 @@ function sendConfirmation(user: { id: string; email: string; name: string }): vo
       '',
       link,
       '',
-      'Until you do, the account works, but nobody can add it to their workspace.',
+      "Until you do, the account works, but it cannot join anyone else's workspace.",
       '',
       'If that was not you, ignore this email. Without the link the account can never be confirmed.',
     ].join('\n'),

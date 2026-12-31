@@ -81,6 +81,7 @@ const NOUNS: Record<string, string> = {
   projects: 'project',
   'job-requests': 'request',
   members: 'member',
+  invitations: 'invitation',
   queue: 'queue',
   'request-link': 'request link',
   bridges: 'bridge',

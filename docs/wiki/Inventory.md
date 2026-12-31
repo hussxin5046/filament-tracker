@@ -20,7 +20,7 @@ The fields that matter most:
 
 | Field | What it does |
 | --- | --- |
-| **Quantity in stock** and **Unit** | How much you have, in grams, metres, sheets, pieces and so on |
+| **Quantity in stock** and **Unit** | How much you have, in grams, metres, sheets, pieces and so on. When you change the unit of an item you already have, the amounts are converted where Wrkbench knows both units (grams to kilograms or pounds, for example); otherwise it asks before saving |
 | **Minimum stock level** | Below this the item counts as **low stock** and joins the reorder list |
 | **Full / pack size** | Optional. Shows a fill gauge and sets how much to reorder |
 | **Price** | Used to work out stock value and job costs |
@@ -58,7 +58,7 @@ Open an item to see its details and history.
 - The **plus and minus** buttons add or take away common amounts.
 - **Counted or weighed? Set the exact amount** replaces the figure with what you measured.
 - **History** lists the latest changes: when, by whom, and why.
-- **Delete** (admins) removes the item from inventory straight away, without asking first. A message with **Undo** stays on screen for a few seconds; press it and the item is back as if nothing happened. Past jobs keep their record of a deleted item.
+- **Delete** (admins) removes the item from inventory straight away, without asking first. A message with **Undo** stays on screen for a few seconds; press it and the item is back as if nothing happened. Past jobs and services keep their record of a deleted item.
 
 **Print label** prints a QR label for the item; scanning it opens this sheet on any phone. See [Labels and scanning](Labels-and-scanning.md). For filament, **Spool tag** writes an NFC sticker and **Load into…** puts the spool in a machine's slot: see [Spool tags](Spool-tags.md).
 
@@ -83,7 +83,7 @@ The **Reorder** screen lists everything below its minimum, plus tooling that has
 ![The Reorder screen, grouped by supplier](images/reorder.png)
 
 - When a pack size is set, the suggested amount is rounded up to whole packs.
-- **Copy list** and **Download CSV** give you the list to send to a supplier.
+- **Copy list** and **Download CSV** give you the list to send to a supplier. The CSV says which currency the estimated costs are in.
 - **Received** adds the suggested amount to stock when the order arrives.
 
 ## Bring in a spreadsheet

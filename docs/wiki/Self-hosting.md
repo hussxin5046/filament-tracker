@@ -95,7 +95,7 @@ Without email, password-reset links and job request updates are only printed to 
 | `SMTP_URL` | Sends through any mail server, for example `smtps://user:password@smtp.example.com:465` |
 | `MAIL_FROM` | Who emails come from, for example `Workshop <workshop@example.com>`. It must be an address on a domain your mail provider has verified. Default `Wrkbench <no-reply@localhost>` |
 
-With email set up, a new account is also sent a link to confirm its address, and cannot be added to someone else's workspace until it is opened. Accounts that existed before count as confirmed.
+With email set up, a new account is also sent a link to confirm its address, and cannot join someone else's workspace, or invite people to its own, until it is opened. Accounts that existed before count as confirmed.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
