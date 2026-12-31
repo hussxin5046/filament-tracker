@@ -36,7 +36,7 @@ Press **Done** next to a task on the **Schedule** tab, then fill in:
 
 - **Date done** and **Machine hours at service**.
 - **Notes**: what was found or changed.
-- **Parts used**, if any. These are taken out of stock.
+- **Parts used**, if any. These are taken out of stock. If you enter more than is in stock, the service is still logged and stock goes to zero. Wrkbench warns you, and the entry under **History** shows what was taken from stock and, in its notes, how much you said was used. Count the item and correct its stock if it was wrong.
 
 Operators can log services as well as admins. See [Members and roles](Members-and-roles.md).
 

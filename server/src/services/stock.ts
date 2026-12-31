@@ -20,19 +20,21 @@ interface MoveInput {
 /**
  * The only way stock should change after creation. Never lets a quantity go below zero
  * and always leaves an audit row, so the level on screen can be traced back.
- * Must be called inside a transaction.
+ * Must be called inside a transaction. Returns the change actually made, which is less than asked for when
+ * there was not enough in stock.
  */
-export async function moveStock(db: Db, { workspaceId, itemId, delta, reason, note = '', jobId = null, userId = null }: MoveInput): Promise<void> {
+export async function moveStock(db: Db, { workspaceId, itemId, delta, reason, note = '', jobId = null, userId = null }: MoveInput): Promise<number> {
   const item = await db.item.findFirst({ where: { id: itemId, workspaceId } });
   if (!item) throw new HttpError(404, 'Item not found');
   const balance = Math.max(0, round(item.quantity + delta));
   const applied = round(balance - item.quantity);
-  if (applied === 0) return;
+  if (applied === 0) return 0;
   await db.item.update({ where: { id: itemId }, data: { quantity: balance } });
   const movement = await db.stockMovement.create({
     data: { workspaceId, itemId, delta: applied, balanceAfter: balance, reason, note, jobId, userId },
   });
   noteMovement(movement.id);
+  return applied;
 }
 
 /**
