@@ -5,12 +5,15 @@ import { HttpError, notFound, param, parse } from '@/http';
 import { buildSchedule } from '@/services/maintenance';
 import { assertInWorkspace, moveStock } from '@/services/stock';
 
+/** Far beyond any real schedule, and well inside what a date can hold. */
+const MAX_INTERVAL_DAYS = 36_500;
+
 const taskShape = z.object({
   name: z.string().trim().min(1, 'Give the task a name').max(160),
   description: z.string().trim().max(2000).optional(),
   machineId: z.string().nullable().optional(),
   machineTypeId: z.string().nullable().optional(),
-  intervalDays: z.number().positive().nullable().optional(),
+  intervalDays: z.number().positive().max(MAX_INTERVAL_DAYS, 'Set an interval of at most 100 years').nullable().optional(),
   intervalHours: z.number().positive().nullable().optional(),
   active: z.boolean().optional(),
 });
