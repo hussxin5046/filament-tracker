@@ -73,7 +73,7 @@ All settings are environment variables. The server checks them when it starts, a
 
 | Variable | What to set |
 | --- | --- |
-| `JWT_SECRET` | A long random string, at least 16 characters, used to sign people in. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
+| `JWT_SECRET` | A long random string, at least 32 characters, used to sign people in. The server does not start with a shorter one, or with the example value from `.env.example`. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
 | `DATABASE_URL` | Where the database file is, for example `file:/data/app.db`. The Docker image sets this |
 
 ### Your site's address
