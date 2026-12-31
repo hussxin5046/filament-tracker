@@ -7,13 +7,12 @@ Common problems and what to do about them. Problems with connected printers and 
 | What you see | What to do |
 | --- | --- |
 | A button you expect is missing, or a change is refused | Your role may not allow it. See [Members and roles](Members-and-roles.md) and ask an owner to change your role |
-| "No account uses that email yet" when adding a member | The person must sign up with that email address before an owner can add them |
+| Someone you invited says they see no invitation | They must sign in with the exact address you invited, and open the link that confirms it. Check the address under **Waiting for an answer** in **Settings**, **Members**. An invitation runs out after 30 days; send it again if so |
 | "You are the only owner" when leaving a workspace or deleting your account | Make another member an owner first, or delete the workspace |
 | "Too many sign-in attempts for this email" | Someone, maybe you, typed the wrong password for this email 10 times in 15 minutes. Wait up to 15 minutes, or use **Forgot password?** to choose a new password, which lets you straight back in |
 | A requester is told "This workshop cannot take files at the moment" | The workspace's request files have reached their allowance, or the server's disk is nearly full. Delete job requests you no longer need. If that does not help, tell whoever runs your copy of Wrkbench |
 | "Confirm your email address" stays at the top of the page | Open the link in the email Wrkbench sent when you registered. It works for a day; **Send the link again** sends a new one. The notice goes when you come back to the page |
 | "This link has expired or is not for this account" | The confirmation link is more than a day old. Sign in and press **Send the link again** |
-| "That account has not confirmed its email address yet" when adding a member | The person has to open their confirmation link first. See [Members and roles](Members-and-roles.md#add-someone) |
 | "That code is not right" when signing in with two-step sign-in | Use the newest code in your authenticator app: they change every 30 seconds, and one that was already used is refused. If every code is refused, your phone's clock is probably wrong: set it to automatic time |
 | "Too many wrong codes" | Five wrong codes in 15 minutes pause the second step for that account. Wait up to 15 minutes |
 | You lost your phone | On the code step, press **Lost your phone? Use a recovery code** and enter one of the recovery codes you saved. See [Two-step sign-in](Getting-started.md#two-step-sign-in) |
@@ -41,7 +40,7 @@ Common problems and what to do about them. Problems with connected printers and 
 
 | What you see | Likely cause and what to do |
 | --- | --- |
-| The server stops at start with "Invalid environment" | A setting is missing or wrong; the lines below the message name it. Most often `JWT_SECRET` (missing or under 16 characters) or `DATABASE_URL`. See [Self-hosting](Self-hosting.md#settings) |
+| The server stops at start with "Invalid environment" | A setting is missing or wrong; the lines below the message name it. Most often `JWT_SECRET` (missing, under 32 characters, or still the example value) or `DATABASE_URL`. See [Self-hosting](Self-hosting.md#settings) |
 | `PRINTERS_ENABLED` or `DEVICES_ENABLED` is named in that error | It must be exactly `true` or `false`, not `0`, `1`, `yes` or `no` |
 | Links in emails, or the bridge set-up command, point at `localhost:5173` | `CLIENT_ORIGIN` (or `APP_URL`) is not set to your site's real address |
 | Emails only appear in the server log | Neither `RESEND_API_KEY` nor `SMTP_URL` is set. See [Self-hosting](Self-hosting.md#email) |

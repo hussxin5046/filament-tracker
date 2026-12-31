@@ -9,6 +9,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { EXPORT_PARTS, EXPORT_PART_INFO, droppedLinks, neededBy, toggleExportPart, type ExportPart } from '@/lib/exportParts';
+import { formatHours, formatNumber } from '@/lib/format';
 import styles from '@/components/settings/Settings.module.css';
 
 interface CsvResult {
@@ -16,17 +17,23 @@ interface CsvResult {
   errors: Array<{ row: number; message: string }>;
 }
 
+/** How many of each thing were added, and the materials of jobs that could not be brought back. */
+interface JsonResult {
+  added: Record<string, number>;
+  dropped: Array<{ job: string; material: string | null; quantity: number; hours: number; cost: number }>;
+}
+
 const fileSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
 
 export function DataSection({ catalog }: { catalog: Catalog }) {
-  const { workspace, wsPath, canEdit } = useWorkspace();
+  const { workspace, wsPath, canEdit, money } = useWorkspace();
   const { run, busy } = useAction();
   const toast = useToast();
   const jsonInput = useRef<HTMLInputElement>(null);
   const csvInput = useRef<HTMLInputElement>(null);
   const [defaultTypeId, setDefaultTypeId] = useState('');
   const [csvResult, setCsvResult] = useState<CsvResult | null>(null);
-  const [jsonResult, setJsonResult] = useState<Record<string, number> | null>(null);
+  const [jsonResult, setJsonResult] = useState<JsonResult | null>(null);
   /** The parts ticked in the "choose what to export" dialog; null while it is closed. */
   const [picking, setPicking] = useState<Set<ExportPart> | null>(null);
 
@@ -44,8 +51,9 @@ export function DataSection({ catalog }: { catalog: Catalog }) {
     }
     setJsonResult(null);
     await run(async () => {
-      const { summary } = await api.post<{ summary: Record<string, number> }>(wsPath('/import')!, snapshot);
-      setJsonResult(summary);
+      const { summary } = await api.post<{ summary: Record<string, unknown> }>(wsPath('/import')!, snapshot);
+      const { droppedMaterials = [], ...added } = summary;
+      setJsonResult({ added: added as JsonResult['added'], dropped: droppedMaterials as JsonResult['dropped'] });
     }, 'Import finished');
   };
 
@@ -101,11 +109,23 @@ export function DataSection({ catalog }: { catalog: Catalog }) {
                 {jsonResult && (
                   <Muted>
                     Added:{' '}
-                    {Object.entries(jsonResult)
+                    {Object.entries(jsonResult.added)
                       .filter(([, count]) => count > 0)
                       .map(([key, count]) => `${count} ${key}`)
                       .join(', ') || 'nothing new'}
                   </Muted>
+                )}
+                {jsonResult && jsonResult.dropped.length > 0 && (
+                  <ErrorNote>
+                    Some jobs used items that are not in the file because they were deleted. The jobs and their costs were added without these materials:
+                    <ul>
+                      {jsonResult.dropped.map((line, i) => (
+                        <li key={i}>
+                          {line.job}: {line.material ?? 'a deleted item'}, {[line.quantity > 0 && `${formatNumber(line.quantity, 2)} used`, line.hours > 0 && formatHours(line.hours), line.cost > 0 && money(line.cost)].filter(Boolean).join(', ')}
+                        </li>
+                      ))}
+                    </ul>
+                  </ErrorNote>
                 )}
               </div>
             </Card>

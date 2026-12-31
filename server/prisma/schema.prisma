@@ -18,7 +18,7 @@ model User {
   /// A try-it-out session without an email or password. Removed after a week unless it registers.
   isGuest      Boolean  @default(false)
   /// When the user proved the email address is theirs, by opening a link sent to it. Null until then.
-  /// An unconfirmed account works, but cannot be added to someone else's workspace.
+  /// An unconfirmed account works, but cannot join someone else's workspace.
   emailVerifiedAt DateTime?
   /// Two-step sign-in. The authenticator secret, encrypted with a key made from JWT_SECRET ("v1.<iv>.<tag>.<data>"),
   /// so a copy of the database alone gives nobody working codes. Set when set-up starts.
@@ -51,6 +51,7 @@ model User {
   recoveryCodes    RecoveryCode[]
   passkeys         Passkey[]
   aiUsage          AiUsage[]
+  invitationsSent  Invitation[]
 }
 
 /// A single-use code that signs in instead of the authenticator app, for a lost phone. Shown once, when two-step
@@ -121,6 +122,7 @@ model Workspace {
   jobRequests      JobRequest[]
   projects         Project[]
   members          Membership[]
+  invitations      Invitation[]
   units            Unit[]
   suppliers        Supplier[]
   locations        Location[]
@@ -139,6 +141,24 @@ model Workspace {
   unknownTags      UnknownTag[]
   aiUsage          AiUsage[]
   aiSummaries      AiSummary[]
+}
+
+/// Someone asked to join a workspace. Kept by address, whether or not an account uses it, so the owner is never told
+/// which. Gone once accepted, declined or cancelled, and after 30 days.
+model Invitation {
+  id          String   @id @default(cuid())
+  workspaceId String
+  email       String
+  /// The role they get on accepting.
+  role        String
+  invitedById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User?     @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, email])
+  @@index([email])
 }
 
 /// One counted try at something that must not be guessed, such as a password. Kept here, not in memory, so a

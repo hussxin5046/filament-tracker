@@ -18,7 +18,7 @@ Once a printer is [connected](Connecting-printers.md), Wrkbench follows its prin
 ## What you need for the grams to be right
 
 - **Spools linked to their slots.** A tray whose slot is "Not linked to stock" has nothing to take from. See [AMS and spools](AMS-and-spools.md).
-- **Spools kept in grams** (or kilograms). An item counted in pieces or metres is skipped.
+- **Spools kept by weight**: grams, kilograms, pounds or ounces, with the unit's symbol written `g`, `kg`, `lb` or `oz`. An item counted in pieces or metres is skipped.
 - **The bridge running when the print starts.** Some printers say which tray each filament uses only once, at the start.
 - **Bridge version 0.2.0 or newer.** Older bridges still follow prints, but cannot read the sliced file, so jobs have no materials. Update it: see [Bridge reference](Bridge-reference.md).
 

@@ -41,6 +41,8 @@ The workspace's name, description, **Currency** and **Target margin**. Only an o
 
 **Target margin** is the share of a project's price you want left as profit, from 0 to 95%. It starts at 40%. Wrkbench uses it to recommend a price for any project that has none yet. See [Projects](Jobs-and-queue.md#projects).
 
+**Currency** can only change while the workspace holds no prices or costs. After that, every amount stays in the currency it was entered in. To work in another currency, create another workspace.
+
 **Leave or delete** is also here. See [Members and roles](Members-and-roles.md#leave-a-workspace).
 
 ## The other sections

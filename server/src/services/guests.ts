@@ -4,6 +4,7 @@ import { prisma } from '@/db';
 import { importSnapshot } from '@/services/snapshot';
 import { removeUsers } from '@/services/accounts';
 import { forgetOldAttempts } from '@/services/attempts';
+import { forgetOldInvitations } from '@/services/invitations';
 import { forgetOldChallenges } from '@/services/passkeys';
 import { getTemplate } from '@/templates';
 
@@ -62,6 +63,7 @@ export function scheduleGuestCleanup(): void {
       .catch((cause: unknown) => console.error('Guest cleanup failed', cause));
     // The same round sweeps out sign-in attempts too old to count.
     forgetOldAttempts().catch((cause: unknown) => console.error('Could not remove old sign-in attempts', cause));
+    forgetOldInvitations().catch((cause: unknown) => console.error('Could not remove old invitations', cause));
     forgetOldChallenges().catch((cause: unknown) => console.error('Could not remove old passkey challenges', cause));
   };
   run();

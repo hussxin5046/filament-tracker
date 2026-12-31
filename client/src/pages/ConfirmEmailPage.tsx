@@ -45,7 +45,7 @@ export function ConfirmEmailPage() {
           <ErrorNote>{error}</ErrorNote>
         ) : email ? (
           <p className={styles.note} role="status">
-            {email} is confirmed. You can now be added to other people's workspaces.
+            {email} is confirmed. You can now join other people's workspaces.
           </p>
         ) : (
           <p className={styles.note} role="status">

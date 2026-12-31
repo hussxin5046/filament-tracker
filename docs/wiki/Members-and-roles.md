@@ -8,7 +8,7 @@ A workspace can be shared with the people you work with. Each member has a **rol
 
 | Role | Can |
 | --- | --- |
-| **Owner** | Everything an admin can, plus: add and remove members, change roles, turn the job request link on or off, change the workspace's name, currency and target margin, or delete it |
+| **Owner** | Everything an admin can, plus: invite and remove members, change roles, turn the job request link on or off, change the workspace's name, currency and target margin, or delete it |
 | **Admin** | Add, change and delete everything else: items, categories, machines, maintenance tasks, suppliers, locations, printers. Price projects, move them between stages and delete them. Review job requests. Undo stock changes. Import data |
 | **Operator** | The day-to-day work: create, start, finish, cancel and reorder jobs; create projects and put jobs in them; take stock away (never add it); log maintenance; load and unload slots, and say which spool goes into a printer next; move items between locations; find a spool on its location display and take it out; write and tie spool tags; forget a spool read at a display; comment on job requests and move them along; ask the AI assistant questions |
 | **Viewer** | Look at everything, change nothing. Viewers see the AI summary but cannot ask it questions |
@@ -17,17 +17,19 @@ Whoever creates a workspace is its first owner. A workspace can have more than o
 
 The server checks every change against the member's role, so hiding a button is never the only protection.
 
-## Add someone
+## Invite someone
 
-Only owners can do this.
+Only owners can do this, and not from a guest session. If Wrkbench asked you to confirm your own email address, do that first.
 
-1. The person creates their own Wrkbench account first, and opens the link in the email Wrkbench sends them to confirm their address.
-2. Go to **Settings**, **Members**.
-3. Under **Add someone by email**, enter the email they signed up with, choose a **Role**, and add them.
+1. Go to **Settings**, **Members**.
+2. Under **Invite someone by email**, enter their email, choose a **Role**, and press **Invite**.
+3. They get an email from Wrkbench. Once they sign in with that address, a notice at the top of the page lets them **Accept** or **Decline**. Someone without an account creates one with that address first. If they are asked to confirm their address, the notice appears after they have.
 
-The workspace then appears in their **Workspace** menu.
+They only become a member when they accept. The workspace then appears in their **Workspace** menu.
 
-If you are told **That account has not confirmed its email address yet**, the person has not opened that link. Ask them to, or to press **Send the link again** on the notice at the top of their page, then add them. This is so that only the real owner of an address can be let in to your workspace.
+Invitations nobody has answered are listed under **Waiting for an answer**, where you can cancel them. They run out after 30 days. To change the role you offered, invite the same address again. You can send 20 invitations an hour.
+
+Wrkbench does not tell you whether an address already has an account. If whoever runs your copy of Wrkbench has not set up email, no message is sent, so tell the person to sign in and look for the notice.
 
 ## Change a role or remove someone
 
