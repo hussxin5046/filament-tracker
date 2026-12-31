@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@/db';
@@ -22,6 +23,8 @@ const jobInput = z.object({
   projectId: z.string().min(1).nullable().optional(),
   usages: z.array(usageInput).max(60).optional(),
 });
+
+const JOB_LOCKED = 'Finished jobs are locked because stock and tool life were already updated from them';
 
 const finishInput = z.object({ outcome: z.enum(['completed', 'failed']).optional() });
 
@@ -70,18 +73,23 @@ export function registerJobRoutes(router: Router): void {
     const existing = await prisma.job.findFirst({ where: { id, workspaceId: req.workspaceId } });
     if (!existing) throw notFound('Job');
     if (!isOpen(existing.status)) {
-      throw new HttpError(409, 'Finished jobs are locked because stock and tool life were already updated from them');
+      throw new HttpError(409, JOB_LOCKED);
     }
     const lines = usages ? mergeUsages(usages) : undefined;
     await assertInWorkspace(prisma, req.workspaceId, { machine: data.machineId, project: data.projectId, item: lines?.map((l) => l.itemId) });
     const job = await prisma.job.update({
-      where: { id },
+      // Only while it is still open: it can have finished since it was read above.
+      where: { id, status: { in: ['planned', 'in_progress'] } },
       data: {
         ...data,
         ...(data.machineId !== undefined && data.machineId !== existing.machineId ? { queuePosition: await endOfQueue(prisma, req.workspaceId, data.machineId) } : {}),
         ...(lines ? { usages: { deleteMany: {}, create: lines } } : {}),
       },
       include: jobInclude,
+    }).catch(async (error: unknown) => {
+      const nothingMatched = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+      if (nothingMatched && (await prisma.job.count({ where: { id } }))) throw new HttpError(409, JOB_LOCKED);
+      throw error;
     });
     res.json(presentJob(job));
   });
