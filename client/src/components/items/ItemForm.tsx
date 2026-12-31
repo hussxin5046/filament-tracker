@@ -9,6 +9,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { flattenLocations, formatNumber, parseNumber } from '@/lib/format';
+import { quantityToSave } from '@/lib/itemAmounts';
 import type { Item } from '@/lib/types';
 import styles from '@/components/items/Items.module.css';
 
@@ -32,7 +33,8 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
   const [typeId, setTypeId] = useState(source.itemTypeId ?? catalog.types[0]?.id ?? '');
   const type = catalog.typeById.get(typeId);
   const [name, setName] = useState(source.name ?? '');
-  const [quantity, setQuantity] = useState(numberText(source.quantity ?? (item ? 0 : null)));
+  const [openedQuantity] = useState(numberText(source.quantity ?? (item ? 0 : null)));
+  const [quantity, setQuantity] = useState(openedQuantity);
   const [unitId, setUnitId] = useState(source.unitId ?? type?.defaultUnitId ?? '');
   const [minQuantity, setMinQuantity] = useState(numberText(source.minQuantity || null));
   const [capacity, setCapacity] = useState(numberText(source.capacity));
@@ -68,8 +70,8 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
     setError('');
     if (!type) return setError('Choose a category first. You can add categories in Settings.');
     if (!name.trim()) return setError('Give the item a name.');
-    const qty = parseNumber(quantity) ?? 0;
-    if (qty < 0) return setError('Quantity cannot be negative.');
+    const qty = quantityToSave(quantity, openedQuantity, Boolean(item));
+    if (qty !== undefined && qty < 0) return setError('Quantity cannot be negative.');
     const missing = type.fields.find((f) => f.required && (draft[f.key] === '' || draft[f.key] === undefined));
     if (missing) return setError(`${missing.label} is required.`);
     const per = parseNumber(priceQty) || 1;
