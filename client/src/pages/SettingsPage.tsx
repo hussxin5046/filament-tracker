@@ -284,7 +284,7 @@ function GeneralSection() {
       >
         <FormGrid>
           <TextField label="Name" value={name} onChange={setName} disabled={!isOwner} />
-          <TextField label="Currency" value={currency} onChange={setCurrency} maxLength={3} disabled={!isOwner} hint="3-letter code, e.g. GBP, EUR, USD." />
+          <TextField label="Currency" value={currency} onChange={setCurrency} maxLength={3} disabled={!isOwner} hint="3-letter code, e.g. GBP, EUR, USD. Cannot change once a price or cost is stored." />
           <NumberField
             label="Target margin"
             value={margin}

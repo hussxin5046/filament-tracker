@@ -7,6 +7,7 @@ import { idempotent } from '@/idempotency';
 import { broadcastChanges, stopWatching } from '@/realtime';
 import { registerReferenceRoutes } from '@/routes/reference';
 import { recordActivity } from '@/services/activity';
+import { hasAmounts } from '@/services/currency';
 import { confirmationRequired } from '@/services/mail';
 import { addFromReference, pickSchema } from '@/services/reference';
 import { MAX_MARGIN } from '@/services/projects';
@@ -145,7 +146,16 @@ scoped.get('/', async (req, res) => {
 
 scoped.patch('/', ownerOnly, async (req, res) => {
   const data = parse(workspaceInput.partial(), req.body);
-  res.json(await prisma.workspace.update({ where: { id: req.workspaceId }, data, select: workspaceFields }));
+  const where = { id: req.workspaceId };
+  const workspace = await prisma.$transaction(async (tx) => {
+    // Amounts are stored as plain numbers, so another currency would relabel every one of them.
+    const { currency } = await tx.workspace.findUniqueOrThrow({ where, select: { currency: true } });
+    if (data.currency && data.currency !== currency && (await hasAmounts(tx, req.workspaceId))) {
+      throw new HttpError(409, `This workspace already holds amounts in ${currency}, so its currency cannot change. Create a new workspace to work in ${data.currency}.`);
+    }
+    return tx.workspace.update({ where, data, select: workspaceFields });
+  });
+  res.json(workspace);
 });
 
 scoped.delete('/', ownerOnly, async (req, res) => {
