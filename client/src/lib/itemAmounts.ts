@@ -7,3 +7,8 @@ import { parseNumber } from '@/lib/format';
 export function quantityToSave(typed: string, opened: string, editing: boolean): number | undefined {
   return editing && typed === opened ? undefined : (parseNumber(typed) ?? 0);
 }
+
+/** The label of the first box holding something that is not a number, so it is not quietly saved as zero. */
+export function unreadableAmount(boxes: Array<[label: string, text: string]>): string | null {
+  return boxes.find(([, text]) => text.trim() !== '' && parseNumber(text) === null)?.[0] ?? null;
+}

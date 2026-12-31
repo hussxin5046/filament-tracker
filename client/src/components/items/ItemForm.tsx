@@ -9,7 +9,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { flattenLocations, formatNumber, parseNumber } from '@/lib/format';
-import { quantityToSave } from '@/lib/itemAmounts';
+import { quantityToSave, unreadableAmount } from '@/lib/itemAmounts';
 import type { Item } from '@/lib/types';
 import styles from '@/components/items/Items.module.css';
 
@@ -70,6 +70,17 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
     setError('');
     if (!type) return setError('Choose a category first. You can add categories in Settings.');
     if (!name.trim()) return setError('Give the item a name.');
+    const unreadable = unreadableAmount([
+      ['Quantity in stock', quantity],
+      ['Minimum stock level', minQuantity],
+      ['Full / pack size', capacity],
+      ['Price', price],
+      ['Price is for', priceQty],
+      ['Hours used so far', usageHours],
+      ['Expected life', lifeHours],
+      ...type.fields.filter((f) => f.fieldType === 'number').map((f): [string, string] => [f.label, String(draft[f.key] ?? '')]),
+    ]);
+    if (unreadable) return setError(`${unreadable} is not a number Wrkbench can read. Type it like 1,250.5.`);
     const qty = quantityToSave(quantity, openedQuantity, Boolean(item));
     if (qty !== undefined && qty < 0) return setError('Quantity cannot be negative.');
     const missing = type.fields.find((f) => f.required && (draft[f.key] === '' || draft[f.key] === undefined));
