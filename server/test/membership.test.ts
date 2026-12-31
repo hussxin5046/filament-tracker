@@ -1,9 +1,12 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import bcrypt from 'bcryptjs';
 import { io, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@/db';
 import { attachRealtime, notifyWorkspace, workspaceWatchers } from '@/realtime';
+import { signResetToken, signToken } from '@/auth';
+import { codeFor, newSecret, sealSecret, stepAt } from '@/services/twoStep';
 import { member, startApp } from './http';
 
 let app: Awaited<ReturnType<typeof startApp>>;
@@ -80,6 +83,69 @@ describe('live updates after losing access', () => {
       await expect.poll(() => heard.includes('stays')).toBe(true);
       expect(heard).toEqual(['stays']);
       expect(workspaceWatchers(workspaceId)).toBe(1);
+    } finally {
+      sockets.forEach((socket) => socket.disconnect());
+      await server.close();
+    }
+  });
+});
+
+describe('live updates after a sign-in is ended', () => {
+  // Each way of ending every sign-in made so far, called from the device that carries on.
+  const PASSWORD = 'correct horse battery staple';
+  const SECRET = newSecret();
+  const ways = {
+    'signing out other devices': { path: '/auth/sign-out-others', body: () => ({}) },
+    'changing the password': { path: '/auth/password', body: () => ({ currentPassword: PASSWORD, password: 'another long passphrase 42' }) },
+    'resetting a forgotten password': { path: '/auth/reset', body: (user: { id: string; tokenVersion: number }) => ({ token: signResetToken(user), password: 'another long passphrase 42' }) },
+    'turning on two-step sign-in': { path: '/auth/two-step/enable', body: () => ({ code: codeFor(SECRET, stepAt(Date.now())) }) },
+    'deleting the account': { path: '/auth/delete-account', body: () => ({ password: PASSWORD }) },
+  };
+
+  it.each(Object.entries(ways))('stop at once on the other devices: %s', async (way, { path, body }) => {
+    const http = createServer().listen(0);
+    const server = attachRealtime(http);
+    const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+    const workspaceId = (await prisma.workspace.create({ data: { name: way } })).id;
+    const domain = `${path.replaceAll('/', '-').slice(1)}.test`;
+    await member(`owner@${domain}`, workspaceId, 'owner');
+    const email = `me@${domain}`;
+    const mine = await member(email, workspaceId);
+    const user = await prisma.user.update({ where: { email }, data: { passwordHash: await bcrypt.hash(PASSWORD, 4), totpSecret: sealSecret(SECRET) } });
+    const colleague = await member(`colleague@${domain}`, workspaceId);
+    const heard: string[] = [];
+    const closed: string[] = [];
+    const sockets: Socket[] = [];
+    const watch = async (who: string, token: string) => {
+      const socket = io(url, { auth: { token }, transports: ['websocket'], forceNew: true });
+      sockets.push(socket);
+      await new Promise<void>((resolve) => socket.on('connect', () => resolve()));
+      socket.on('workspace:changed', () => heard.push(who));
+      socket.on('disconnect', () => closed.push(who));
+      socket.emit('workspace:join', workspaceId);
+    };
+    try {
+      await watch('lost phone', signToken(user, '9d'));
+      await watch('colleague', colleague);
+      await expect.poll(() => workspaceWatchers(workspaceId)).toBe(2);
+
+      const answer = await app.call('POST', path, mine, body(user));
+      expect(answer.status).toBeLessThan(300);
+      // Straight after the answer, with no pause: nothing sent from here on may reach the phone.
+      expect(workspaceWatchers(workspaceId)).toBe(1);
+      notifyWorkspace(workspaceId);
+      await expect.poll(() => heard).toContain('colleague');
+      await expect.poll(() => closed).toEqual(['lost phone']);
+      expect(heard).not.toContain('lost phone');
+
+      // The phone keeps trying with its old sign-in, and is refused; the device that carries on gets back in.
+      const phone = sockets[0];
+      expect((await new Promise<Error>((resolve) => phone.once('connect_error', resolve))).message).toBe('unauthorized');
+      const token = (answer.body as { token?: string } | null)?.token;
+      if (token) {
+        await watch('this device', token);
+        await expect.poll(() => workspaceWatchers(workspaceId)).toBe(2);
+      }
     } finally {
       sockets.forEach((socket) => socket.disconnect());
       await server.close();
