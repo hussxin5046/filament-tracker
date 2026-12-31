@@ -150,6 +150,8 @@ async function usageLines(workspaceId: string, filaments: RunFilament[], scale: 
     const grams = byItem.get(item.id)!;
     if (symbol === 'g') lines.push({ itemId: item.id, quantity: round(grams, 1) });
     else if (symbol === 'kg') lines.push({ itemId: item.id, quantity: round(grams / 1000, 4) });
+    else if (symbol === 'lb' || symbol === 'lbs') lines.push({ itemId: item.id, quantity: round(grams / 453.59237, 4) });
+    else if (symbol === 'oz') lines.push({ itemId: item.id, quantity: round(grams / 28.349523125, 4) });
   }
   return lines;
 }
