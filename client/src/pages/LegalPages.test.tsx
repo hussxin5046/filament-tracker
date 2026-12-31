@@ -3,7 +3,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { PrivacyPage } from '@/pages/LegalPages';
 
-const text = renderToStaticMarkup(<MemoryRouter><PrivacyPage /></MemoryRouter>).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+// The words between the tags.
+const words = renderToStaticMarkup(<MemoryRouter><PrivacyPage /></MemoryRouter>).match(/>[^<>]+/g) ?? [];
+const text = words.map((part) => part.slice(1)).join('').replace(/\s+/g, ' ');
 
 describe('the privacy policy says what the app does', () => {
   it('names the company behind the AI assistant, and when it is used', () => {
