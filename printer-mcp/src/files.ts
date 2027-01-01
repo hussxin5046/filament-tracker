@@ -6,6 +6,7 @@ import { isPng } from '@filament-tracker/protocol';
 import { pickEntries } from '../../bridge/src/jobFile';
 import { SLICE_INFO, readSliceInfo, type SlicedPlate } from '../../server/src/integrations/threemf';
 import { readLayers, type LayerPreview } from './gcode';
+import { materialName, oneLine } from './text';
 
 /** Sliced files on this computer: only from the folders in the settings, and only once they have been sliced. */
 
@@ -72,7 +73,7 @@ function plateExtras(xml: string): Array<Pick<Plate, 'printerCode' | 'nozzleDiam
     const meta = (key: string) => new RegExp(`key="${key}" value="([^"]{0,200})"`).exec(body)?.[1] ?? '';
     const numbers = (value: string) => value.split(/[\s,;]+/).filter(Boolean).map(Number);
     return {
-      printerCode: meta('printer_model_id') || null,
+      printerCode: /^[A-Za-z0-9-]{1,12}$/.exec(meta('printer_model_id'))?.[0] ?? null,
       nozzleDiameters: numbers(meta('nozzle_diameters')).filter((n) => n > 0),
       // 1 left, 2 right in Bambu Studio's files. Not confirmed on our own files, so it only ever warns.
       nozzleOf: numbers(meta('filament_maps')).map((n) => (n === 1 ? 'left' : n === 2 ? 'right' : null)),
@@ -93,13 +94,13 @@ export function readSlicedFile(file: string): SlicedFile {
   const names = new Set(read.listing.map((entry) => entry.name));
   const extras = plateExtras(xml);
   const plates = readSliceInfo(xml)
-    .map((plate, index) => ({ ...plate, ...extras[index] }))
+    .map((plate, index) => ({ ...plate, ...extras[index], filaments: plate.filaments.map((filament) => ({ ...filament, material: materialName(filament.material) })) }))
     .filter((plate) => names.has(`Metadata/plate_${plate.index}.gcode`));
   if (plates.length === 0) throw new Error('That file has not been sliced. In Bambu Studio, slice it and use "Export plate sliced file"');
-  const title = path.basename(file).replace(/(\.gcode)?\.3mf$/i, '');
+  const title = oneLine(path.basename(file).replace(/(\.gcode)?\.3mf$/i, ''), 60) || 'print';
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const safe = title.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+/, '').slice(0, 60) || 'print';
-  return { path: file, title: title.slice(0, 100), bytes, sha256, remoteName: `${safe}-${sha256.slice(0, 8)}.gcode.3mf`, plates };
+  return { path: file, title, bytes, sha256, remoteName: `${safe}-${sha256.slice(0, 8)}.gcode.3mf`, plates };
 }
 
 const MAX_GCODE = 450 * 1024 * 1024;

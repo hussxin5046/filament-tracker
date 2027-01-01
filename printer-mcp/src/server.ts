@@ -212,7 +212,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const plan = await withPrinter(printer, print.plan);
       if (plan.problems.length) return say(`Nothing was started:\n- ${plan.problems.join('\n- ')}`, true);
       const message = [
-        `Start "${file.title}", plate ${args.plate}, on ${printer.name}?`,
+        `Start plate ${args.plate} of this file on ${printer.name}?`,
+        `File name: "${file.title}"`,
         ...plan.summary,
         ...plan.warnings.map((warning) => `CHECK: ${warning}`),
         `Look at the layers and AMS slots first. The preview should have opened in your browser: ${print.page(plan)}`,
@@ -265,8 +266,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
           const status = await link.status();
           const reason = refuse(status, printer);
           if (reason) return say(`Nothing was sent: ${reason}.`, true);
-          const job = status.job?.name ?? 'the current job';
-          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], `${question} "${job}" on ${printer.name}?`, tick);
+          const job = status.job?.name ?? 'not given';
+          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], `${question} the print on ${printer.name}?\nJob name: "${job}"`, tick);
           return wait ?? alone(printer, async () => describe(await link.send(command), done));
         });
       }));

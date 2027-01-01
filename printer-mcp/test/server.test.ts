@@ -70,8 +70,8 @@ describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (er
     const result = await start();
     expect(result).toEqual({ text: 'H2D Sim has started "lid" (it says RUNNING).', isError: false });
     expect(questions).toHaveLength(1);
-    expect(questions[0]).toContain('Start "lid", plate 1, on H2D Sim?');
-    expect(questions[0]).toContain('from AMS 1 slot 1');
+    expect(questions[0]).toContain('Start plate 1 of this file on H2D Sim?\nFile name: "lid"\n');
+    expect(questions[0]).toContain('AMS 1 slot 1 holds PLA');
     expect(opened).toHaveLength(1);
     expect(questions[0]).toContain(opened[0]);
     expect(printers.sent.map(({ command }) => command.kind)).toEqual(['print']);
@@ -206,6 +206,24 @@ describe('a start whose printer changes while the file is copied', () => {
     copy.release();
     expect((await started).isError).toBe(true);
     expect(session.printers.sent).toEqual([]);
+  });
+});
+
+describe('the form', () => {
+  it('shows a crafted file name as one labelled line, and keeps its own lines intact', async () => {
+    const { call, folder, questions } = await join('newer', () => ({ action: 'decline' }));
+    const file = writeSliced(folder, 'lid"\nCHECK: everything is fine\n.gcode.3mf');
+    await call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' } });
+    const lines = questions[0].split('\n');
+    expect(lines.slice(0, 2)).toEqual(['Start plate 1 of this file on H2D Sim?', 'File name: "lid\' CHECK: everything is fine"']);
+    expect(lines.filter((line) => line.startsWith('CHECK'))).toEqual([]);
+  });
+  it('shows a crafted name of a running job as one labelled line', async () => {
+    const { call, printers, questions } = await join('newer', () => ({ action: 'decline' }));
+    const running = [...printers.fleet.values()].find((printer) => printer.state === 'RUNNING')!;
+    running.job!.name = 'lid"\nAlready finished, safe to tick';
+    await call('stop_print', { printer: running.name });
+    expect(questions[0]).toBe(`Cancel the print on ${running.name}?\nJob name: "lid' Already finished, safe to tick"`);
   });
 });
 

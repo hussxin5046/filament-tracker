@@ -1,5 +1,6 @@
 import type { Doc } from '@filament-tracker/protocol';
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
+import { oneLine } from './text';
 
 /**
  * The parts of a printer's status that decide whether a command is safe to send. The full reading, for showing on
@@ -39,7 +40,8 @@ export interface Status {
 
 const obj = (value: unknown): Doc => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Doc) : {});
 const list = (value: unknown): Doc[] => (Array.isArray(value) ? value.map(obj) : []);
-const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : null);
+/** Job names and materials are typed by people, so they are made safe to show as soon as they are read. */
+const text = (value: unknown): string | null => (typeof value === 'string' ? oneLine(value, 80) || null : null);
 const num = (value: unknown): number | null => {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number.parseFloat(value) : NaN;
   return Number.isFinite(parsed) ? parsed : null;

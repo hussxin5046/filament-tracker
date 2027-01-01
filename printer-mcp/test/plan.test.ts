@@ -80,7 +80,7 @@ describe('checking a print', () => {
     const ok = plan({}, { 1: '0:0' });
     expect(ok.problems).toEqual([]);
     expect(ok.warnings).toEqual([]);
-    expect(ok.summary[0]).toBe('Filament 1 (PLA #000000, 9.2 g) from AMS 1 slot 1: PLA #000000, 55% left');
+    expect(ok.summary[0]).toBe('Filament 1: the file asks for PLA #000000, 9.2 g. AMS 1 slot 1 holds PLA #000000, 55% left');
     expect(ok.start.slots).toEqual([{ feeder: 0, tray: 0 }]);
   });
   it('refuses the wrong printer, nozzle, material, slot, plate or a printer in use', () => {
@@ -96,7 +96,7 @@ describe('checking a print', () => {
     expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'SOMETHING_NEW' })).problems[0]).toMatch(/busy/);
   });
   it('says what the layers hold, and refuses an infill the settings rule out', () => {
-    expect(plan({}, { 1: '0:0' }).summary.slice(2)).toEqual(['2 layers, 0.4 mm tall', 'Infill: gyroid 15%', 'Sliced for this build plate: Textured PEI Plate']);
+    expect(plan({}, { 1: '0:0' }).summary.slice(2)).toEqual(['Read from the layers: 2 layers, 0.4 mm tall', 'The file says: gyroid infill, 15%', 'The file says: sliced for the Textured PEI Plate']);
     expect(plan({ infill: 'grid' }, { 1: '0:0' }).problems.join()).toMatch(/uses grid infill/);
     expect(plan({ partInfill: 'grid' }, { 1: '0:0' }).problems.join()).toMatch(/uses grid infill/);
   });

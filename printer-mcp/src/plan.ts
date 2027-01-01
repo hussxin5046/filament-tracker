@@ -2,6 +2,7 @@ import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import type { PrintStart, TraySlot } from './commands';
 import type { PlateDetails, SlicedFile } from './files';
 import type { LoadedTray, Status } from './status';
+import { knownBedType, knownInfill, percentage } from './text';
 
 /** Checking a print against the printer before anyone is asked to approve it. */
 
@@ -102,7 +103,7 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
 
       mapping[id - 1] = parseSlot(slot);
       wanted.set(slot, (wanted.get(slot) ?? 0) + grams);
-      summary.push(`${need} from ${tray.label}: ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}`);
+      summary.push(`Filament ${id}: the file asks for ${material ?? 'an unnamed material'}${colour ? ` ${colour}` : ''}, ${grams} g. ${tray.label} holds ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}`);
       if (!material) entry.warnings.push('The file does not name the material');
       if (colour && tray.colour && coloursDiffer(colour, tray.colour)) entry.warnings.push(`The file shows ${colour}, but ${tray.label} holds ${tray.colour}`);
       if (tray.gramsLeft !== null && tray.gramsLeft < wanted.get(slot)!) entry.warnings.push(`${tray.label} has about ${tray.gramsLeft} g left, and the print needs about ${Math.round(wanted.get(slot)! * 10) / 10} g from it`);
@@ -112,15 +113,18 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
     const used = new Set(plate.filaments.map((filament) => String(filament.id)));
     const extra = Object.keys(slots).filter((id) => !used.has(id));
     if (extra.length) problems.push(`Plate ${plate.index} does not use filament ${extra.join(', ')}`);
-    if (plate.seconds) summary.push(`Slicer's estimate: ${duration(plate.seconds)}`);
+    if (plate.seconds) summary.push(`The file's time estimate: ${duration(plate.seconds)}`);
 
     const { layers } = details;
     if (!layers) warnings.push(`The layers could not be drawn (${details.layersMissing}). Check them in Bambu Studio`);
     else {
       const { sparse_infill_pattern: infill, sparse_infill_density: density, curr_bed_type: bed } = layers.settings;
-      summary.push(`${layers.z.length} layers, ${layers.z[layers.z.length - 1]} mm tall`);
-      if (infill) summary.push(`Infill: ${infill}${density ? ` ${density}` : ''}`);
-      if (bed) summary.push(`Sliced for this build plate: ${bed}`);
+      summary.push(`Read from the layers: ${layers.z.length} layers, ${layers.z[layers.z.length - 1]} mm tall`);
+      // Only names the slicers really have are repeated: these lines are read by the person approving.
+      if ([infill, ...details.partInfills].some((name) => name && !knownInfill(name))) warnings.push('The file names an infill pattern this program does not know. Look at the layers');
+      if (infill && knownInfill(infill)) summary.push(`The file says: ${knownInfill(infill)} infill${density && percentage(density) ? `, ${percentage(density)}` : ''}`);
+      if (bed && knownBedType(bed)) summary.push(`The file says: sliced for the ${knownBedType(bed)}`);
+      else if (bed) warnings.push('The file names a build plate this program does not know. Check it in the slicer');
       const forbidden = [...new Set([infill ?? '', ...details.partInfills].map(infillName))].filter((name) => neverInfill.includes(name));
       if (forbidden.length) problems.push(`The file uses ${forbidden.join(' and ')} infill, which the settings say never to use. Slice it again with another pattern`);
       if (!infill && neverInfill.length) warnings.push('The file does not say which infill it uses. Look at the layers');
