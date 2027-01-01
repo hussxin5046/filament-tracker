@@ -17,7 +17,7 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 | Copy a sliced file to the printer | Straight away. Nothing starts |
 | **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form and must tick the box first** |
 
-Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked.
+Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
 
 It cannot see whether the plate is empty, so look before you tick the box.
 

@@ -168,6 +168,47 @@ describe.each(['newer', 'older'] as const)('a start called off while the file is
   });
 });
 
+describe('a start whose printer changes while the file is copied', () => {
+  const during = async (change: (session: Awaited<ReturnType<typeof join>>) => void) => {
+    const session = await join('newer', () => yes);
+    const copy = slowCopy(session.printers);
+    const started = session.start();
+    await copy.copying;
+    change(session);
+    copy.release();
+    return { result: await started, sent: session.printers.sent };
+  };
+  it.each<[string, (session: Awaited<ReturnType<typeof join>>) => void, RegExp]>([
+    ['the same material in another colour', ({ h2d }) => (h2d.feeders[0].trays[0] = { type: 'PLA', color: 'ff0000' }), /#ff0000/],
+    ['a spool that is nearly the same colour', ({ h2d }) => (h2d.feeders[0].trays[0]!.color = '141414'), /#141414/],
+    ['a spool with too little left', ({ h2d }) => (h2d.feeders[0].trays[0]!.remain = 0), /0 g left/],
+    ['another material', ({ h2d }) => (h2d.feeders[0].trays[0] = { type: 'ABS', color: '000000' }), /holds ABS/],
+    ['a print started by someone else', ({ h2d }) => (h2d.state = 'RUNNING'), /busy/],
+  ])('is not sent: %s', async (_what, change, says) => {
+    const { result, sent } = await during(change);
+    expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/^Nothing was started, because the printer is no longer as it was when you approved/) });
+    expect(result.text).toMatch(says);
+    expect(sent).toEqual([]);
+  });
+  it('is checked on a new connection, so a missed update cannot hide the change', async () => {
+    const session = await join('newer', () => yes);
+    // Each connection keeps showing what it saw first, as one does when an update is lost.
+    const connect = session.printers.connect.bind(session.printers);
+    session.printers.connect = async (printer) => {
+      const link = await connect(printer);
+      const first = await link.status();
+      return { ...link, status: async () => first };
+    };
+    const copy = slowCopy(session.printers);
+    const started = session.start();
+    await copy.copying;
+    session.h2d.feeders[0].trays[0] = { type: 'PLA', color: 'ff0000' };
+    copy.release();
+    expect((await started).isError).toBe(true);
+    expect(session.printers.sent).toEqual([]);
+  });
+});
+
 describe('the rest of the tools', () => {
   it('do not say nothing is printing just after a start was sent', async () => {
     const { start, call, printers } = await join('newer', () => yes);

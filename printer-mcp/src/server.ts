@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { HEAT_LIMITS, SPEEDS, type Command } from './commands';
@@ -208,36 +209,37 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     }, guarded(async (args, ctx) => {
       const print = prepare(args);
       const { printer, file } = print;
-      return withPrinter(printer, async (link) => {
-        const plan = await print.plan(link);
-        if (plan.problems.length) return say(`Nothing was started:\n- ${plan.problems.join('\n- ')}`, true);
-        const message = [
-          `Start "${file.title}", plate ${args.plate}, on ${printer.name}?`,
-          ...plan.summary,
-          ...plan.warnings.map((warning) => `CHECK: ${warning}`),
-          `Look at the layers and AMS slots first. The preview should have opened in your browser: ${print.page(plan)}`,
-          'Wrkbench cannot see the plate. Go and look, or check the camera.',
-        ].join('\n');
-        const wait = await confirmations.ask(server, ctx, [printer.serial, file.sha256, plan.start], message, 'I have checked the preview, and the plate is empty, clean and the right type', () => void print.show(plan));
-        if (wait) return wait;
-        return alone(printer, async () => {
-          const start = { title: file.title, sent: false, cancel: new AbortController() };
-          // Called off by the app (cancelled or closed), or by stop_print or pause_print.
-          const cancel = AbortSignal.any([ctx.mcpReq.signal, start.cancel.signal]);
-          const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
-          starting.set(printer.serial, start);
+      const plan = await withPrinter(printer, print.plan);
+      if (plan.problems.length) return say(`Nothing was started:\n- ${plan.problems.join('\n- ')}`, true);
+      const message = [
+        `Start "${file.title}", plate ${args.plate}, on ${printer.name}?`,
+        ...plan.summary,
+        ...plan.warnings.map((warning) => `CHECK: ${warning}`),
+        `Look at the layers and AMS slots first. The preview should have opened in your browser: ${print.page(plan)}`,
+        'Wrkbench cannot see the plate. Go and look, or check the camera.',
+      ].join('\n');
+      const wait = await confirmations.ask(server, ctx, [printer.serial, file.sha256, plan], message, 'I have checked the preview, and the plate is empty, clean and the right type', () => void print.show(plan));
+      if (wait) return wait;
+      return alone(printer, async () => {
+        const start = { title: file.title, sent: false, cancel: new AbortController() };
+        // Called off by the app (cancelled or closed), or by stop_print or pause_print.
+        const cancel = AbortSignal.any([ctx.mcpReq.signal, start.cancel.signal]);
+        const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
+        starting.set(printer.serial, start);
+        try {
+          if (cancel.aborted) return calledOff();
           try {
+            await printers.upload(printer, file.remoteName, file.bytes, cancel);
+          } catch (cause) {
             if (cancel.aborted) return calledOff();
-            try {
-              await printers.upload(printer, file.remoteName, file.bytes, cancel);
-            } catch (cause) {
-              if (cancel.aborted) return calledOff();
-              throw cause;
-            }
-            // The copy can take minutes: look again before starting.
+            throw cause;
+          }
+          // The copy can take minutes. Ask the printer for everything again, on a new connection, and only go on if
+          // the whole plan, warnings included, is still the one that was approved.
+          return await withPrinter(printer, async (link) => {
             const again = await print.plan(link);
             if (cancel.aborted) return calledOff();
-            if (again.problems.length) return say(`Nothing was started, because the printer changed while the file was copied:\n- ${again.problems.join('\n- ')}`, true);
+            if (!isDeepStrictEqual(again, plan)) return say(`Nothing was started, because the printer is no longer as it was when you approved the print. Now:\n- ${[...again.problems, ...again.warnings, ...again.summary].join('\n- ')}\nAsk to start it again to check and approve it as it is now.`, true);
             // Nothing may be awaited between the last look at `cancel` and sending.
             start.sent = true;
             const outcome = await link.send({ kind: 'print', ...plan.start });
@@ -247,10 +249,10 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
               return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
             }
             return say(`${printer.name} has started "${file.title}" (it says ${after.state}).`);
-          } finally {
-            starting.delete(printer.serial);
-          }
-        });
+          });
+        } finally {
+          starting.delete(printer.serial);
+        }
       });
     }));
 
