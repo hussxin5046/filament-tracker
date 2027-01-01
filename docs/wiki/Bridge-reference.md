@@ -9,7 +9,7 @@ The bridge is the small program that reads your printers and reports to Wrkbench
 - Listens for printers announcing themselves, so they can be listed when you add one.
 - Only if you start it with `--camera`: sends pictures from a printer's camera while someone in the workspace is looking. See [See the camera](Connecting-printers.md#see-the-camera-optional).
 
-It cannot start, pause, stop or change a print, send G-code, update firmware or change a printer's settings: the program contains no code for any of that. It only connects to private network addresses (`10.x`, `172.16` to `172.31`, `192.168.x`) on the printer's own ports, whatever the server asks. Without `--camera` it never connects to a camera, even if the server asks.
+It cannot start, pause, stop or change a print, send G-code, update firmware or change a printer's settings: the program contains no code for any of that. It only connects to printers at private network addresses (`10.x`, `172.16` to `172.31`, `192.168.x`) on the printer's own ports, whatever the server asks. When a print is announced, it also downloads that print's sliced file from the `https` address the printer gives, to read what the print uses. Without `--camera` it never connects to a camera, even if the server asks.
 
 ## Where its settings are
 

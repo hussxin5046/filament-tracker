@@ -279,14 +279,17 @@ export class Bridge {
     }
     for (const [printerId, incoming] of wanted) {
       const current = this.store.data.printers[printerId];
+      // The code belongs to one printer at one address. The server changing either, without a new code from a person,
+      // must not get it sent somewhere else.
+      const same = current && current.host === incoming.host && current.serial === incoming.serial ? current : undefined;
       const next: StoredPrinter = {
         vendor: incoming.vendor,
         serial: incoming.serial,
         host: incoming.host,
-        accessCode: incoming.accessCode ?? current?.accessCode,
+        accessCode: incoming.accessCode ?? same?.accessCode,
         // A new address or a new code is a fresh start; the certificate is pinned again on first contact.
-        fingerprint: current && current.host === incoming.host && !incoming.accessCode ? current.fingerprint : undefined,
-        cameraFingerprint: current && current.host === incoming.host && !incoming.accessCode ? current.cameraFingerprint : undefined,
+        fingerprint: incoming.accessCode ? undefined : same?.fingerprint,
+        cameraFingerprint: incoming.accessCode ? undefined : same?.cameraFingerprint,
       };
       const unchanged = current && this.held.has(printerId) && current.host === next.host && current.serial === next.serial && current.accessCode === next.accessCode;
       if (unchanged) continue;

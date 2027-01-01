@@ -36,7 +36,7 @@ On a printer with a laser or cutting module fitted (such as the H2D), jobs run f
 
 - the machine card shows **Laser job running**, and **Tool fitted** names the module the way the printer does (for example "Laser 40W");
 - the job is made and timed as usual, with a note that it is laser or cutting work;
-- no filament is taken, and no sliced file is read for one. Wrkbench cannot tell which sheet you used, so open the job and add it with **Edit** before it ends if you want it taken from stock.
+- no filament is taken, and no sliced file is read for one. Wrkbench cannot tell which sheet you used. To take it from stock, open the job once it has finished and press **Add material used**.
 
 Routines the printer runs by itself, such as setting up a newly fitted laser, are not shown as prints and do not become jobs.
 
@@ -47,7 +47,7 @@ Routines the printer runs by itself, such as setting up a newly fitted laser, ar
 - **Filament that was not counted is shown on the job**, under **Not linked to stock**: the material, its colour and the grams. Once the job has finished, press **Add** beside it to pick the spool and take it from stock then. Check first that you have not already added it yourself.
 - **Picked the wrong spool?** Use **Swap for another item** on the slot while the print is running, and the whole print is charged to the new one. If you really change spools partway, the first spool keeps the charge: the tray is empty for about half a minute, so Wrkbench can tell the difference. Swap spools faster than that and then change the link, and it is treated as a correction.
 - **Cancelling the job in Wrkbench does not stop the printer.** Wrkbench warns you first, because nothing is then taken from stock for that print.
-- **When Wrkbench cannot tell what a print uses**, the job is still made and finished with the right time, just with no materials. Open the job and add them with **Edit** before it ends if you want them taken.
+- **When Wrkbench cannot tell what a print uses**, the job is still made and finished with the right time, just with no materials. To have them taken from stock, add them with **Edit** while the job is running, or with **Add material used** once it has finished.
 - **A print that ended while the bridge was off** is not guessed at. Its job stays in progress with a note; finish it by hand.
 - **Your own entries win.** If you made the job and entered materials yourself, they are kept and the print adds nothing. On a job the printer started, anything you add or change with **Edit** is kept, and the print's other spools are counted as well. If you finish a job by hand before the printer reports the end, yours stands and nothing is taken twice.
 - **Prints started from an SD card or in LAN mode** are followed, but the sliced file is not announced for them, so they have no materials yet.

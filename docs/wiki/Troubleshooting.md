@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Common problems and what to do about them. Problems with connected printers and the bridge have their own table in the [Bridge reference](Bridge-reference.md#when-something-is-wrong), and so do [location displays](Location-displays.md#troubleshooting).
+Common problems and what to do about them. Problems with connected printers and the bridge have their own table in the [Bridge reference](Bridge-reference.md#when-something-is-wrong), and so do [location displays](Location-displays.md#troubleshooting), [printer control on a computer](Controlling-printers.md#when-something-is-wrong) and [printer control in Docker](Printer-control-in-Docker.md#when-something-is-wrong).
 
 ## Using Wrkbench
 
@@ -15,9 +15,9 @@ Common problems and what to do about them. Problems with connected printers and 
 | "This link has expired or is not for this account" | The confirmation link is more than a day old. Sign in and press **Send the link again** |
 | "That code is not right" when signing in with two-step sign-in | Use the newest code in your authenticator app: they change every 30 seconds, and one that was already used is refused. If every code is refused, your phone's clock is probably wrong: set it to automatic time |
 | "Too many wrong codes" | Five wrong codes in 15 minutes pause the second step for that account. Wait up to 15 minutes |
-| You lost your phone | On the code step, press **Lost your phone? Use a recovery code** and enter one of the recovery codes you saved. See [Two-step sign-in](Getting-started.md#two-step-sign-in) |
+| You lost your phone | On the code step, press **Lost your phone? Use a recovery code** and enter one of the recovery codes you saved. See [Two-step sign-in](Signing-in.md#two-step-sign-in) |
 | You lost your phone and your recovery codes | Ask whoever runs your copy of Wrkbench to turn two-step sign-in off for your account. They will want to be sure it is you. Then sign in with your password and turn it on again |
-| "Use at least 12 characters" when setting a password | New passwords need 12 characters or more. A few unrelated words are an easy way to get there. No symbols or capitals are needed. See [Choosing a password](Getting-started.md#choosing-a-password) |
+| "Use at least 12 characters" when setting a password | New passwords need 12 characters or more. A few unrelated words are an easy way to get there. No symbols or capitals are needed. See [Choosing a password](Signing-in.md#choosing-a-password) |
 | "This is a commonly used password" or "This repeats the same few characters" | The password is one that people trying to break in guess first. Choose something of your own |
 | "Do not make your password from your name, your email address or the word Wrkbench" | Those are the first things someone who knows you would try. Choose something else |
 | "This password has appeared in a data leak" | That exact password was among those stolen from some website, not necessarily from you, and such passwords are tried everywhere. Choose a different one. If you use it elsewhere, change it there too |

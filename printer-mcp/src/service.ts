@@ -207,8 +207,8 @@ export async function startService({ url, password, port, dir }: ServiceSettings
 <form method="post" action="/wrkbench"><p><label for="server">Wrkbench address</label><input id="server" class="text" type="url" name="server" placeholder="https://" required></p>
 <p><label for="code">Set-up code</label><input id="code" class="text" name="code" autocomplete="off" required></p><div class="row"><button class="yes">Connect</button></div></form>`;
     }
-    const now = state.online ? 'Connected to' : state.refused ? 'No longer accepted by' : 'Trying to reach';
-    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
+    const now = state.online ? 'Connected to' : state.refused === 'unauthorized' ? 'No longer accepted by' : state.refused ? 'Not connected to' : 'Trying to reach';
+    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused === 'duplicate' ? ' Another copy of this program, with the same settings, is connected already. Stop the one you do not need.' : state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
 <form method="post" action="/wrkbench/forget"><div class="row"><button>Disconnect</button></div></form>`;
   }
 
