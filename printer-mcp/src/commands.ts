@@ -1,5 +1,5 @@
 import { SPEEDS, type Direction, type Doc, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
-import { FAN_IDS } from '../../server/src/integrations/bambu/adjust';
+import { FAN_IDS, heatsFor } from '../../server/src/integrations/bambu/adjust';
 
 /**
  * Every message this program can send a printer. There is no "send this G-code" command on purpose: the few lines
@@ -20,17 +20,11 @@ import { FAN_IDS } from '../../server/src/integrations/bambu/adjust';
 export const HEAT_LIMITS = { nozzle: 300, bed: 110 } as const;
 export type Heater = keyof typeof HEAT_LIMITS;
 
-/** Cooler beds, and the models whose chamber can be set, from the printer files in Bambu Studio's source (resources/printers). */
-const BED_LIMITS: Record<string, number> = { 'A1 mini': 80, A1: 100, P1P: 100, P1S: 100 };
-const CHAMBER_MODELS: readonly string[] = ['X2D', 'H2D', 'H2D Pro', 'H2S', 'X1E'];
 /** From here up the chamber heater comes on, by the same files. Bambu Studio lets nobody ask for more than 60. */
 export const CHAMBER_HEATS_FROM = 40;
 
 /** The most this will set a heater to on this model; null when it cannot be set at all. */
-export function heatLimit(heater: HeaterName, model: string | null): number | null {
-  if (heater === 'chamber') return model !== null && CHAMBER_MODELS.includes(model) ? 60 : null;
-  return heater === 'bed' ? (BED_LIMITS[model ?? ''] ?? HEAT_LIMITS.bed) : HEAT_LIMITS.nozzle;
-}
+export const heatLimit = (heater: HeaterName, model: string | null): number | null => heatsFor(model)[heater === 'left' || heater === 'right' ? 'nozzle' : heater];
 
 /**
  * The models a print may be started on. The start message below is written for these only: other models are reported

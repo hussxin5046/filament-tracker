@@ -74,6 +74,11 @@ button.feeding:hover .bay {
   background: var(--color-surface);
 }
 
+button.slot[aria-pressed='true'] .bay {
+  border-color: var(--color-text);
+  background: var(--color-surface);
+}
+
 .spool,
 .empty {
   height: calc(var(--bay) - 3rem);

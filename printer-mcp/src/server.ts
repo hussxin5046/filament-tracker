@@ -343,11 +343,11 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const ONCE_APPROVED = {
     resume: {
       refuse: (status: Status) => (status.toolFitted ? 'a laser or cutting tool is fitted, and this only handles 3D prints. Resume it at the printer itself' : status.paused ? null : 'the printer is not paused'),
-      asks: 'Resume', tick: 'Nothing is in the way of the printer moving and heating', done: 'The printer accepted the resume.',
+      says: 'It heats up again and carries on. Check that nothing is in the way', asks: 'Resume', tick: 'Nothing is in the way of the printer moving and heating', done: 'The printer accepted the resume.',
     },
     stop: {
       refuse: (status: Status, printer: PrinterConfig) => (status.free ? nothingPrinting(printer) : null),
-      asks: 'Cancel', tick: 'Cancel it. It cannot be carried on afterwards', done: 'The printer accepted the cancel.',
+      says: 'It cannot be carried on afterwards', asks: 'Cancel', tick: 'Cancel it. It cannot be carried on afterwards', done: 'The printer accepted the cancel.',
     },
   };
 
@@ -377,21 +377,23 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     };
   };
 
-  const trayText = ({ label, material, colour }: LoadedTray) => `${label} holds ${material ?? 'an unknown material'}${colour ? ` ${colour}` : ''}`;
+  const trayText = ({ label, material }: LoadedTray) => `${label} holds ${material ?? 'an unknown material'}`;
 
   /** What each of the quick ones asks, sends, and must find unchanged. A plain sentence when it cannot be done. */
   const quick = (printer: PrinterConfig, task: Exclude<ControlTask, { do: 'print' }>, status: Status): string | { title: string; lines: string[]; command: Command; done: string } => {
-    const busyFilament = !status.free ? 'the printer is busy. Filament can only be changed from here between prints' : status.toolFitted ? 'a laser or cutting tool is fitted' : status.changing ? 'the printer is changing filament already' : null;
+    const busyFilament = !status.free ? 'the printer is busy. Filament can only be changed from here between prints' : status.toolFitted ? 'a laser or cutting tool is fitted' : status.changing ? 'the printer is changing filament already' : status.trackSwitch ? 'a Filament Track Switch is fitted, and this does not know how to use one. Load it at the printer' : null;
     switch (task.do) {
       case 'resume':
       case 'stop': {
-        const { refuse, asks, tick, done } = ONCE_APPROVED[task.do];
+        const { refuse, says, done } = ONCE_APPROVED[task.do];
         const refused = refuse(status, printer);
-        return refused ?? { title: `${asks} the print on ${printer.name}?`, lines: [`Job name: "${status.job?.name ?? 'not given'}"`, `${tick}.`], command: { kind: task.do }, done };
+        return refused ?? { title: `${task.do === 'stop' ? 'Stop' : 'Resume'} the print on ${printer.name}?`, lines: [`Print: ${status.job?.name ?? 'name not given'}`, `${says}.`], command: { kind: task.do }, done };
       }
       case 'heat': {
         const name = heaterName(task.heater);
         if (status.toolFitted) return 'a laser or cutting tool is fitted';
+        // Bambu Studio refuses this while printing in cooling mode. Simpler and safer to leave it to the print.
+        if (task.heater === 'chamber' && !status.free) return 'the chamber can only be set between prints';
         const command = temperature(task.heater, task.celsius, status);
         if (typeof command === 'string') return command;
         return {

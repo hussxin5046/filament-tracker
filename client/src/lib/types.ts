@@ -712,6 +712,25 @@ export type PrinterConnection = 'live' | 'printer_unreachable' | 'bridge_offline
 export type PrinterPhase = 'idle' | 'preparing' | 'printing' | 'paused' | 'finished' | 'failed' | 'unknown';
 
 export type PrinterSpeed = 'quiet' | 'standard' | 'sport' | 'ludicrous';
+export type PrinterHeater = 'nozzle' | 'left' | 'right' | 'bed' | 'chamber';
+
+/** What needs a passkey. Slots are the printer's own numbers: "1:0" is the second AMS, first slot. */
+export type ControlTask =
+  | { do: 'resume' | 'stop' }
+  | { do: 'heat'; heater: PrinterHeater; celsius: number }
+  | { do: 'load' | 'unload'; slot: string }
+  | { do: 'print'; file: string; plate: number; slots: Record<string, string> };
+
+/** Printer control's own question before it does one of them. */
+export interface ControlQuestion {
+  title: string;
+  lines: string[];
+  checks: string[];
+  problems: string[];
+  filaments: Array<{ id: number; material: string | null; colour: string | null; grams: number; slot: string | null }>;
+  trays: Array<{ slot: string; label: string; material: string | null; colour: string | null }>;
+}
+
 export type PrinterFan = 'part' | 'aux' | 'aux2' | 'exhaust';
 
 export interface PrinterTemp {
@@ -759,6 +778,10 @@ export interface PrinterState {
   control?: boolean;
   /** Whether that program is new enough to change what `adjust` shows. Absent from older servers. */
   canAdjust?: boolean;
+  /** Whether it takes what a passkey approves: starting, stopping, heating and changing filament. */
+  canApprove?: boolean;
+  /** A print on its way to the printer (`going`), or why one was not started. */
+  start?: { title: string; going: boolean; message: string } | null;
   /** Null when the printer has told us nothing; missing on readings saved by older versions. */
   adjust?: {
     speed: PrinterSpeed | null;
@@ -770,6 +793,8 @@ export interface PrinterState {
     vertical: 'bed' | 'nozzle' | null;
     /** Which directions it knows its place in; it is not moved in the others. */
     homed: { x: boolean; y: boolean; z: boolean };
+    /** The most each part may be set to, in °C. A null chamber cannot be set. Missing on readings saved by older versions. */
+    heats?: { nozzle: number; bed: number; chamber: number | null };
   } | null;
   phase: PrinterPhase;
   rawState: string;

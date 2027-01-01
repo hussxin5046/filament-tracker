@@ -2,15 +2,17 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { FileBox, SlidersHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
-import { Badge, Figure, Meter, Muted, Readout, SectionTitle, Tabs } from '@/components/ui/Display';
+import { Badge, ErrorNote, Meter, Muted, Readout, Tabs } from '@/components/ui/Display';
 import { Modal } from '@/components/ui/Modal';
+import { ApproveDialog } from '@/components/machines/ApproveDialog';
 import { CameraView } from '@/components/machines/CameraView';
-import { ControlProblems, PrinterAdjust, PrinterControls, PrinterMove, usePrinterControls } from '@/components/machines/PrinterControls';
+import { ControlProblems, PrinterAdjust, PrinterControls, PrinterFilament, PrinterMove, PrinterTemperatures, usePrinterControls } from '@/components/machines/PrinterControls';
+import type { SlotPicking } from '@/components/machines/SubUnitPanel';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
 import { formatDuration } from '@/lib/format';
 import { PRINTER_CONNECTION, PRINTER_ERROR_TONE, PRINTER_PHASE } from '@/lib/status';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import type { PrinterState, PrinterTemp } from '@/lib/types';
+import type { PrinterState } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
 /** How long ago the figures were taken, for printers that are not reporting right now. */
@@ -60,6 +62,9 @@ function PrinterSummary({ state, nothing }: { state: PrinterState; nothing?: Rea
     <>
       {!live && <Muted>{[connection.hint, !waiting && state.asOf ? `Last heard from ${age(state.asOf, now)}.` : ''].filter(Boolean).join(' ')}</Muted>}
 
+      {live && state.start && (state.start.going
+        ? <p role="status"><strong>{state.start.title}</strong> <Muted>{state.start.message}</Muted></p>
+        : <ErrorNote>{`${state.start.title} was not started. ${state.start.message}`}</ErrorNote>)}
       {nothing}
       {!nothing && !waiting && state.print && (
         <div className={styles.printJob}>
@@ -101,42 +106,15 @@ function PrinterSummary({ state, nothing }: { state: PrinterState; nothing?: Rea
   );
 }
 
-/** One reading, and what it is heading for. */
-function Temperature({ label, temp, inUse }: { label: string; temp: PrinterTemp | null; inUse?: boolean }) {
-  return (
-    <div className={styles.temperature}>
-      <dt>
-        {label}
-        {inUse && <span>In use</span>}
-      </dt>
-      <dd>
-        <Figure>{typeof temp?.current === 'number' ? `${Math.round(temp.current)}°` : 'Unknown'}</Figure>
-        {typeof temp?.target === 'number' && <small>{temp.target ? `→ ${Math.round(temp.target)}°` : 'off'}</small>}
-      </dd>
-    </div>
-  );
-}
-
-/** Each nozzle, the bed and the chamber. Only while the printer is reporting: an old temperature says nothing about now. */
-function Temperatures({ state }: { state: PrinterState }) {
-  // The printer lists its right nozzle first. Shown the way round they are, left on the left.
-  const nozzles = [...state.extruders].sort((a, b) => a.label.localeCompare(b.label));
-  return (
-    <dl className={styles.temperatures}>
-      {nozzles.map(({ label, temp, active }) => <Temperature key={label} label={label} temp={temp} inUse={active && nozzles.length > 1} />)}
-      {typeof state.bed?.current === 'number' && <Temperature label="Bed" temp={state.bed} />}
-      {typeof state.chamber?.current === 'number' && <Temperature label="Chamber" temp={state.chamber} />}
-    </dl>
-  );
-}
-
 type Tab = 'print' | 'filament' | 'move';
 
 /** The pop-up: the camera and the print beside three tabs, the way Bambu Studio lays a printer out. */
 function PrinterDialog({ state, name, filament, act, controls, onClose }: PrinterPanelProps & { act: boolean; controls: ReturnType<typeof usePrinterControls>; onClose: () => void }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('print');
+  const [picked, setPicked] = useState<string | null>(null);
   const live = state.connection === 'live';
+  const loads = act && live && Boolean(state.canApprove);
   const fitted = [
     state.tool ? `${state.tool} fitted` : '',
     ...state.extruders.map(({ label, nozzle }) => (nozzle.diameter !== null || nozzle.type ? `${label} ${[nozzle.diameter !== null ? `${nozzle.diameter} mm` : '', nozzle.type ?? ''].filter(Boolean).join(' ')}` : '')),
@@ -169,16 +147,12 @@ function PrinterDialog({ state, name, filament, act, controls, onClose }: Printe
               tabs={[{ id: 'print', label: 'Print' }, ...(filament ? [{ id: 'filament' as const, label: 'Filament' }] : []), ...(act && live ? [{ id: 'move' as const, label: 'Move' }] : [])]}
             />
           </div>
-          {tab === 'filament' && filament}
+          {tab === 'filament' && filament?.(loads ? { picked, onPick: setPicked } : undefined)}
+          {tab === 'filament' && loads && <PrinterFilament state={state} picked={picked} controls={controls} />}
           {tab === 'move' && act && live && <PrinterMove state={state} controls={controls} />}
           {tab === 'print' && (
             <>
-              {live && !state.tool && (
-                <>
-                  <SectionTitle>Temperature</SectionTitle>
-                  <Temperatures state={state} />
-                </>
-              )}
+              {live && !state.tool && <PrinterTemperatures state={state} act={act} controls={controls} />}
               {act && live && <PrinterAdjust state={state} controls={controls} />}
               <Muted>{fitted}</Muted>
             </>
@@ -192,8 +166,8 @@ function PrinterDialog({ state, name, filament, act, controls, onClose }: Printe
 interface PrinterPanelProps {
   state: PrinterState;
   name: string;
-  /** What is loaded, as pictures of the units attached to this machine. */
-  filament?: ReactNode;
+  /** What is loaded, as pictures of the units attached to this machine. With `picking`, a slot can be chosen in them. */
+  filament?: (picking?: SlotPicking) => ReactNode;
 }
 
 /**
@@ -221,6 +195,7 @@ export function PrinterPanel({ state, name, filament }: PrinterPanelProps) {
         </Button>
       )}
       {open && <PrinterDialog state={state} name={name} filament={filament} act={act} controls={controls} onClose={() => setOpen(false)} />}
+      {controls.approval && <ApproveDialog {...controls.approval} printerId={state.printerLinkId} onClose={() => controls.approve(null)} />}
     </section>
   );
 }

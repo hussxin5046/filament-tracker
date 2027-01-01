@@ -36,6 +36,8 @@ export class Passkeys {
   private keys: Key[] = [];
   /** At most one for each printer: the newest. */
   private readonly questions = new Map<string, Question>();
+  /** Goes up with each question, so that one the printer answered slowly does not push out a newer one. */
+  private readonly newest = new Map<string, number>();
 
   constructor(dir: string, private readonly page: string, private readonly propose: (serial: string, task: Extract<ControlApproval, { action: 'ask' }>['task']) => Promise<Proposal>) {
     this.file = path.join(dir, 'passkeys.json');
@@ -90,9 +92,11 @@ export class Passkeys {
   }
 
   private async ask({ serial, task, passkeys }: Extract<ControlApproval, { action: 'ask' }>): Promise<ApprovalReply<'ask'>> {
+    const number = (this.newest.get(serial) ?? 0) + 1;
+    this.newest.set(serial, number);
     const { question, carryOut } = await this.propose(serial, task);
     const usable = this.keys.filter(({ id, trusted }) => trusted && passkeys.includes(id));
-    if (question.problems.length || !usable.length) return { ok: true, question: whole(question), page: this.page, approve: null };
+    if (question.problems.length || !usable.length || this.newest.get(serial) !== number) return { ok: true, question: whole(question), page: this.page, approve: null };
     // A passkey belongs to one site, and one answer can only be asked of one.
     const { site } = usable[0];
     const keys = usable.filter((item) => item.site === site).map(({ id }) => id);

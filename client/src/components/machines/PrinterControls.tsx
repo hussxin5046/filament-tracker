@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, House, Lightbulb, Pause } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, House, Lightbulb, Minus, Pause, Play, Plus, Square } from 'lucide-react';
+import { failed, type Approval } from '@/components/machines/ApproveDialog';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ErrorNote, Figure, Muted, SectionTitle } from '@/components/ui/Display';
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { api, ApiError } from '@/lib/api';
-import type { ControlReply, PrinterFan, PrinterSpeed, PrinterState } from '@/lib/types';
+import { api } from '@/lib/api';
+import type { ControlReply, PrinterFan, PrinterHeater, PrinterSpeed, PrinterState, PrinterTemp } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
-/** No answer, or a 5xx from Wrkbench or its hosting, is not the same as "no": the request may have got through. */
-const failed = (error: unknown): string =>
-  error instanceof ApiError && error.status >= 400 && error.status < 500 ? error.message : 'Not known, look at the printer. Wrkbench did not answer, so it may or may not have happened.';
-
 /** What can be asked for, and what its message starts with when it did not plainly work. */
-const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move' } as const;
+const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move', cool: 'Heater' } as const;
 type Action = keyof typeof ACTIONS;
 
 /**
@@ -28,6 +25,9 @@ export function usePrinterControls(state: PrinterState) {
   // Anything but a plain yes stays until the next press: it matters too much for a message that fades.
   // One for each, so that switching the light never hides that a pause is not known.
   const [problem, setProblem] = useState<Partial<Record<Action, string>>>({});
+
+  /** What is being asked with a passkey. The dialog for it stands beside the pop-up, not in it. */
+  const [approval, approve] = useState<Approval | null>(null);
 
   const say = (what: Action, text: string) => setProblem((now) => ({ ...now, [what]: text }));
   /** True when the printer plainly said yes. */
@@ -46,7 +46,7 @@ export function usePrinterControls(state: PrinterState) {
       setBusy((now) => ({ ...now, [what]: false }));
     }
   };
-  return { busy, problem, send };
+  return { busy, problem, send, approval, approve };
 }
 
 type Controls = ReturnType<typeof usePrinterControls>;
@@ -88,19 +88,32 @@ function Segments<T extends string | number>({ label, options, value, onChange, 
   );
 }
 
-/** Pause and the light, under the print. */
-export function PrinterControls({ state, controls: { busy, send } }: { state: PrinterState; controls: Controls }) {
+/** Pause or Resume, Stop and the light, under the print. */
+export function PrinterControls({ state, controls: { busy, send, approve } }: { state: PrinterState; controls: Controls }) {
   const [on, setOn] = useAsked(state.adjust?.light ?? null);
+  const underWay = state.phase === 'printing' || state.phase === 'preparing' || state.phase === 'paused';
   const light = async (next: boolean) => {
     if (on !== null) setOn(next);
     if (!(await send('light', { on: next }))) setOn(null);
   };
   return (
     <div className={styles.controls} role="group" aria-label="Printer controls">
-      {(state.phase === 'printing' || state.phase === 'preparing') && (
-        <Button block variant="primary" icon={Pause} onClick={() => send('pause')} disabled={busy.pause}>
-          {busy.pause ? 'Pausing…' : 'Pause'}
-        </Button>
+      {state.start?.going && !underWay && (
+        <Button block variant="danger" icon={Square} onClick={() => send('pause')} disabled={busy.pause}>Call off the print</Button>
+      )}
+      {underWay && (
+        <div className={styles.pair}>
+          {state.phase !== 'paused' ? (
+            <Button block variant="primary" icon={Pause} onClick={() => send('pause')} disabled={busy.pause}>
+              {busy.pause ? 'Pausing…' : 'Pause'}
+            </Button>
+          ) : state.canApprove && (
+            <Button block variant="primary" icon={Play} onClick={() => approve({ task: { do: 'resume' }, yes: 'Resume', no: 'Stay paused' })}>Resume</Button>
+          )}
+          {state.canApprove && (
+            <Button block variant="danger" icon={Square} onClick={() => approve({ task: { do: 'stop' }, yes: 'Stop print', no: state.phase === 'paused' ? 'Stay paused' : 'Keep printing', danger: true })}>Stop</Button>
+          )}
+        </div>
       )}
       {on === null ? (
         // This printer does not say whether its light is on, so both ways are offered.
@@ -119,6 +132,101 @@ export function PrinterControls({ state, controls: { busy, send } }: { state: Pr
         </button>
       )}
     </div>
+  );
+}
+
+/** Where each heater starts when it is off, the same as the approved draft. */
+const USUAL = { nozzle: 200, bed: 55, chamber: 40 };
+
+interface Heater {
+  id: PrinterHeater;
+  label: string;
+  temp: PrinterTemp | null;
+  inUse?: boolean;
+  /** The most it may be set to; null when it cannot be set from here. */
+  most: number | null;
+}
+
+function heatersOf(state: PrinterState, settable: boolean): Heater[] {
+  const heats = settable ? state.adjust?.heats : undefined;
+  // The printer lists its right nozzle first. Shown the way round they are, left on the left.
+  const nozzles = [...state.extruders].sort((a, b) => a.label.localeCompare(b.label));
+  const two = nozzles.length > 1;
+  return [
+    ...nozzles.map(({ label, temp, active }): Heater => ({ id: two ? (/left/i.test(label) ? 'left' : 'right') : 'nozzle', label, temp, inUse: active && two, most: heats?.nozzle ?? null })),
+    ...(typeof state.bed?.current === 'number' ? [{ id: 'bed' as const, label: 'Bed', temp: state.bed, most: heats?.bed ?? null }] : []),
+    ...(typeof state.chamber?.current === 'number' ? [{ id: 'chamber' as const, label: 'Chamber', temp: state.chamber, most: heats?.chamber ?? null }] : []),
+  ];
+}
+
+/** Each nozzle, the bed and the chamber. Only while the printer is reporting: an old temperature says nothing about now. */
+export function PrinterTemperatures({ state, act, controls: { busy, send, approve } }: { state: PrinterState; act: boolean; controls: Controls }) {
+  const [open, setOpen] = useState<PrinterHeater | null>(null);
+  const [want, setWant] = useState(0);
+  const heaters = heatersOf(state, act && Boolean(state.canApprove));
+  const editing = heaters.find(({ id, most }) => id === open && most !== null);
+  const between = state.phase === 'idle' || state.phase === 'finished' || state.phase === 'failed';
+  const pick = ({ id, temp }: Heater) => {
+    setOpen(open === id ? null : id);
+    setWant(temp?.target ? Math.round(temp.target) : USUAL[id === 'bed' || id === 'chamber' ? id : 'nozzle']);
+  };
+  return (
+    <>
+      <SectionTitle action={heaters.some(({ most }) => most !== null) && <Muted>Tap one to change it</Muted>}>Temperature</SectionTitle>
+      <div className={styles.temperatures}>
+        {heaters.map((heater) => {
+          const { id, label, temp, inUse, most } = heater;
+          const content = (
+            <>
+              <span className={styles.temperatureName}>
+                {label}
+                {inUse && <span>In use</span>}
+              </span>
+              <span className={styles.temperatureNow}>
+                <Figure>{typeof temp?.current === 'number' ? `${Math.round(temp.current)}°` : 'Unknown'}</Figure>
+                {typeof temp?.target === 'number' && <small>{temp.target ? `→ ${Math.round(temp.target)}°` : 'off'}</small>}
+              </span>
+            </>
+          );
+          return most === null
+            ? <div key={id} className={styles.temperature}>{content}</div>
+            : <button key={id} type="button" className={styles.temperature} aria-pressed={open === id} onClick={() => pick(heater)}>{content}</button>;
+        })}
+      </div>
+      {editing && (
+        <div className={styles.heat} role="group" aria-label={`Set the ${editing.label.toLowerCase()}`}>
+          <span className={styles.heatName}>{editing.label}</span>
+          <IconButton icon={Minus} label="Cooler" onClick={() => setWant(Math.max(5, want - 5))} />
+          <Figure>{want}°</Figure>
+          <IconButton icon={Plus} label="Hotter" onClick={() => setWant(Math.min(editing.most!, want + 5))} />
+          {between && Boolean(editing.temp?.target) && <Button onClick={async () => (await send('cool', { heater: editing.id })) && setOpen(null)} disabled={busy.cool}>Turn off</Button>}
+          <Button variant="primary" onClick={() => approve({ task: { do: 'heat', heater: editing.id, celsius: want }, yes: 'Set', no: 'Cancel' })}>Set</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Loading and unloading, under the pictures of what is in each slot. `picked` is the printer's own number for a slot. */
+export function PrinterFilament({ state, picked, controls: { approve } }: { state: PrinterState; picked: string | null; controls: Controls }) {
+  const between = state.phase === 'idle' || state.phase === 'finished' || state.phase === 'failed';
+  const [feeder, position] = (picked ?? ':').split(':');
+  const tray = state.feeders.find(({ key }) => key === `ams:${feeder}`)?.trays.find((candidate) => candidate.position === Number(position) + 1);
+  const off = !between || Boolean(state.tool) || !tray || tray.state === 'empty';
+  const go = (what: 'load' | 'unload') => () => approve({ task: { do: what, slot: picked! }, yes: what === 'load' ? 'Load' : 'Unload', no: 'Cancel' });
+  return (
+    <>
+      <div className={styles.pair}>
+        <Button block onClick={go('load')} disabled={off || tray!.active}>Load</Button>
+        <Button block onClick={go('unload')} disabled={off || !tray!.active}>Unload</Button>
+      </div>
+      <Muted>
+        {!between ? 'Loading and unloading wait until the print has finished.'
+          : state.tool ? 'Filament cannot be changed from here with a tool fitted.'
+            : tray?.state === 'empty' ? 'That slot is empty.'
+              : tray?.active ? 'This one is in the nozzle. Unload takes it back.' : 'Pick a slot, then load it into the nozzle.'}
+      </Muted>
+    </>
   );
 }
 

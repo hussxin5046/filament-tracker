@@ -41,6 +41,8 @@ export interface Status {
   trays: LoadedTray[];
   /** The trays whose filament is in a nozzle now. */
   loaded: string[];
+  /** A unit that sends any slot to either nozzle is fitted between the AMSs and the printer. */
+  trackSwitch: boolean;
   /** It is loading or unloading filament. */
   changing: boolean;
   adjust: Adjust;
@@ -189,6 +191,7 @@ export function readStatus(doc: Doc, serial: string): Status {
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
     ...readLoaded(print),
+    trackSwitch: /^[0-9a-f]{1,16}$/i.test(String(print.aux ?? '')) && ((BigInt(`0x${String(print.aux)}`) >> 29n) & 1n) === 1n,
     adjust: readAdjust(print, model),
     structured: readStructured(print),
     errors: readErrors(print),
