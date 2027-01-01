@@ -126,6 +126,7 @@ export class RtspVideo {
     private readonly url: string,
     private readonly user: string,
     private readonly password: string,
+    private readonly keepAliveMs = KEEP_ALIVE_MS,
   ) {
     socket.on('data', (chunk: Buffer) => this.receive(chunk));
     socket.once('close', () => this.stop());
@@ -151,7 +152,8 @@ export class RtspVideo {
     this.onVideo = onVideo;
     for (const unit of this.setup) onVideo(Buffer.concat([START_CODE, unit]));
     this.ask('PLAY', this.url, { Range: 'npt=0.000-' }).catch(() => this.socket.destroy());
-    this.keepAlive = setInterval(() => this.ask('OPTIONS', this.url).catch(() => this.socket.destroy()), KEEP_ALIVE_MS);
+    // Only said to be heard: the answer does not matter, and a camera may not know the request. Video that stops is noticed by itself.
+    this.keepAlive = setInterval(() => this.ask('OPTIONS', this.url).catch(() => undefined), this.keepAliveMs);
   }
 
   stop(): void {

@@ -3,14 +3,15 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
+import { Duplex } from 'node:stream';
 import path from 'node:path';
 import tls from 'node:tls';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { simFleet } from '@filament-tracker/protocol/fixtures';
 import { Bridge } from '../src/bridge';
 import { Camera, JpegSplitter, PictureSplitter, pictureSignIn } from '../src/camera';
 import { ConfigStore } from '../src/config';
-import { H264Unpacker, authorization, h264Track } from '../src/rtsp';
+import { H264Unpacker, RtspVideo, authorization, h264Track } from '../src/rtsp';
 import { SIM_CAMERA } from '../src/simCamera';
 import { SIM_ACCESS_CODE, Simulator } from '../src/simulate';
 
@@ -277,6 +278,20 @@ describe('a camera that sends video (X1, P2S, H2, X2)', () => {
     const pictures = await closedPort();
     await expect(camera({ video: await videoCamera({ requests: [], urls: [] }), pictures }, { code: 'wrong123' }).picture()).rejects.toMatchObject({ code: 'auth_failed' });
     await expect(camera({ video: await videoCamera({ requests: [], urls: [] }, { video: false }), pictures }).picture()).rejects.toMatchObject({ code: 'unsupported' });
+  });
+
+  it('CAM-01: keeps the video when the camera does not know the keep-alive request', async () => {
+    const socket = new Duplex({ read: () => undefined, write: (chunk, _encoding, done) => {
+      const sequence = /CSeq: (\d+)/.exec(String(chunk))![1];
+      socket.push(`RTSP/1.0 ${String(chunk).startsWith('PLAY') ? '200 OK' : '501 Not Implemented'}\r\nCSeq: ${sequence}\r\n\r\n`);
+      done();
+    } });
+    const video = new RtspVideo(socket, 'rtsps://x/live', 'bblp', CODE, 20);
+    video.play(() => undefined);
+    await wait(150);
+    expect(socket.destroyed).toBe(false);
+    video.stop();
+    expect(socket.destroyed).toBe(true);
   });
 
   it('says so when ffmpeg is not installed', async () => {
