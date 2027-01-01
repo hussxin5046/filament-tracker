@@ -278,7 +278,11 @@ function FilamentBrowser({ onChoose, initialQuery = '', initialBrand = '' }: { o
   const [error, setError] = useState('');
 
   useEffect(() => {
-    loadFilamentBrands().then(setBrands, (e: Error) => setError(e.message));
+    loadFilamentBrands().then((list) => {
+      setBrands(list);
+      // A brand read from a tag may be spelled another way, or not be in the catalogue at all.
+      setBrand((current) => list.find((b) => b.brand.toLowerCase() === current.toLowerCase())?.brand ?? '');
+    }, (e: Error) => setError(e.message));
   }, []);
 
   useEffect(() => {

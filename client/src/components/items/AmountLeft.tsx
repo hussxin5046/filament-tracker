@@ -102,7 +102,8 @@ export function AmountLeft({ value, onChange, full, printer, fields, onEmpty, pl
         checked={weighing}
         onChange={(on) => {
           setWeighing(on);
-          if (on) work(value, empty);
+          // A number typed just before ticking came from the scale. Full and the printer's figure did not.
+          if (on) work([full, printer].includes(parseNumber(value)) ? '' : value, empty);
           else onChange(scale);
         }}
       />
