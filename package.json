@@ -32,7 +32,7 @@
     "printer-mcp": "npm run dev -w printer-mcp --"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^10.1.0"
   },
   "engines": {
     "node": ">=22.12"
