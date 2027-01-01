@@ -4,8 +4,8 @@ import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import {
-  CONTROL_NAMESPACE, controlPairResponse, controlRequest,
-  type ControlReply, type ControlRequest, type ControlToServerEvents, type ServerToControlEvents,
+  CONTROL_NAMESPACE, controlFileRequest, controlPairResponse, controlRequest,
+  type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { checkServer } from '../../bridge/src/config';
 import { VERSION, writePrivate } from './config';
@@ -15,7 +15,8 @@ import { VERSION, writePrivate } from './config';
  * the app. The service calls out, as the bridge does; Wrkbench cannot reach it in any other way.
  *
  * Wrkbench is not trusted with more than that. Whatever it sends, only the requests in controlRequest are carried
- * out, and only on the printers in this service's own settings.
+ * out, and only on the printers in this service's own settings. Sliced files can be listed and added through it, in
+ * messages of their own (controlFileRequest), which never reach a printer.
  */
 
 const saved = z.object({ server: z.string(), token: z.string(), workspace: z.string() });
@@ -32,7 +33,7 @@ export class WrkbenchLink {
   /** Requests on their way to a printer, so that a second press does not send the same thing twice. */
   private readonly doing = new Set<string>();
 
-  constructor(dir: string, private readonly serials: string[], private readonly run: (request: ControlRequest) => Promise<ControlReply>) {
+  constructor(dir: string, private readonly serials: string[], private readonly run: (request: ControlRequest) => Promise<ControlReply>, private readonly files: (request: ControlFileRequest) => FileReply) {
     this.file = path.join(dir, 'wrkbench-link.json');
     if (!existsSync(this.file)) return;
     try {
@@ -104,7 +105,7 @@ export class WrkbenchLink {
     };
     socket.on('connect', () => {
       this.refused = null;
-      socket.emit('control.hello', { serials: this.serials });
+      socket.emit('control.hello', { serials: this.serials, can: ['files'] });
     });
     socket.on('connect_error', (error) => {
       if (socket.active) return;
@@ -117,6 +118,18 @@ export class WrkbenchLink {
     });
     socket.on('control.do', (raw, ack) => {
       if (typeof ack === 'function') void this.answer(raw).then(ack);
+    });
+    socket.on('control.files', (raw, ack) => {
+      if (typeof ack !== 'function') return;
+      const request = controlFileRequest.safeParse(raw);
+      if (!request.success) return ack({ ok: false, message: 'This version of printer control does not do that.' });
+      try {
+        ack(this.files(request.data));
+      } catch (cause) {
+        // The disk's own words can name folders on this computer, which are nobody else's business.
+        console.error(cause);
+        ack({ ok: false, message: 'Printer control could not do that. Its own log says why.' });
+      }
     });
   }
 

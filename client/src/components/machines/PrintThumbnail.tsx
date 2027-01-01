@@ -3,13 +3,18 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { api } from '@/lib/api';
 import styles from '@/components/machines/Machines.module.css';
 
+/** The slicer's picture of the plate being printed. */
+export function PrintThumbnail({ runId, name }: { runId: string; name: string | null }) {
+  return <Thumbnail path={`/printers/runs/${runId}/thumbnail`} alt={name ? `Preview of ${name}` : 'Preview of the print'} />;
+}
+
 /**
- * The slicer's picture of the plate being printed. It is fetched with the sign-in header and shown from a
+ * A picture from the workspace's own address. It is fetched with the sign-in header and shown from a
  * local address, and takes up no room until it has arrived: a print without a picture looks as it always did.
  */
-export function PrintThumbnail({ runId, name }: { runId: string; name: string | null }) {
+export function Thumbnail({ path: place, alt }: { path: string; alt: string }) {
   const { wsPath } = useWorkspace();
-  const path = wsPath(`/printers/runs/${runId}/thumbnail`);
+  const path = wsPath(place);
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,5 +37,5 @@ export function PrintThumbnail({ runId, name }: { runId: string; name: string | 
   }, [path]);
 
   if (!url) return null;
-  return <img className={styles.printThumb} src={url} alt={name ? `Preview of ${name}` : 'Preview of the print'} width={96} height={96} />;
+  return <img className={styles.printThumb} src={url} alt={alt} width={96} height={96} />;
 }

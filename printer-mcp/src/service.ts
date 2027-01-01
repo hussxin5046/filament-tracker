@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, renameSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -10,13 +10,15 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { BrowserApprovals, escape, note, readBody, sendPage } from './approve';
 import { Pins, initConfig, loadConfig } from './config';
 import { TTL_MS } from './confirm';
-import { MAX_BYTES, allowedFile, listFiles, readSlicedFile } from './files';
+import { MAX_BYTES, NAME_REFUSED, allowedFile, keptName, listFiles, readPlateDetails, readSlicedFile } from './files';
+import { Library } from './library';
 import { WrkbenchLink } from './link';
+import { previewData, withoutPrinter, writePreview } from './preview';
 import { BambuPrinters } from './printer';
 import { serverFactory, type Parts } from './server';
 import { MIN_PASSWORD, SignIns, allowedCallback } from './signin';
 import { SimPrinters } from './simulate';
-import { oneLine } from './text';
+import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import { Wrkbench } from './wrkbench';
 
 /**
@@ -99,7 +101,7 @@ export function real(dir: string, files: string): Machines {
 export async function startService({ url, password, port, dir }: ServiceSettings, machines: (dir: string, files: string) => Machines, replyWithinMs = 40_000): Promise<{ url: string; port: number; close: () => Promise<void> }> {
   const files = path.join(dir, 'files');
   const previews = path.join(dir, 'previews');
-  mkdirSync(files, { recursive: true });
+  const library = new Library(files, path.join(dir, 'summaries'), url);
   const parts = machines(dir, files);
   const signIns = new SignIns(dir, password);
   const approvals = new BrowserApprovals(() => undefined, TTL_MS, (token) => `${url}/approve/${token}`);
@@ -111,7 +113,7 @@ export async function startService({ url, password, port, dir }: ServiceSettings
     // Nobody has the link until Claude passes it on, so there is nothing to wait for.
     approvalWaitMs: 0,
   });
-  const link = new WrkbenchLink(dir, parts.config.printers.map((printer) => printer.serial.toUpperCase()), factory.fromWrkbench);
+  const link = new WrkbenchLink(dir, parts.config.printers.map((printer) => printer.serial.toUpperCase()), factory.fromWrkbench, library.answer);
   const mcp = createMcpHandler(factory, { onerror: (error) => console.error(error.message) });
 
   async function callTools(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -198,17 +200,17 @@ export async function startService({ url, password, port, dir }: ServiceSettings
     response.writeHead(303, { location: pathname, 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${signIns.page()}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200` }).end();
   }
 
-  /** Connecting to Wrkbench, so the app can pause a print and switch the light. */
+  /** Connecting to Wrkbench, so the app can pause a print, switch the light and add sliced files. */
   function wrkbenchPart(problem: string): string {
     const said = problem && `<p class="check" role="alert">${escape(problem)}</p>`;
     const { state } = link;
     if (!state) {
-      return `<h2>Wrkbench</h2>${said}<p>Connect Wrkbench to pause a print and switch the light from the app. In Wrkbench, open <strong>Settings</strong>, <strong>Printers</strong> and press <strong>Connect printer control</strong>, then type what it shows here.</p>
+      return `<h2>Wrkbench</h2>${said}<p>Connect Wrkbench to pause a print, switch the light and add sliced files from the app. In Wrkbench, open <strong>Settings</strong>, <strong>Printers</strong> and press <strong>Connect printer control</strong>, then type what it shows here.</p>
 <form method="post" action="/wrkbench"><p><label for="server">Wrkbench address</label><input id="server" class="text" type="url" name="server" placeholder="https://" required></p>
 <p><label for="code">Set-up code</label><input id="code" class="text" name="code" autocomplete="off" required></p><div class="row"><button class="yes">Connect</button></div></form>`;
     }
     const now = state.online ? 'Connected to' : state.refused === 'unauthorized' ? 'No longer accepted by' : state.refused ? 'Not connected to' : 'Trying to reach';
-    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused === 'duplicate' ? ' Another copy of this program, with the same settings, is connected already. Stop the one you do not need.' : state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
+    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused === 'duplicate' ? ' Another copy of this program, with the same settings, is connected already. Stop the one you do not need.' : state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print, switch the light and add sliced files here. They cannot start, resume, cancel or heat anything, or delete a file.</p>
 <form method="post" action="/wrkbench/forget"><div class="row"><button>Disconnect</button></div></form>`;
   }
 
@@ -230,7 +232,7 @@ export async function startService({ url, password, port, dir }: ServiceSettings
   }
 
   function filesPage(response: ServerResponse, problem = ''): void {
-    const rows = listFiles([files]).map(({ path: file, megabytes }) => `<li><span>${escape(path.basename(file))} <small>${megabytes} MB</small></span><form method="post" action="/files/delete"><input type="hidden" name="file" value="${escape(path.basename(file))}"><button aria-label="Delete ${escape(path.basename(file))}">Delete</button></form></li>`);
+    const rows = listFiles([files]).map(({ path: file, megabytes }) => `<li><span><a href="/look/${encodeURIComponent(path.basename(file))}">${escape(path.basename(file))}</a> <small>${megabytes} MB</small></span><form method="post" action="/files/delete"><input type="hidden" name="file" value="${escape(path.basename(file))}"><button aria-label="Delete ${escape(path.basename(file))}">Delete</button></form></li>`);
     sendPage(response, 200, `<h1>Sliced files</h1>
 <p>In Bambu Studio, slice the plate and use <strong>Export plate sliced file</strong>. Add the file here, then ask Claude to print it.</p>
 <form id="add"><p><label for="file">Sliced file (.3mf)</label><input id="file" class="text" type="file" name="file" accept=".3mf" required></p><div class="row"><button class="yes">Add file</button></div></form>
@@ -247,8 +249,8 @@ ${wrkbenchPart(problem)}`, { script: UPLOAD_SCRIPT });
     } catch {
       /* refused below, like any other name that will not do */
     }
-    const name = oneLine(given, 120).replace(/[\\/:*?<>|]/g, '_');
-    if (!/^[^.].*\.3mf$/i.test(name)) return json(response, 422, { error: 'Only .3mf files can be added, with a name of up to 120 characters.' });
+    const name = keptName(given);
+    if (!name) return json(response, 422, { error: NAME_REFUSED });
     const temporary = path.join(files, `.${randomUUID()}.part`);
     let size = 0;
     const limit = new Transform({
@@ -281,6 +283,22 @@ ${wrkbenchPart(problem)}`, { script: UPLOAD_SCRIPT });
     response.writeHead(303, { location: '/' }).end();
   }
 
+  /** Every layer of a file's first plate, before a printer is chosen for it. Drawn on the page previews have. */
+  function look(response: ServerResponse, encoded: string): void {
+    let data;
+    let id: string;
+    try {
+      const file = readSlicedFile(allowedFile(decodeURIComponent(encoded), [files]));
+      const [plate] = file.plates;
+      data = previewData(`Sliced for ${bambuModelName(plate.printerCode) || 'an unnamed printer'}`, file, withoutPrinter(plate), readPlateDetails(file, plate.index));
+      id = createHash('sha256').update(`look:${file.sha256}:${file.title}`).digest('hex').slice(0, 16);
+    } catch (cause) {
+      return sendPage(response, 404, note('This file cannot be shown', (cause as Error).message));
+    }
+    writePreview(path.join(previews, `preview-${id}.html`), data);
+    response.writeHead(303, { location: `/preview/${id}`, 'cache-control': 'no-store' }).end();
+  }
+
   async function preview(response: ServerResponse, id: string): Promise<void> {
     const file = path.join(previews, `preview-${id}.html`);
     if (!existsSync(file)) return sendPage(response, 404, note('This preview is no longer kept', 'Ask Claude to preview the print again.'));
@@ -297,10 +315,12 @@ ${wrkbenchPart(problem)}`, { script: UPLOAD_SCRIPT });
     if (pathname === '/files/delete' && request.method === 'POST' && signedIn(request)) return deleteFile(request, response);
     if (pathname === '/wrkbench' && request.method === 'POST' && signedIn(request)) return connectWrkbench(request, response);
     if (pathname === '/wrkbench/forget' && request.method === 'POST' && signedIn(request)) return forgetWrkbench(request, response);
-    if (pathname !== '/' && !question && !shown) return json(response, 404, { error: 'not_found' });
+    const looked = /^\/look\/([^/]+)$/.exec(pathname)?.[1];
+    if (pathname !== '/' && !question && !shown && !looked) return json(response, 404, { error: 'not_found' });
     if (!signedIn(request)) return signIn(request, response, pathname);
     if (question) return approvals.serve(request, response, question, url);
     if (shown) return preview(response, shown);
+    if (looked) return look(response, looked);
     filesPage(response);
   }
 

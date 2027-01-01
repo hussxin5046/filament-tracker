@@ -10,6 +10,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 - **See a printer's camera in Wrkbench.** It is off until you switch it on, on the bridge and for each printer. [See the camera](Connecting-printers.md#see-the-camera-optional)
 - **Pause a print and switch the light** from a printer's card, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
+- **Add sliced files from any device**, and see the picture, time and filament of each, with printer control connected. [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench)
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
 - **People are invited to a workspace** and choose whether to join, instead of being added without being asked. [Invite someone](Members-and-roles.md#invite-someone)
@@ -32,8 +33,13 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - Numbers such as 1,000 are read as a thousand. In imports, a date that could be read two ways is refused.
 - Logging a service with more parts than you have now says that stock ran short.
 
+- **Pause** no longer stops working after the printer's connection drops, and it can be pressed while the light is switching.
+- "Not known, look at the printer" stays on the card when the connection goes.
+- A printer's access code is no longer kept when its address changes without a new code.
+
 **Running your own copy**
 
+- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.3.0 for these fixes and for sliced files.
 - `JWT_SECRET` must be at least 32 characters and not the example value, or the server does not start. [Settings](Self-hosting.md#required)
 - Node.js 22.12 or newer is needed.
 - The camera needs bridge version 0.4.0. [Update the bridge](Bridge-reference.md#everyday-tasks)
