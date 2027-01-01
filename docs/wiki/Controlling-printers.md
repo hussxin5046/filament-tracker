@@ -66,7 +66,7 @@ You can turn both off again to go back.
 
 You need:
 
-- a computer on the same network as the printer, with Node.js 22.9 or newer and a copy of the repository;
+- a computer on the same network as the printer, with Node.js 22.12 or newer and a copy of the repository;
 - Claude Code, or the Claude desktop app, on that computer. It has to be able to show forms: Claude Code in a terminal and a chat in the desktop app can, Cowork and scheduled tasks cannot;
 - the printer's address, serial number and access code (see [Connecting printers](Connecting-printers.md#before-you-start));
 - files already sliced in Bambu Studio and saved with **Export plate sliced file**.
@@ -99,13 +99,19 @@ You need:
 
 ### Adding Wrkbench
 
-To let it read your stock and queue, make a second Wrkbench account, add it to your workspace as a **Viewer**, and put it in the settings file:
+To let it read your stock and queue, give it its own Wrkbench account that can only look:
+
+1. Signed in as an owner, go to **Settings**, **Members**. Under **Invite someone by email**, enter an address you can read that has no Wrkbench account yet, choose **Viewer**, and press **Invite**. See [Invite someone](Members-and-roles.md#invite-someone).
+2. Sign out, and create an account with that address. If Wrkbench asks you to confirm the address, open the link it emails you.
+3. Press **Accept** on the notice at the top of the page. Do not make a workspace with this account.
+4. Put the account in the settings file:
+
 
 ```
 "wrkbench": { "server": "https://your-wrkbench-address", "email": "...", "password": "..." }
 ```
 
-It refuses to use an account that can change anything, or one with two-step sign-in.
+It refuses to use an account that can change anything, belongs to more than one workspace, or has two-step sign-in.
 
 ## Trying it without a printer
 
