@@ -46,6 +46,11 @@ Name branches after the work they hold, never a random or auto-generated name
 - Anything a user will notice gets a matching update in `docs/wiki/`, written
   for someone who runs a workshop: no file paths or code, bold for anything on
   screen.
+- The same pull request adds a line to this week's entry in
+  `docs/wiki/Patch-notes.md` (weeks run Monday to Sunday; start the entry if
+  it is not there yet). Say what the user can now do, and link the guide.
+- A new set-up step also goes into `docs/wiki/Getting-started.md`, the one
+  guide new users follow: a few lines and a link, with the detail on its page.
 - Never edit the GitHub wiki directly; the sync from `docs/wiki/` overwrites it.
 
 ## Before opening a PR

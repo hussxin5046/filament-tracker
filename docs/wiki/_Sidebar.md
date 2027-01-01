@@ -3,6 +3,7 @@
 **Using Wrkbench**
 
 - [Getting started](Getting-started.md)
+- [Signing in and account security](Signing-in.md)
 - [Inventory](Inventory.md)
 - [Locations](Locations.md)
 - [Labels and scanning](Labels-and-scanning.md)
@@ -33,5 +34,6 @@
 
 **More**
 
+- [Patch notes](Patch-notes.md)
 - [Glossary](Glossary.md)
 - [Contributing](../../CONTRIBUTING.md)
