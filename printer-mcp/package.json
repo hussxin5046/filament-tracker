@@ -22,9 +22,11 @@
     "basic-ftp": "^6.2.8",
     "fflate": "^0.8.4",
     "mqtt": "^5.18.1",
+    "socket.io-client": "^4.8.1",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "socket.io": "^4.8.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",

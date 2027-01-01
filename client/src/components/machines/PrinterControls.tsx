@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { Lightbulb, LightbulbOff, Pause } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { ErrorNote } from '@/components/ui/Display';
+import { useToast } from '@/components/ui/Toast';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import { api, ApiError } from '@/lib/api';
+import type { ControlReply, PrinterState } from '@/lib/types';
+import styles from '@/components/machines/Machines.module.css';
+
+/** No answer, or a 5xx from Wrkbench or its hosting, is not the same as "no": the request may have got through. */
+const failed = (error: unknown): string =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 ? error.message : 'Not known, look at the printer. Wrkbench did not answer, so it may or may not have happened.';
+
+/**
+ * Pause and light, sent straight away through the workspace's printer control program. Both ways of switching the
+ * light are offered because Wrkbench does not read whether it is on.
+ */
+export function PrinterControls({ state }: { state: PrinterState }) {
+  const { wsPath } = useWorkspace();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  // Anything but a plain yes stays on the card until the next press: it matters too much for a message that fades.
+  const [problem, setProblem] = useState('');
+
+  const send = async (what: 'pause' | 'light', body: object = {}) => {
+    setBusy(true);
+    setProblem('');
+    try {
+      const { result, message } = await api.put<ControlReply>(wsPath(`/printers/${state.printerLinkId}/${what}`)!, body);
+      if (result === 'accepted') toast(message);
+      else setProblem(result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
+    } catch (error) {
+      setProblem(failed(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className={styles.controls} role="group" aria-label="Printer controls">
+        {(state.phase === 'printing' || state.phase === 'preparing') && (
+          <Button size="sm" icon={Pause} onClick={() => send('pause')} disabled={busy}>
+            Pause
+          </Button>
+        )}
+        <Button size="sm" icon={Lightbulb} onClick={() => send('light', { on: true })} disabled={busy}>
+          Light on
+        </Button>
+        <Button size="sm" icon={LightbulbOff} onClick={() => send('light', { on: false })} disabled={busy}>
+          Light off
+        </Button>
+      </div>
+      {problem && <ErrorNote>{problem}</ErrorNote>}
+    </>
+  );
+}

@@ -136,6 +136,7 @@ model Workspace {
   stockMovements   StockMovement[]
   activities       ActivityLog[]
   bridges          Bridge[]
+  printerControl PrinterControl?
   printerLinks     PrinterLink[]
   devices          Device[]
   unknownTags      UnknownTag[]
@@ -736,6 +737,22 @@ model PrinterLink {
 
   @@unique([workspaceId, serial])
   @@index([bridgeId])
+}
+
+/// The workspace's printer control service (printer-mcp): the one thing that can pause a print or switch a light.
+/// Separate from Bridge, which only reads. At most one per workspace. Only the SHA-256 of its token is stored.
+model PrinterControl {
+  id               String    @id @default(cuid())
+  workspaceId      String    @unique
+  tokenHash        String?   @unique
+  /// The one-time pairing code while one is waiting to be used, as on Bridge.
+  pairingHash      String?   @unique
+  pairingExpiresAt DateTime?
+  version          String    @default("")
+  lastSeenAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// A small screen of Wrkbench's own fixed to a shelf, rack or dry box (kind "location_display").

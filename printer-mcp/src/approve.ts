@@ -35,7 +35,7 @@ const STYLE = `
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.5 system-ui,sans-serif; }
 main { max-width:640px; margin:0 auto; padding:24px 16px 48px; overflow-wrap:anywhere; }
-h1 { font-size:1.4rem; margin:0 0 12px; } p { margin:0 0 10px; }
+h1 { font-size:1.4rem; margin:0 0 12px; } h2 { font-size:1.15rem; margin:28px 0 10px; } p { margin:0 0 10px; }
 .check { background:var(--warn-bg); color:var(--warn); border-radius:8px; padding:8px 12px; }
 label { display:flex; gap:12px; align-items:flex-start; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin:18px 0; cursor:pointer; }
 input { width:24px; height:24px; margin:1px 0 0; flex:none; accent-color:var(--focus); }

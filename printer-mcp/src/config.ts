@@ -42,7 +42,7 @@ export function defaultDir(): string {
   return path.join(base, 'wrkbench-printer-mcp');
 }
 
-function writePrivate(file: string, value: unknown): void {
+export function writePrivate(file: string, value: unknown): void {
   const temporary = `${file}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporary, file);

@@ -126,6 +126,10 @@ Then open the machine and press **Show camera**.
 
 To stop, press **Switch camera off**. To be sure no picture can leave your network, start the bridge without its camera option.
 
+## Pause a print or switch the light (optional)
+
+The bridge only reads. To get **Pause** and light buttons on a printer's card, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
+
 ## What is stored where
 
 - **The access code** passes through Wrkbench once, on its way to the bridge. It is kept only in the bridge's own settings file on the bridge computer. Wrkbench never stores it.

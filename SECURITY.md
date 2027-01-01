@@ -21,6 +21,7 @@ Anything that lets someone do or see what they should not, for example:
 - reading or changing another workspace's data, or acting above your role;
 - getting into an account without its password;
 - abusing the public job request or progress pages;
+- printer control carrying out anything for Wrkbench other than a pause or a light switch, or for someone who is not an operator or above in the paired workspace;
 - the printer bridge sending a printer anything other than a status request or a request for its camera's pictures, sending pictures without `--camera`, or connecting outside a private network;
 - the printer control program (`printer-mcp/`) starting, resuming, cancelling or heating without a person confirming it, or giving a printer's access code to another device.
 

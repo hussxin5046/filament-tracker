@@ -97,6 +97,29 @@ With Tailscale, open **Machines** in its admin console and choose **Disable key 
 
 It is then in the phone app too, signed in to the same account. In a new chat, ask "what is the X2D doing?", then ask it to turn the light off and on.
 
+## Pause and light from Wrkbench (optional)
+
+Connect the same program to your workspace, and each printer's card in Wrkbench gets **Pause** and **Light on** / **Light off**. Claude is not needed for this.
+
+> **New, and only tried with pretend printers so far.** The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
+
+You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number.
+
+1. [Update the program](#look-after-it) if you set it up before this was added.
+2. In Wrkbench, open **Settings**, **Printers**. Under **Printer control**, press **Connect printer control**. It shows an address and a **set-up code** that works once, for 10 minutes.
+3. Open the program's own address in a browser and sign in. Under **Wrkbench**, type the address and the code, then press **Connect**.
+
+It then says **Connected to** and your workspace's name. In Wrkbench the badge changes to **Connected**.
+
+- **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
+- **When they show:** only while the program is connected and the printer is reporting. **Pause** shows only while something is printing.
+- **They act straight away,** with no question first.
+- **Nothing else can be done this way.** The program refuses anything from Wrkbench except pausing and the light. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
+- **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. Wrkbench never sends it again by itself. Look before you press again.
+- **Pause is not an emergency stop.** If something is wrong, use the printer's own screen or its power switch.
+
+One workspace has one printer control program. To stop it, press **Disconnect** in Wrkbench or on the program's own page. Connecting another one with a new code replaces the first.
+
 ## Move over from the version on your computer
 
 Do this once the Docker version answers. Leaving both in place means two programs can command the same printer, and a start being copied by one cannot be called off from the other.
@@ -133,4 +156,6 @@ Do this once the Docker version answers. Leaving both in place means two program
 | "Nothing was done" after typing the password | The address in `.env` is not exactly the one in your browser |
 | "Too many wrong passwords" | Wait 15 minutes |
 | Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
+| Wrkbench has no **Pause** or light buttons | In **Settings**, **Printers**, check **Printer control** says **Connected**. The printer must be in the program's own settings with the same serial number, and your role must be operator or above |
+| **No longer accepted by** on the program's page | It was disconnected in Wrkbench, or another one took its place. Press **Disconnect**, then connect it with a new code |
 | "Could not reach" the printer | The machine running Docker must be on the printer's network. Check the printer's address has not changed |

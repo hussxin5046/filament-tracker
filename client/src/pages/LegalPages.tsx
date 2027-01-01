@@ -73,7 +73,8 @@ export function PrivacyPage() {
           that network and status: what is loaded, progress, the name of the file being printed, temperatures and error
           codes. If the workspace switches a printer&apos;s camera on, pictures from it pass through Wrkbench to members
           while they are looking, and are not stored. The printer&apos;s access code is passed to the bridge and is not stored by Wrkbench. Removing a
-          printer or bridge in Settings stops this.
+          printer or bridge in Settings stops this. If the workspace also connects a printer control program, requests to
+          pause a print or switch a light pass through Wrkbench to it, and who asked is kept in the workspace&apos;s activity.
         </li>
         <li>
           <strong>On your device:</strong> a sign-in token and display preferences are kept in your browser&apos;s local
@@ -178,7 +179,8 @@ export function TermsPage() {
         does not officially support, so it may stop working after a printer firmware update, and what it reports can be
         incomplete or wrong. Check anything that matters on the printer itself. You are responsible for the computer
         the bridge runs on and for keeping its set-up command and settings private. If you switch a camera on, you are responsible for telling
-        people it may show.
+        people it may show. A separate, optional printer control program lets members you trust pause a print or switch a
+        light from Wrkbench. It is not an emergency stop, and you are responsible for who you give that access to.
       </p>
 
       <h2>Third-party names</h2>
