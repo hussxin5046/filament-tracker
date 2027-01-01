@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronRight, FolderInput, MapPin, MapPinOff, Pencil, Plus, Printer, QrCode, ScanLine, Trash2 } from 'lucide-react';
+import { ChevronRight, FolderInput, MapPin, MapPinOff, Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { ItemPicker } from '@/components/items/ItemPicker';
 import { LabelPrintDialog } from '@/components/labels/LabelPrintDialog';
+import { UnitPicture, slotViews } from '@/components/machines/UnitPicture';
 import { ScanDialog, type ScanNote } from '@/components/scan/ScanDialog';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, ErrorNote, Figure, List, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Swatch, TypeIcon } from '@/components/ui/Display';
+import { Card, EmptyState, ErrorNote, Figure, Grid, List, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Swatch, TypeIcon } from '@/components/ui/Display';
 import { FormGrid, SelectField, TextField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
+import { feederFor, usePrinterStates } from '@/hooks/usePrinters';
 import { api } from '@/lib/api';
 import { UNIT_PLACE, flattenLocations, formatQuantity, itemPlace, locationScope, shelfOf, summarizeFields } from '@/lib/format';
 import { locationLabel, type Label } from '@/lib/labels';
@@ -97,6 +99,7 @@ export function LocationsPage() {
   const catalog = useCatalog();
   const { items, loading, error } = useItems();
   const subUnits = useWsQuery<SubUnit[]>('/sub-units');
+  const printers = usePrinterStates();
   const { run, busy } = useAction();
   const confirm = useConfirm();
   const [form, setForm] = useState<{ location?: Location } | null>(null);
@@ -183,6 +186,7 @@ export function LocationsPage() {
     // A spool loaded in an AMS (or any machine unit) is put away: the unit is where it is kept.
     const moving = items.filter((item) => item.outSince && !item.slot);
     const homeless = items.filter((item) => !item.slot && !item.outSince && !item.locationId);
+    const itemById = new Map(items.map((item) => [item.id, item]));
     const units = (subUnits.data ?? [])
       .filter((unit) => unit.slots.some((slot) => slot.itemId || slot.detected?.state === 'loaded'))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -232,24 +236,31 @@ export function LocationsPage() {
             {units.length > 0 && (
               <div className={styles.section}>
                 <SectionTitle count={units.length}>In machines</SectionTitle>
-                <Muted>A loaded spool is kept here, not on the shelf it came from. Open one to see what is in it.</Muted>
-                <List>
-                  {units.map((unit) => {
-                    const loaded = unit.slots.filter((slot) => slot.itemId).length;
-                    const unlinked = unit.slots.filter((slot) => !slot.itemId && slot.detected?.state === 'loaded').length;
-                    const machine = unit.machineId ? catalog.machineById.get(unit.machineId)?.name : '';
+                <Muted>A loaded spool is kept here, not on the shelf it came from. Open a unit to see what is in it.</Muted>
+                <Grid>
+                  {[...catalog.machines.map((machine) => machine.id), null].map((machineId) => {
+                    const mine = units.filter((unit) => unit.machineId === machineId).map((unit) => ({ unit, views: slotViews(unit, itemById, catalog, feederFor(unit, printers.get(machineId ?? ''))) }));
+                    if (mine.length === 0) return null;
+                    const views = mine.flatMap((each) => each.views);
+                    const unlinked = views.filter((view) => view.unlinked).length;
                     return (
-                      <Row
-                        key={unit.id}
-                        to={`/inventory?location=${encodeURIComponent(`${UNIT_PLACE}${unit.id}`)}`}
-                        leading={<Printer size={18} aria-hidden />}
-                        title={unit.name}
-                        subtitle={[machine, loaded ? plural(loaded, 'spool') : '', unlinked ? `${plural(unlinked, 'spool')} not linked` : ''].filter(Boolean).join(' · ')}
-                        trailing={<ChevronRight size={18} aria-hidden />}
-                      />
+                      <Card key={machineId ?? ''} className={styles.machine}>
+                        <div className={styles.machineHead}>
+                          <strong>{catalog.machineById.get(machineId ?? '')?.name ?? 'Not on a machine'}</strong>
+                          <Muted>{[plural(views.filter((view) => view.item || view.unlinked).length, 'item'), unlinked ? `${unlinked} not linked` : ''].filter(Boolean).join(', ')}</Muted>
+                        </div>
+                        <div className={styles.units}>
+                          {mine.map((each) => (
+                            <Link key={each.unit.id} className={styles.unit} to={`/inventory?location=${encodeURIComponent(`${UNIT_PLACE}${each.unit.id}`)}`}>
+                              {each.unit.name}
+                              <UnitPicture subUnit={each.unit} views={each.views} catalog={catalog} compact />
+                            </Link>
+                          ))}
+                        </div>
+                      </Card>
                     );
                   })}
-                </List>
+                </Grid>
               </div>
             )}
             {moving.length > 0 && (

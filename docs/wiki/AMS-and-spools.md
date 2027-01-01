@@ -25,9 +25,15 @@ Bambu Lab's own spools carry a tag (RFID) that the AMS reads. Everything else do
 | First time loaded | One tap to link or add it | One tap to link or add it |
 | Every time after | Loaded into its slot by itself, wherever you put it | Stays linked while it sits there; link again after it has been swapped, or [scan it before inserting](Spool-tags.md#scan-then-insert) |
 
+## Reading the picture
+
+**Machines** draws each AMS as a box with its spools in slots 1 to 4, an AMS HT as a box for one, and an outside spool on a bare stand marked **Ext**. The slot with an orange outline and the word **Feeding** is the one the printer is using now. **Locations** shows the same pictures, smaller and grouped by printer, under **In machines**.
+
+The filament on a linked spool is drawn from your stock figure. For a spool that is not linked it is drawn from what the printer reports. When neither is known it is drawn three quarters full.
+
 ## Linking a spool: the one tap
 
-A slot that says **Not linked to stock** holds a spool Wrkbench has not been told about.
+A slot that says **Link to stock** holds a spool Wrkbench has not been told about.
 
 1. On **Machines**, tap the slot.
 2. The dialog shows what the printer reports.
