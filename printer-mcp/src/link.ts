@@ -18,7 +18,7 @@ import { VERSION, writePrivate } from './config';
  */
 
 const saved = z.object({ server: z.string(), token: z.string(), workspace: z.string() });
-const RETRY_MS = 60_000;
+const RETRY_MS = 10_000;
 
 export class WrkbenchLink {
   private readonly file: string;
