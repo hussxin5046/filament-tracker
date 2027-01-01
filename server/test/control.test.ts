@@ -34,9 +34,13 @@ async function workspaceWithPrinter(name: string, serial: string) {
   return { wid: workspace.id, printer: link.id };
 }
 
-async function connect(token: string, serials: string[], namespace = CONTROL_NAMESPACE, instanceId = 'pretend-instance'): Promise<Socket> {
+async function connect(token: string, serials: string[], namespace = CONTROL_NAMESPACE, instanceId = 'pretend-instance', can: string[] | null = ['files']): Promise<Socket> {
   const socket = io(`${at}${namespace}`, { auth: { token, version: 'test', protocol: PROTOCOL_VERSION, instanceId }, transports: ['websocket'], forceNew: true, reconnection: false });
   open.push(socket);
+  socket.on('control.files', (request: unknown, ack: Ack) => {
+    asked.push(request);
+    answer(ack);
+  });
   socket.on('control.do', (request: unknown, ack: Ack) => {
     asked.push(request);
     answer(ack);
@@ -45,7 +49,7 @@ async function connect(token: string, serials: string[], namespace = CONTROL_NAM
     socket.on('connect', resolve);
     socket.on('connect_error', reject);
   });
-  socket.emit('control.hello', { serials });
+  if (can) socket.emit('control.hello', { serials, can });
   await wait(100);
   return socket;
 }
@@ -159,5 +163,67 @@ describe('pausing and switching the light', () => {
     await expect.poll(() => socket.connected).toBe(false);
     expect((await pause('admin')).status).toBe(409);
     await expect(connect(token, ['SERIAL0001'])).rejects.toThrow('unauthorized');
+  });
+});
+
+describe('sliced files', () => {
+  const id = '3f0c1d3e-6a53-4a4f-9a3f-0d6f7a1b2c3d';
+  /** Set-up codes may only be tried ten times in ten minutes, and the tests above use those up. */
+  const connectFiles = async (can?: string[] | null) => {
+    const token = 'f'.repeat(40);
+    await prisma.printerControl.upsert({ where: { workspaceId: wid }, create: { workspaceId: wid, tokenHash: hashSecret(token) }, update: { tokenHash: hashSecret(token) } });
+    return connect(token, ['SERIAL0001'], CONTROL_NAMESPACE, 'pretend-instance', can);
+  };
+  const begin = (who: string, body: object = { name: 'Bracket.3mf', bytes: 5 }, workspace = wid) => app.call('PUT', `/workspaces/${workspace}/printer-control/uploads`, tokens[who], body);
+  const piece = (who: string, data: string | Uint8Array<ArrayBuffer>, offset = 0) =>
+    fetch(`${app.base}/workspaces/${wid}/printer-control/uploads/${id}?offset=${offset}`, { method: 'PUT', headers: { authorization: `Bearer ${tokens[who]}`, 'content-type': 'application/octet-stream' }, body: data });
+  const finish = (who: string) => app.call('PUT', `/workspaces/${wid}/printer-control/files/${id}`, tokens[who], {});
+
+  it('are passed on for operators and above, and only the finished file is in Activity', async () => {
+    const started = new Date();
+    await connectFiles();
+    answer = (ack) => ack({ ok: true, id });
+    expect((await begin('operator')).body).toEqual({ id });
+    for (const who of ['viewer', 'guest']) expect((await begin(who)).status).toBe(403);
+    expect((await begin('outsider')).status).toBe(404);
+    expect((await begin('operator', undefined, other.wid)).status).toBe(404);
+    expect((await begin('operator', { name: 'Big.3mf', bytes: 501 * 1024 * 1024 })).status).toBe(400);
+    expect(asked).toEqual([{ action: 'begin', name: 'Bracket.3mf', bytes: 5, by: expect.any(String) }]);
+
+    answer = (ack) => ack({ ok: true, offset: 5 });
+    expect(await (await piece('operator', 'hello')).json()).toEqual({ offset: 5 });
+    expect(asked[1]).toEqual({ action: 'piece', id, offset: 0, data: Buffer.from('hello') });
+    expect((await piece('viewer', 'hello')).status).toBe(403);
+    expect((await piece('operator', new Uint8Array(1024 * 1024 + 1))).status).toBe(413);
+    expect(asked).toHaveLength(2);
+
+    answer = (ack) => ack({ ok: true, name: 'Bracket.3mf' });
+    expect((await finish('operator')).body).toEqual({ name: 'Bracket.3mf' });
+    await wait(100);
+    const logged = await prisma.activityLog.findMany({ where: { workspaceId: wid, createdAt: { gte: started } }, select: { summary: true } });
+    expect(logged).toEqual([{ summary: 'Added the sliced file Bracket.3mf' }]);
+  });
+
+  it('tell a no from a try again, and refuse an answer that makes no sense', async () => {
+    const socket = await connectFiles();
+    answer = (ack) => ack({ ok: false, message: 'That file has not been sliced.' });
+    expect(await finish('operator')).toMatchObject({ status: 422, body: { error: 'That file has not been sliced.' } });
+    answer = (ack) => ack({ ok: true, page: 'javascript:alert(1)', files: [] });
+    expect((await app.call('GET', `/workspaces/${wid}/printer-control/files`, tokens.viewer)).status).toBe(502);
+    answer = (ack) => ack({ ok: true, picture: Buffer.from('<svg onload=alert(1)>') });
+    expect((await app.call('GET', `/workspaces/${wid}/printer-control/files/0123456789abcdef/picture`, tokens.viewer)).status).toBe(502);
+    socket.close();
+    await wait(100);
+    expect((await finish('operator')).status).toBe(409);
+  });
+
+  it('are not offered by a version that does not know them', async () => {
+    await connectFiles([]);
+    expect((await app.call('GET', `/workspaces/${wid}/printer-control`, tokens.viewer)).body).toMatchObject({ online: true, files: false });
+    expect((await begin('operator')).status).toBe(422);
+    // Between connecting and saying what it can do, an upload going on must wait and not be given up.
+    await connectFiles(null);
+    expect((await begin('operator')).status).toBe(409);
+    expect(asked).toEqual([]);
   });
 });

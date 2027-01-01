@@ -27,6 +27,7 @@ import { MaintenancePage } from '@/pages/MaintenancePage';
 import { NewWorkspacePage } from '@/pages/NewWorkspacePage';
 import { ReorderPage } from '@/pages/ReorderPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { SlicedFilesPage } from '@/pages/SlicedFilesPage';
 import { SubmitRequestPage } from '@/pages/SubmitRequestPage';
 import { TrackRequestPage } from '@/pages/TrackRequestPage';
 
@@ -101,6 +102,7 @@ export function App() {
                     <Route path="locations" element={<LocationsPage />} />
                     <Route path="locations/:id" element={<LocationsPage />} />
                     <Route path="machines" element={<MachinesPage />} />
+                    <Route path="machines/files" element={<SlicedFilesPage />} />
                     <Route path="jobs" element={<JobsPage />} />
                     <Route path="maintenance" element={<MaintenancePage />} />
                     <Route path="reorder" element={<ReorderPage />} />

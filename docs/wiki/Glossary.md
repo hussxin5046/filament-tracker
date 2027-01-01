@@ -31,7 +31,7 @@ Words used in Wrkbench and in this wiki, in alphabetical order.
 | **Offcut** | A usable leftover piece, such as half a sheet. Also called a remnant. See [Inventory](Inventory.md#offcuts) |
 | **On the move** | A spool taken out of its location (at a location display or with **Take out**) or out of a machine, and not yet put away or loaded into a machine. See [Location displays](Location-displays.md#on-the-move) |
 | **Passkey** | A way to sign in with your fingerprint, face or screen lock instead of a password. It is kept by your device and only works on your copy of Wrkbench. See [Signing in and account security](Signing-in.md#passkeys) |
-| **Printer control program** | A separate, optional program that can command a printer. It lets Claude start prints, asking you first, and gives Wrkbench its **Pause** and light buttons. Not part of the bridge. See [Getting started](Getting-started.md#9-pause-lights-and-claude-optional) |
+| **Printer control program** | A separate, optional program that can command a printer. It lets Claude start prints, asking you first, and gives Wrkbench its **Pause** and light buttons and its sliced files. Not part of the bridge. See [Getting started](Getting-started.md#9-pause-lights-and-claude-optional) |
 | **Project** | A piece of work made up of several jobs, usually for one customer. It adds up their cost and shows the profit, or a recommended price. See [Jobs and the queue](Jobs-and-queue.md#projects) |
 | **Queue** | The order each machine will run its open jobs in. See [Jobs and the queue](Jobs-and-queue.md#the-queue) |
 | **Recommended price** | The price for a project that would leave your target margin as profit. Shown until you enter the price you invoiced |

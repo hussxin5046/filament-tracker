@@ -591,8 +591,23 @@ export interface Pairing {
 export interface PrinterControlStatus {
   paired: boolean;
   online: boolean;
+  /** It can list and take sliced files. */
+  files: boolean;
   version: string;
   lastSeenAt: string | null;
+}
+
+/** A sliced file kept by the printer control program. */
+export interface SlicedFile {
+  key: string;
+  name: string;
+  bytes: number;
+  modified: string;
+  problem: string | null;
+  read: boolean;
+  picture: boolean;
+  plateCount: number;
+  plates: Array<{ index: number; printer: string; seconds: number | null; filaments: Array<{ material: string | null; colour: string | null; grams: number }> }>;
 }
 
 /** What became of a request to a printer. `unknown` must never be shown as success. */

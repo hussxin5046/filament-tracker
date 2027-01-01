@@ -14,7 +14,7 @@ This is the one guide to follow when you are new. It goes from signing in to pri
 | [6. Link your spools](#6-link-your-spools) | Filament taken from the right spool | Step 5 |
 | [7. Check it with one print](#7-check-it-with-one-print) | Proof that it all works | Step 6 |
 | [8. See the camera](#8-see-the-camera-optional) | Pictures from the printer's own camera | Step 5, and a setting on the printer |
-| [9. Pause, lights and Claude](#9-pause-lights-and-claude-optional) | **Pause** and light buttons, and prints started by asking Claude | A second program, and two settings on the printer that **switch Bambu Handy off** |
+| [9. Pause, lights and Claude](#9-pause-lights-and-claude-optional) | **Pause** and light buttons, sliced files added from any device, and prints started by asking Claude | A second program, and two settings on the printer that **switch Bambu Handy off** |
 | [10. Labels, tags and displays](#10-labels-tags-and-displays-optional) | Find, fetch and put away by scanning | A label printer, NFC stickers or a small screen |
 
 ## 1. Sign in
@@ -77,7 +77,7 @@ There are two separate programs for Bambu Lab printers. Most people only need th
 
 | | The **bridge** | The **printer control program** |
 | --- | --- | --- |
-| What it is for | Reading: status, AMS, what each print used, the camera | Acting: pause, light, and prints started through Claude |
+| What it is for | Reading: status, AMS, what each print used, the camera | Acting: pause, light, keeping sliced files, and prints started through Claude |
 | Can it control the printer? | No | Yes |
 | Change on the printer | None (one setting for the camera on some models) | **LAN Only Mode** and **Developer Mode** both on |
 | What you give up | Nothing | Bambu Handy and Bambu's cloud stop working for that printer, and filament is no longer taken from stock by itself |
@@ -129,9 +129,9 @@ Read the table in [step 5](#5-connect-your-printers) first, because of what you 
 | **Pause** and light buttons in Wrkbench, Claude on any device, or both | In Docker, on a machine that stays on | [Printer control in Docker](Printer-control-in-Docker.md) |
 | Claude on one computer only | On that computer | [Controlling printers with Claude](Controlling-printers.md) |
 
-For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). Try the light first, then pause a small print while you stand beside the printer.
+For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). Try the light first, then pause a small print while you stand beside the printer. To add a sliced file, open **Machines** and press **Sliced files**: see [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench).
 
-Wrkbench itself can only pause and switch the light. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
+The only commands Wrkbench itself can give a printer are pause and light. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
 
 ## 10. Labels, tags and displays (optional)
 

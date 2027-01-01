@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Cog, Pencil, Plus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Cog, FileBox, Pencil, Plus } from 'lucide-react';
 import { AmountDialog, SetAmount } from '@/components/items/AmountLeft';
 import { ItemForm } from '@/components/items/ItemForm';
 import { ItemPicker } from '@/components/items/ItemPicker';
@@ -21,7 +21,7 @@ import { formatHours, formatQuantity, isLow, itemPlace } from '@/lib/format';
 import { describeDetected, detectedGrams, isSpoolType, newSpoolFrom, rankForTray } from '@/lib/spoolMatch';
 import type { AddResult } from '@/lib/reference';
 import { MACHINE_STATUS } from '@/lib/status';
-import type { Detected, Item, Machine, MaintenanceData, Slot, SubUnit } from '@/lib/types';
+import type { Detected, Item, Machine, MaintenanceData, PrinterControlStatus, Slot, SubUnit } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
 type Dialog =
@@ -41,6 +41,8 @@ export function MachinesPage() {
   const { items } = useItems();
   const subUnits = useWsQuery<SubUnit[]>('/sub-units');
   const maintenance = useWsQuery<MaintenanceData>('/maintenance');
+  const control = useWsQuery<PrinterControlStatus>('/printer-control');
+  const navigate = useNavigate();
   const slots = useSlotActions();
   const busy = slots.busy;
   const { machine: focus } = useMachineFocus();
@@ -105,11 +107,18 @@ export function MachinesPage() {
         title="Machines"
         subtitle="Equipment, attached hardware and what is loaded where."
         actions={
-          canEdit && (
-            <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'choose' })}>
-              Add machine
-            </Button>
-          )
+          <>
+            {control.data?.paired && (
+              <Button icon={FileBox} onClick={() => navigate('/machines/files')}>
+                Sliced files
+              </Button>
+            )}
+            {canEdit && (
+              <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'choose' })}>
+                Add machine
+              </Button>
+            )}
+          </>
         }
       />
 

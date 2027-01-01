@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { isPng } from '@filament-tracker/protocol';
+import { FILE_MAX_BYTES, isPng } from '@filament-tracker/protocol';
 import { pickEntries } from '../../bridge/src/jobFile';
 import { SLICE_INFO, readSliceInfo, type SlicedPlate } from '../../server/src/integrations/threemf';
 import { readLayers, readSettings, type LayerPreview } from './gcode';
@@ -11,7 +11,7 @@ import { materialName, oneLine } from './text';
 
 /** Sliced files on this computer: only from the folders in the settings, and only once they have been sliced. */
 
-export const MAX_BYTES = 500 * 1024 * 1024;
+export const MAX_BYTES = FILE_MAX_BYTES;
 const EXTENSION = /\.3mf$/i;
 
 export interface Plate extends SlicedPlate {
@@ -54,7 +54,14 @@ export function allowedFile(requested: string, folders: string[]): string {
   throw refused;
 }
 
-export function listFiles(folders: string[]): Array<{ path: string; modified: string; megabytes: number }> {
+/** The name a file is kept under, made safe for any computer's disk. Null when it will not do. */
+export function keptName(given: string): string | null {
+  const name = oneLine(given, 120).replace(/[\\/:*?<>|]/g, '_');
+  return /^[^.].*\.3mf$/i.test(name) && Buffer.byteLength(name) <= 200 ? name : null;
+}
+export const NAME_REFUSED = 'Only .3mf files can be added, with a name of up to 120 characters.';
+
+export function listFiles(folders: string[]): Array<{ path: string; modified: string; megabytes: number; bytes: number }> {
   return folders
     .flatMap((folder) => {
       try {
@@ -72,7 +79,7 @@ export function listFiles(folders: string[]): Array<{ path: string; modified: st
     })
     .sort((a, b) => b.info.mtimeMs - a.info.mtimeMs)
     .slice(0, 50)
-    .map(({ file, info }) => ({ path: file, modified: info.mtime.toISOString(), megabytes: Math.round(info.size / 1e4) / 100 }));
+    .map(({ file, info }) => ({ path: file, modified: info.mtime.toISOString(), megabytes: Math.round(info.size / 1e4) / 100, bytes: info.size }));
 }
 
 /** Details the server's reader has no use for, from the same <plate>: which printer and nozzles it was sliced for. */

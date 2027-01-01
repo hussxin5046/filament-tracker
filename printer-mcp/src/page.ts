@@ -116,7 +116,8 @@ async function viewer() {
   const canvas = $('canvas'), context = canvas.getContext('2d'), slider = $('slider');
   const unit = layers.unitsPerMm, area = (s.printable_area || '').split(',').map((corner) => corner.split('x').map(Number)).filter((corner) => corner.length === 2 && corner.every(Number.isFinite));
   const { minX, minY, maxX, maxY } = layers.bounds;
-  let view, mode = 'loaded';
+  let view, mode = data.filaments.some((filament) => filament.loaded) ? 'loaded' : 'sliced';
+  $('mode').value = mode;
   const fit = () => { const size = Math.max(maxX - minX, maxY - minY, 5) * 1.12; view = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, size }; };
   fit();
   slider.max = layers.z.length; slider.value = layers.z.length;

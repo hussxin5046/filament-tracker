@@ -13,6 +13,12 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * Requests that are not a read but change nothing anyone should hear about: a question to the assistant, and the
+ * pieces of a file still on its way. They are neither written in Activity nor announced to the other screens.
+ */
+export const changesNothing = (path: string): boolean => path.startsWith('/ai/') || path.startsWith('/printer-control/uploads');
+
 export const notFound = (what = 'Record') => new HttpError(404, `${what} not found`);
 
 /** Route params can be string | string[] in Express 5 typings; we only ever use single segments. */

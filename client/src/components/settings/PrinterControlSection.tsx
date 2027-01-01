@@ -41,7 +41,7 @@ export function PrinterControlSection() {
   const disconnect = async () => {
     const ok = await confirm({
       title: 'Disconnect printer control?',
-      message: 'The pause and light buttons disappear from Wrkbench. The program keeps running, and Claude can still use it if you set that up.',
+      message: 'The pause and light buttons and the sliced files disappear from Wrkbench. The program keeps running, and Claude can still use it if you set that up.',
       confirmLabel: 'Disconnect',
       danger: true,
     });
@@ -52,8 +52,8 @@ export function PrinterControlSection() {
     <>
       <SectionTitle>Printer control</SectionTitle>
       <Muted>
-        Optional. With the separate printer control program running in your workshop, operators, admins and owners can pause a print and switch a
-        printer's light from its card. Wrkbench cannot start, resume, cancel or heat anything through it. The printer must be in LAN Only Mode with Developer Mode on, which switches Bambu Handy off.{' '}
+        Optional. With the separate printer control program running in your workshop, operators, admins and owners can pause a print, switch a
+        printer's light and add sliced files. Wrkbench cannot start, resume, cancel or heat anything through it. The printer must be in LAN Only Mode with Developer Mode on, which switches Bambu Handy off.{' '}
         <a href="https://github.com/hussxin5046/filament-tracker/wiki/Printer-control-in-Docker" target="_blank" rel="noreferrer noopener">
           How to set the program up
         </a>
