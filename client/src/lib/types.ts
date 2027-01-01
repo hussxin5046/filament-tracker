@@ -571,6 +571,8 @@ export interface Bridge {
   lastSeenAt: string | null;
   createdAt: string;
   online: boolean;
+  /** Started with its camera option. False while it is away, and from older servers. */
+  camera?: boolean;
   /** False until its set-up code has been used. */
   paired: boolean;
   pairingExpiresAt: string | null;
@@ -640,6 +642,7 @@ export interface PrinterLink {
   modelName: string;
   firmware: string;
   codeState: 'ok' | 'missing' | 'rejected';
+  cameraOn?: boolean;
   machine: { name: string };
   bridge: { name: string };
 }
@@ -694,6 +697,8 @@ export interface PrinterState {
   endsAt: number | null;
   /** The print on the printer's screen, when the server holds the slicer's picture of it. Absent from older servers. */
   thumbnailRunId?: string | null;
+  /** Whether its camera is switched on for the workspace. Absent from older servers. */
+  camera?: boolean;
   phase: PrinterPhase;
   rawState: string;
   print: { name: string | null; kind?: 'print' | 'laser'; progress: number | null; layer: number | null; totalLayers: number | null; remainingMinutes: number | null } | null;

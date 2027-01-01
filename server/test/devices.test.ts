@@ -378,10 +378,10 @@ describe('printer status for the display', () => {
   it('says when a printer is not connected or not reporting', () => {
     expect(displayPrinter('Laser', null)).toMatchObject({ name: 'Laser', state: 'Not connected', tone: 'off', trays: [] });
     const reading = { ...emptyReading(), phase: 'idle' as const };
-    const offline = displayPrinter('X1C', { ...reading, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'bridge_offline', asOf: 1, endsAt: null, thumbnailRunId: null });
+    const offline = displayPrinter('X1C', { ...reading, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'bridge_offline', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false });
     expect(offline).toMatchObject({ state: 'Bridge offline', tone: 'off', progress: null });
     const fault = displayPrinter('X1C', {
-      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null,
+      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false,
       print: { name: 'part', kind: 'print', progress: 50, layer: null, totalLayers: null, remainingMinutes: 45 },
       errors: [{ kind: 'hms', code: '0700_8011', severity: 'error', message: 'AMS filament ran out.', url: null }],
     });
@@ -390,7 +390,7 @@ describe('printer status for the display', () => {
 
   it('shows the nozzle printing now on a dual-nozzle printer', () => {
     const nozzle = { diameter: 0.4, type: null };
-    const live = { ...emptyReading(), phase: 'printing' as const, v: 1 as const, machineId: 'm', printerLinkId: 'l', connection: 'live' as const, asOf: 1, endsAt: null, thumbnailRunId: null };
+    const live = { ...emptyReading(), phase: 'printing' as const, v: 1 as const, machineId: 'm', printerLinkId: 'l', connection: 'live' as const, asOf: 1, endsAt: null, thumbnailRunId: null, camera: false };
     const right = { label: 'Right nozzle', temp: { current: 30, target: 0 }, nozzle };
     const left = { label: 'Left nozzle', temp: { current: 219, target: 220 }, nozzle };
     const printing = displayPrinter('X2D', { ...live, extruders: [{ ...right, active: false }, { ...left, active: true }] });

@@ -71,7 +71,8 @@ export function PrivacyPage() {
           <strong>Connected printers (only if a workspace sets them up):</strong> a bridge program the workspace runs
           on its own network sends us each connected printer&apos;s serial number, model, firmware version, address on
           that network and status: what is loaded, progress, the name of the file being printed, temperatures and error
-          codes. The printer&apos;s access code is passed to the bridge and is not stored by Wrkbench. Removing a
+          codes. If the workspace switches a printer&apos;s camera on, pictures from it pass through Wrkbench to members
+          while they are looking, and are not stored. The printer&apos;s access code is passed to the bridge and is not stored by Wrkbench. Removing a
           printer or bridge in Settings stops this.
         </li>
         <li>
@@ -173,10 +174,11 @@ export function TermsPage() {
       <h2>Connected printers</h2>
       <p>
         Connecting a printer is optional and uses a bridge program you run on your own network. It only reads the
-        printer&apos;s status; it cannot start, stop or change a print. It talks to the printer in a way the maker
+        printer&apos;s status and, if you switch it on, pictures from its camera; it cannot start, stop or change a print. It talks to the printer in a way the maker
         does not officially support, so it may stop working after a printer firmware update, and what it reports can be
         incomplete or wrong. Check anything that matters on the printer itself. You are responsible for the computer
-        the bridge runs on and for keeping its set-up command and settings private.
+        the bridge runs on and for keeping its set-up command and settings private. If you switch a camera on, you are responsible for telling
+        people it may show.
       </p>
 
       <h2>Third-party names</h2>

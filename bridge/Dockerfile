@@ -15,6 +15,8 @@ COPY bridge bridge
 RUN npm run build -w bridge
 
 FROM node:22-slim
+# Turns the video of some printers' cameras into pictures. Only ever run when the bridge is started with --camera.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     WRKBENCH_BRIDGE_DIR=/data
 # Its settings, token and the printers' access codes live here: mount a volume so they survive an update.

@@ -39,6 +39,7 @@ interface Entry {
   codeState: CodeState;
   modelName: string;
   firmware: string;
+  cameraOn: boolean;
   /** Changed since it was last saved. */
   dirty: boolean;
   emitTimer: ReturnType<typeof setTimeout> | null;
@@ -109,6 +110,7 @@ function stateOf(entry: Entry): PrinterState {
     asOf: entry.asOf,
     endsAt: entry.endsAt,
     thumbnailRunId: entry.reading?.print ? entry.thumbnailRunId : null,
+    camera: entry.cameraOn,
   };
 }
 
@@ -139,13 +141,14 @@ interface LinkRow {
   codeState: string;
   modelName: string;
   firmware: string;
+  cameraOn: boolean;
   lastState: unknown;
   machine: { name: string };
 }
 
 const linkSelect = {
   id: true, workspaceId: true, machineId: true, bridgeId: true, vendor: true, serial: true, codeState: true,
-  modelName: true, firmware: true, lastState: true, machine: { select: { name: true } },
+  modelName: true, firmware: true, cameraOn: true, lastState: true, machine: { select: { name: true } },
 } as const;
 
 interface Saved {
@@ -166,7 +169,7 @@ export function trackPrinter(link: LinkRow): void {
     endsAt: previous?.endsAt ?? saved?.endsAt ?? null,
     link: previous?.link ?? null,
     codeState: (link.codeState as CodeState) ?? 'ok',
-    modelName: link.modelName, firmware: link.firmware,
+    modelName: link.modelName, firmware: link.firmware, cameraOn: link.cameraOn,
     dirty: false, emitTimer: null, lastEmitAt: 0,
     syncedSignature: previous?.syncedSignature ?? null, lastSyncAt: previous?.lastSyncAt ?? 0, syncTimer: null,
     emptySince: previous?.emptySince ?? new Map(),
@@ -178,6 +181,14 @@ export function trackPrinter(link: LinkRow): void {
 export async function trackPrinterById(linkId: string): Promise<void> {
   const link = await prisma.printerLink.findUnique({ where: { id: linkId }, select: linkSelect });
   if (link) trackPrinter(link);
+}
+
+/** The camera was switched on or off: everyone looking sees it appear or go. */
+export function setCamera(linkId: string, on: boolean): void {
+  const entry = entries.get(linkId);
+  if (!entry) return;
+  entry.cameraOn = on;
+  emitSoon(entry);
 }
 
 export function forgetPrinter(linkId: string): void {

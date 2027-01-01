@@ -3,8 +3,9 @@
  *
  * The bridge sits inside someone's network and takes instructions from a server outside it, so the limits live
  * here, in the program the workshop runs, not on the server:
- * - it only ever connects to literal private IPv4 addresses, on the printer's fixed port (never a name, never a
+ * - it only ever connects to literal private IPv4 addresses, on the printer's fixed ports (never a name, never a
  *   port or URL chosen by the server);
+ * - it connects to a printer's camera only when it was started with the camera switched on;
  * - it has no way to send a printer anything but "report your status" (see bambu.ts);
  * - it cannot be told to run commands, read files, change its server or update itself.
  */
@@ -20,3 +21,6 @@ export function privateHost(host: string): boolean {
 
 /** The most printers one bridge will hold, however many the server lists. */
 export const MAX_PRINTERS = 64;
+
+/** The most cameras read at once. Each video camera keeps one decoder busy, and a bridge is often a very small computer. */
+export const MAX_CAMERAS = 4;

@@ -718,6 +718,9 @@ model PrinterLink {
   modelName   String    @default("")
   firmware    String    @default("")
   codeState   String    @default("ok")
+  /// Whether members may see this printer's camera. The bridge must have been started with its camera on as well.
+  /// Pictures are passed on and never stored.
+  cameraOn    Boolean   @default(false)
   /// The last state read from the printer, shown while the bridge is away. Written on real changes and at most once a minute.
   lastState   Json?
   lastStateAt DateTime?

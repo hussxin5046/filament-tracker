@@ -292,6 +292,15 @@
   overflow-wrap: anywhere;
 }
 
+/* A printer has several buttons: on a narrow screen they go under its details. */
+.printer {
+  flex-wrap: wrap;
+}
+
+.printer .memberText {
+  flex-basis: 16rem;
+}
+
 /* Fixed width: a styled select sizes to the current value, so it would jump as the role changes. */
 .roleSelect {
   width: 8.5rem;
