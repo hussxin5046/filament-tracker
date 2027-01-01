@@ -23,6 +23,7 @@
 - [Location displays](Location-displays.md)
 - [Prints and filament use](Prints-and-filament-use.md)
 - [Bridge reference](Bridge-reference.md)
+- [Controlling printers with Claude (draft)](Controlling-printers.md)
 
 **Running your own copy**
 

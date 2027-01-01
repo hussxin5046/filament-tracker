@@ -14,7 +14,8 @@ COPY server/package.json server/
 COPY client/package.json client/
 COPY protocol/package.json protocol/
 COPY bridge/package.json bridge/
-# The bridge is a separate program with its own image (bridge/Dockerfile): its dependencies stay out of this one.
+COPY printer-mcp/package.json printer-mcp/
+# The bridge (bridge/Dockerfile) and the printer control program are separate: their dependencies stay out of this one.
 RUN npm ci --workspace server --workspace client --workspace protocol --include-workspace-root
 
 COPY . .

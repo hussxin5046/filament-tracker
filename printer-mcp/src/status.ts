@@ -1,0 +1,143 @@
+import type { Doc } from '@filament-tracker/protocol';
+import { bambuModelName } from '../../server/src/integrations/bambu/models';
+import { oneLine } from './text';
+
+/**
+ * The parts of a printer's status that decide whether a command is safe to send. The full reading, for showing on
+ * screen, is the server's (server/src/integrations/bambu/normalize.ts); this one only has to be cautious:
+ * anything it does not recognise counts as "busy".
+ */
+
+export interface LoadedTray {
+  /** What a print's filaments are matched to: "1:0" is feeder 1, first tray. */
+  slot: string;
+  label: string;
+  material: string | null;
+  colour: string | null;
+  remainingPercent: number | null;
+  /** Worked out from the percentage and the spool's size, for spools with a tag. */
+  gramsLeft: number | null;
+  /** Which nozzle this feeder supplies on a two-nozzle printer, when the printer says. */
+  nozzle: 'left' | 'right' | null;
+}
+
+export interface Status {
+  model: string | null;
+  state: string;
+  /** Idle, or done with the last print. */
+  free: boolean;
+  printing: boolean;
+  paused: boolean;
+  job: { name: string; percent: number | null; layer: number | null; layers: number | null; minutesLeft: number | null } | null;
+  /** A laser or cutting tool is fitted, so a 3D print must not be started. */
+  toolFitted: boolean;
+  /** A null temperature or target is one the printer did not report, which is not the same as off. */
+  bed: { now: number; target: number | null } | null;
+  /** Every nozzle the printer has, also ones it reports nothing about. `id` is its own number for it. */
+  nozzles: Array<{ id: number; name: string; now: number | null; target: number | null; diameter: number | null }>;
+  trays: LoadedTray[];
+  /** The codes of the errors the printer is showing, written as on its screen. Information-only notices are left out. */
+  errors: string[];
+}
+
+const obj = (value: unknown): Doc => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Doc) : {});
+const list = (value: unknown): Doc[] => (Array.isArray(value) ? value.map(obj) : []);
+/** Job names and materials are typed by people, so they are made safe to show as soon as they are read. */
+const text = (value: unknown): string | null => (typeof value === 'string' ? oneLine(value, 80) || null : null);
+const num = (value: unknown): number | null => {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number.parseFloat(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+function readTrays(print: Doc, dual: boolean): LoadedTray[] {
+  return list(obj(print.ams).ams).flatMap((unit) => {
+    const id = num(unit.id);
+    if (id === null) return [];
+    // Bits 8-11 of the unit's info say which nozzle it feeds: 0 right, 1 left. Agrees with our H2D and X2D
+    // recordings as far as they go, but is not confirmed, so it only ever warns.
+    const info = Number.parseInt(String(unit.info ?? ''), 16);
+    const side = Number.isFinite(info) ? (info >> 8) & 0xf : null;
+    const nozzle = !dual || side === null ? null : side === 0 ? 'right' : side === 1 ? 'left' : null;
+    const name = id >= 128 ? `AMS HT ${id - 127}` : `AMS ${id + 1}`;
+    return list(unit.tray).map((tray, index): LoadedTray => {
+      const position = num(tray.id) ?? index;
+      const colour = /^[0-9a-f]{6}/i.exec(String(tray.tray_color ?? ''))?.[0];
+      const remain = num(tray.remain);
+      const tagged = /[^0]/.test(String(tray.tray_uuid ?? ''));
+      const remainingPercent = tagged && remain !== null && remain >= 0 ? remain : null;
+      const weight = num(tray.tray_weight);
+      return {
+        slot: `${id}:${position}`,
+        label: id >= 128 ? name : `${name} slot ${position + 1}`,
+        material: text(tray.tray_type),
+        colour: colour ? `#${colour.toLowerCase()}` : null,
+        remainingPercent,
+        gramsLeft: remainingPercent !== null && weight ? Math.round((remainingPercent * weight) / 100) : null,
+        nozzle,
+      };
+    });
+  });
+}
+
+/** Models we know have two nozzles, so a report that leaves one out is not taken for a printer with one. */
+const TWO_NOZZLES: readonly string[] = ['H2D', 'H2D Pro', 'X2D'];
+
+function readNozzles(print: Doc, model: string | null): Status['nozzles'] {
+  const device = obj(print.device);
+  const reported = list(obj(device.extruder).info).map((extruder, index) => ({ id: num(extruder.id) ?? index, packed: num(extruder.temp) }));
+  const unreported = model !== null && TWO_NOZZLES.includes(model) ? [0, 1].filter((id) => !reported.some((extruder) => extruder.id === id)) : [];
+  const extruders = [...reported, ...unreported.map((id) => ({ id, packed: null }))];
+  if (extruders.length >= 2) {
+    const fitted = list(obj(device.nozzle).info);
+    return extruders.map(({ id, packed }) => ({
+      id,
+      name: ['right', 'left'][id] ?? `nozzle ${id + 1}`,
+      now: packed === null ? null : packed & 0xffff,
+      target: packed === null ? null : (packed >>> 16) & 0xffff,
+      diameter: num(fitted.find((entry) => num(entry.id) === id)?.diameter),
+    }));
+  }
+  const now = num(print.nozzle_temper);
+  return now === null ? [] : [{ id: 0, name: 'nozzle', now, target: num(print.nozzle_target_temper), diameter: num(print.nozzle_diameter) }];
+}
+
+const group = (value: number) => (value & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+
+function readErrors(print: Doc): string[] {
+  const current = num(print.print_error) ?? 0;
+  const standing = list(print.hms).flatMap((entry) => {
+    const [attr, code] = [num(entry.attr) ?? 0, num(entry.code) ?? 0];
+    // The high half of the code is how serious it is: 1 fatal, 2 serious, 3 common, 4 information.
+    return (attr || code) && code >>> 16 !== 4 ? [`${group(attr >>> 16)}_${group(attr)}_${group(code >>> 16)}_${group(code)}`] : [];
+  });
+  return [...(current ? [`${group(current >>> 16)}_${group(current)}`] : []), ...standing];
+}
+
+/** One line for the person, or null when the printer shows no error. */
+export const errorWarning = ({ errors }: Status): string | null =>
+  errors.length ? `the printer is showing an error (${errors.slice(0, 5).join(', ')}${errors.length > 5 ? ` and ${errors.length - 5} more` : ''}). Look at its screen first` : null;
+
+export function readStatus(doc: Doc, serial: string): Status {
+  const print = obj(doc.print);
+  const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
+  const model = text(ota?.product_name)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name), serial) || null);
+  const state = (text(print.gcode_state) ?? 'UNKNOWN').toUpperCase();
+  const free = ['IDLE', 'FINISH', 'FAILED'].includes(state);
+  const nozzles = readNozzles(print, model);
+  const name = text(print.subtask_name) ?? text(print.gcode_file);
+  const bed = num(print.bed_temper);
+  return {
+    model,
+    state,
+    free,
+    printing: state === 'RUNNING',
+    paused: state === 'PAUSE',
+    job: name && !free ? { name, percent: num(print.mc_percent), layer: num(print.layer_num), layers: num(print.total_layer_num), minutesLeft: num(print.mc_remaining_time) } : null,
+    // 0 is none, and our H2D recording with its laser says 1. Any other number is taken to be a tool too.
+    toolFitted: (num(obj(obj(print.device).ext_tool).mount) ?? 0) !== 0,
+    bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
+    nozzles,
+    trays: readTrays(print, nozzles.length > 1),
+    errors: readErrors(print),
+  };
+}

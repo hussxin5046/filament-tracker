@@ -7,6 +7,7 @@ COPY protocol/package.json protocol/
 COPY bridge/package.json bridge/
 COPY server/package.json server/
 COPY client/package.json client/
+COPY printer-mcp/package.json printer-mcp/
 RUN npm ci --workspace bridge --workspace protocol --include-workspace-root
 COPY protocol protocol
 COPY bridge bridge

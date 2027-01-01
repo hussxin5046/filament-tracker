@@ -21,7 +21,8 @@ Anything that lets someone do or see what they should not, for example:
 - reading or changing another workspace's data, or acting above your role;
 - getting into an account without its password;
 - abusing the public job request or progress pages;
-- the printer bridge sending a printer anything other than a status request, or connecting outside a private network.
+- the printer bridge sending a printer anything other than a status request, or connecting outside a private network;
+- the printer control program (`printer-mcp/`) starting, resuming, cancelling or heating without a person confirming it, or giving a printer's access code to another device.
 
 ## Supported versions
 
