@@ -16,6 +16,23 @@ afterEach(async () => {
   for (const close of open.splice(0)) await close();
 });
 
+/** Makes copying a file take until `release` is called, like a big file does, and says when a copy has begun. */
+function slowCopy(printers: SimPrinters) {
+  let begun = () => undefined as void;
+  let release = () => undefined as void;
+  const copying = new Promise<void>((resolve) => (begun = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const upload = printers.upload.bind(printers);
+  printers.upload = async (...args) => {
+    begun();
+    await released;
+    return upload(...args);
+  };
+  return { copying, release: () => release() };
+}
+/** Long enough for anything still running after a cancel to have gone wrong. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
 /** A client joined to the server, answering its forms the way a person might. `answer` null: an app with no forms. */
 async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answer>) | null) {
   const folder = temporaryFolder();
@@ -38,8 +55,8 @@ async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answ
     await client.close();
     await handle.close();
   });
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const result = await client.callTool({ name, arguments: args });
+  const call = async (name: string, args: Record<string, unknown> = {}, signal?: AbortSignal) => {
+    const result = await client.callTool({ name, arguments: args }, { signal });
     return { text: (result.content[0] as { text: string }).text, isError: result.isError === true };
   };
   const h2d = [...printers.fleet.values()].find((printer) => printer.productName === 'H2D')!;
@@ -107,7 +124,68 @@ describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (er
   });
 });
 
+describe.each(['newer', 'older'] as const)('a start called off while the file is copied, on the %s protocol', (era) => {
+  it('is never sent when the person cancels it in the app', async () => {
+    const { call, file, printers, questions } = await join(era, () => yes);
+    const copy = slowCopy(printers);
+    const cancel = new AbortController();
+    const started = call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' } }, cancel.signal).catch(() => 'cancelled');
+    await copy.copying;
+    cancel.abort();
+    expect(await started).toBe('cancelled');
+    await settle();
+    copy.release();
+    await settle();
+    expect(questions).toHaveLength(1);
+    expect(printers.sent).toEqual([]);
+    // And it does not leave the printer locked.
+    expect((await call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' } })).isError).toBe(false);
+  });
+
+  it('is never sent when the app is closed', async () => {
+    const { start, client, printers } = await join(era, () => yes);
+    const copy = slowCopy(printers);
+    const started = start().catch(() => 'closed');
+    await copy.copying;
+    await client.close();
+    await settle();
+    copy.release();
+    expect(await started).toBe('closed');
+    await settle();
+    expect(printers.sent).toEqual([]);
+  });
+
+  it.each(['stop_print', 'pause_print'])('is called off by %s, without a form', async (tool) => {
+    const { start, call, printers, questions } = await join(era, () => yes);
+    const copy = slowCopy(printers);
+    const started = start();
+    await copy.copying;
+    expect(await call(tool, { printer: 'H2D Sim' })).toEqual({ isError: false, text: 'Called off: "lid" was still being copied to H2D Sim, and it will not be started.' });
+    copy.release();
+    expect(await started).toEqual({ isError: true, text: 'Nothing was started: it was called off while the file was being copied.' });
+    expect(questions).toHaveLength(1);
+    expect(printers.sent).toEqual([]);
+  });
+});
+
 describe('the rest of the tools', () => {
+  it('do not say nothing is printing just after a start was sent', async () => {
+    const { start, call, printers } = await join('newer', () => yes);
+    let sent = () => undefined as void;
+    const sending = new Promise<void>((resolve) => (sent = resolve));
+    let show = () => undefined as void;
+    const shown = new Promise<void>((resolve) => (show = resolve));
+    const connect = printers.connect.bind(printers);
+    printers.connect = async (printer) => {
+      const link = await connect(printer);
+      return { ...link, send: async () => { sent(); await shown; return { result: 'accepted' }; } };
+    };
+    const started = start();
+    await sending;
+    for (const tool of ['stop_print', 'pause_print']) expect((await call(tool, { printer: 'H2D Sim' })).text).toMatch(/has just been sent.*stop button/);
+    show();
+    await started;
+  });
   it('mark which ones only read, and offer no way to send raw commands', async () => {
     const { client } = await join('newer', null);
     const { tools } = await client.listTools();

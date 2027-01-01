@@ -7,6 +7,7 @@ import { allowedFile, listFiles, readPlateDetails, readSlicedFile } from './file
 import { planPrint, type PlannedPrint } from './plan';
 import { previewData, previewPath, writePreview } from './preview';
 import type { Outcome, PrinterLink, Printers } from './printer';
+import type { Status } from './status';
 import type { Wrkbench } from './wrkbench';
 
 /**
@@ -53,6 +54,18 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const confirmations = new Confirmations();
   /** Printers with a confirmed command on its way, so that two cannot cross. */
   const commanding = new Set<string>();
+  /** Approved starts that have not shown up on the printer yet, by serial number. */
+  const starting = new Map<string, { title: string; sent: boolean; cancel: AbortController }>();
+
+  /** Stops a start whose file is still being copied. Null when there is none. */
+  const callOff = (printer: PrinterConfig): CallToolResult | null => {
+    const start = starting.get(printer.serial);
+    if (!start || start.sent) return null;
+    start.cancel.abort();
+    return say(`Called off: "${start.title}" was still being copied to ${printer.name}, and it will not be started.`);
+  };
+  const nothingPrinting = (printer: PrinterConfig) =>
+    starting.has(printer.serial) ? 'a print has just been sent to this printer and does not show yet. Use the stop button on its screen, or try again in a moment' : 'nothing is printing';
 
   const find = (name: string): PrinterConfig => {
     const printer = config.printers.find((candidate) => candidate.name.toLowerCase() === name.trim().toLowerCase());
@@ -173,7 +186,10 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     }));
 
     server.registerTool('pause_print', { description: 'Pause the running print now, without asking. The safest thing to do when something looks wrong.', annotations: changes, inputSchema: z.object({ printer: printerName }) },
-      guarded(async (args) => immediate(find(args.printer), { kind: 'pause' }, (status) => (status.free ? 'nothing is printing' : status.paused ? 'it is already paused' : null), 'The printer accepted the pause.')));
+      guarded(async (args) => {
+        const printer = find(args.printer);
+        return callOff(printer) ?? immediate(printer, { kind: 'pause' }, (status) => (status.free ? nothingPrinting(printer) : status.paused ? 'it is already paused' : null), 'The printer accepted the pause.');
+      }));
 
     server.registerTool('set_light', { description: 'Turn the light inside the printer on or off.', annotations: changes, inputSchema: z.object({ printer: printerName, on: z.boolean() }) },
       guarded(async (args) => immediate(find(args.printer), { kind: 'light', on: args.on }, () => null, `The printer accepted turning the light ${args.on ? 'on' : 'off'}.`)));
@@ -205,27 +221,47 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         const wait = await confirmations.ask(server, ctx, [printer.serial, file.sha256, plan.start], message, 'I have checked the preview, and the plate is empty, clean and the right type', () => void print.show(plan));
         if (wait) return wait;
         return alone(printer, async () => {
-          await printers.upload(printer, file.remoteName, file.bytes);
-          // The copy can take minutes: look again before starting.
-          const again = await print.plan(link);
-          if (again.problems.length) return say(`Nothing was started, because the printer changed while the file was copied:\n- ${again.problems.join('\n- ')}`, true);
-          const outcome = await link.send({ kind: 'print', ...plan.start });
-          if (outcome.result === 'refused') return describe(outcome, '');
-          const after = await link.waitFor((status) => !status.free, 30_000);
-          if (after.free) {
-            return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
+          const start = { title: file.title, sent: false, cancel: new AbortController() };
+          // Called off by the app (cancelled or closed), or by stop_print or pause_print.
+          const cancel = AbortSignal.any([ctx.mcpReq.signal, start.cancel.signal]);
+          const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
+          starting.set(printer.serial, start);
+          try {
+            if (cancel.aborted) return calledOff();
+            try {
+              await printers.upload(printer, file.remoteName, file.bytes, cancel);
+            } catch (cause) {
+              if (cancel.aborted) return calledOff();
+              throw cause;
+            }
+            // The copy can take minutes: look again before starting.
+            const again = await print.plan(link);
+            if (cancel.aborted) return calledOff();
+            if (again.problems.length) return say(`Nothing was started, because the printer changed while the file was copied:\n- ${again.problems.join('\n- ')}`, true);
+            // Nothing may be awaited between the last look at `cancel` and sending.
+            start.sent = true;
+            const outcome = await link.send({ kind: 'print', ...plan.start });
+            if (outcome.result === 'refused') return describe(outcome, '');
+            const after = await link.waitFor((status) => !status.free, 30_000);
+            if (after.free) {
+              return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
+            }
+            return say(`${printer.name} has started "${file.title}" (it says ${after.state}).`);
+          } finally {
+            starting.delete(printer.serial);
           }
-          return say(`${printer.name} has started "${file.title}" (it says ${after.state}).`);
         });
       });
     }));
 
-    const confirmed = (name: string, description: string, command: Command, refuse: (status: Awaited<ReturnType<PrinterLink['status']>>) => string | null, question: string, tick: string, done: string) =>
+    const confirmed = (name: string, description: string, command: Command, refuse: (status: Status, printer: PrinterConfig) => string | null, question: string, tick: string, done: string, first: (printer: PrinterConfig) => CallToolResult | null = () => null) =>
       server.registerTool(name, { description, annotations: risky, inputSchema: z.object({ printer: printerName }) }, guarded(async (args, ctx) => {
         const printer = find(args.printer);
+        const handled = first(printer);
+        if (handled) return handled;
         return withPrinter(printer, async (link) => {
           const status = await link.status();
-          const reason = refuse(status);
+          const reason = refuse(status, printer);
           if (reason) return say(`Nothing was sent: ${reason}.`, true);
           const job = status.job?.name ?? 'the current job';
           const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], `${question} "${job}" on ${printer.name}?`, tick);
@@ -235,8 +271,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
 
     confirmed('resume_print', 'Carry on with a paused print. Asks the person to confirm.', { kind: 'resume' },
       (status) => (status.paused ? null : 'the printer is not paused'), 'Resume', 'Nothing is in the way of the printer moving and heating', 'The printer accepted the resume.');
-    confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm. To stop movement straight away, use pause_print.', { kind: 'stop' },
-      (status) => (status.free ? 'nothing is printing' : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.');
+    confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm, unless its file is still being copied: then it is simply called off. To stop movement straight away, use pause_print.', { kind: 'stop' },
+      (status, printer) => (status.free ? nothingPrinting(printer) : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.', callOff);
 
     server.registerTool('set_temperature', {
       description: `Set the nozzle in use (up to ${HEAT_LIMITS.nozzle} °C) or the bed (up to ${HEAT_LIMITS.bed} °C) when nothing is printing. 0 turns it off straight away; anything else asks the person to confirm.`,

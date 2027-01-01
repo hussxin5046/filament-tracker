@@ -97,7 +97,13 @@ async function fakePrinter({ reply = () => ({ result: 'success' }) }: Behaviour 
         say('150 go');
         const incoming = await data!.socket;
         const chunks: Buffer[] = [];
-        for await (const chunk of incoming) chunks.push(chunk as Buffer);
+        try {
+          for await (const chunk of incoming) chunks.push(chunk as Buffer);
+        } catch {
+          // The copy was cut off. Like a real server, keep what arrived.
+          fake.files.set(argument, Buffer.concat(chunks));
+          return;
+        }
         fake.files.set(argument, Buffer.concat(chunks));
         data!.server.close();
         say('226 done');
@@ -151,6 +157,17 @@ describe.skipIf(!hasOpenssl)('talking to a printer', () => {
     expect(await talk(fake).upload(printer, 'lid.gcode.3mf', bytes)).toBe('sent');
     expect(fake.files.get('/lid.gcode.3mf')?.equals(bytes)).toBe(true);
     expect(await talk(fake).upload(printer, 'lid.gcode.3mf', bytes)).toBe('already_there');
+  });
+
+  it('stops copying when told to, and says so', async () => {
+    const fake = await fakePrinter();
+    const cancel = new AbortController();
+    const copied = talk(fake).upload(printer, 'big.gcode.3mf', Buffer.alloc(64_000_000, 7), cancel.signal);
+    setTimeout(() => cancel.abort(), 30);
+    await expect(copied).rejects.toThrow(/called off/);
+    expect(fake.files.get('/big.gcode.3mf')?.length ?? 0).toBeLessThan(64_000_000);
+    await expect(talk(fake).upload(printer, 'a.gcode.3mf', Buffer.from('x'), cancel.signal)).rejects.toThrow(/called off/);
+    expect(fake.files.has('/a.gcode.3mf')).toBe(false);
   });
 
   it('never gives the access code to a device with another certificate', async () => {

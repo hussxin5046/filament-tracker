@@ -26,8 +26,8 @@ export interface PrinterLink {
 
 export interface Printers {
   connect(printer: PrinterConfig): Promise<PrinterLink>;
-  /** Put a file on the printer. Does nothing when a file of that name and size is already there. */
-  upload(printer: PrinterConfig, remoteName: string, bytes: Buffer): Promise<'sent' | 'already_there'>;
+  /** Put a file on the printer. Does nothing when a file of that name and size is already there. Fails once `cancel` is aborted. */
+  upload(printer: PrinterConfig, remoteName: string, bytes: Buffer, cancel?: AbortSignal): Promise<'sent' | 'already_there'>;
 }
 
 /** Whether this certificate may be trusted for this printer's service. See Pins. */
@@ -190,9 +190,13 @@ export class BambuPrinters implements Printers {
     }
   }
 
-  async upload(printer: PrinterConfig, remoteName: string, bytes: Buffer): Promise<'sent' | 'already_there'> {
+  async upload(printer: PrinterConfig, remoteName: string, bytes: Buffer, cancel?: AbortSignal): Promise<'sent' | 'already_there'> {
     const ftp = new FtpClient(30_000);
+    // Closing the connection is what stops a copy. Part of the file may stay on the printer; the next copy replaces it.
+    const stop = () => ftp.close();
+    cancel?.addEventListener('abort', stop, { once: true });
     try {
+      cancel?.throwIfAborted();
       await ftp.connectImplicitTLS(printer.host, this.timing.ftpPort, { rejectUnauthorized: false });
       this.check(printer, 'ftps', ftp.ftp.socket as tls.TLSSocket);
       await ftp.login('bblp', printer.accessCode);
@@ -205,10 +209,12 @@ export class BambuPrinters implements Printers {
       if (arrived !== null && arrived !== bytes.length) throw new Error('only part of it arrived');
       return 'sent';
     } catch (cause) {
+      if (cancel?.aborted) throw new Error('The copy was called off');
       const message = (cause as Error).message;
       if (message === NOT_THE_PRINTER) throw cause;
       throw new Error(`The file could not be put on ${printer.name}: ${message.slice(0, 200)}`);
     } finally {
+      cancel?.removeEventListener('abort', stop);
       ftp.close();
     }
   }

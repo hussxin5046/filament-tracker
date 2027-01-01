@@ -21,6 +21,8 @@ Claude cannot fill in that form for you. An answer counts once, for ten minutes,
 
 It cannot see whether the plate is empty, so look before you tick the box.
 
+**To call off a start you have approved,** cancel it in Claude, or ask Claude to stop or pause, while the file is still being copied. Nothing is started, and you are not asked to confirm. Once the copy is finished the start has been sent: use the stop button on the printer's screen, or ask Claude to cancel the print.
+
 ## Checking a print before it starts
 
 Each time you ask to start a print, a preview page opens in your browser before the form appears. You can also ask for the page on its own, for example "preview the bracket with the black PLA from slot 3". Nothing can be started from the page.
