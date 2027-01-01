@@ -99,14 +99,20 @@ class BambuLink implements PrinterLink {
     const ask = (body: Doc) => this.client.publish(`${topic}/request`, JSON.stringify(body), { qos: 1 });
     // The version list says which model this is, so both are waited for. Nothing else is: the library never settles
     // a request the printer hung up on, and this wait ends with the connection or after statusMs, whatever happens.
-    const ready = this.watch(() => (this.complete && this.doc.info ? true : null), this.timing.statusMs);
+    let refused = false;
+    const ready = this.watch(() => (refused || (this.complete && this.doc.info) ? true : null), this.timing.statusMs);
     this.client.subscribe(`${topic}/report`, { qos: 0 }, (error) => {
+      if (error) {
+        refused = true;
+        for (const watcher of [...this.watchers]) watcher({});
+      }
       if (error || this.down) return;
       ask({ info: { sequence_id: '0', command: 'get_version' } });
       ask({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } });
     });
     await ready;
     if (this.down) throw new Error('The printer closed the connection');
+    if (refused) throw new Error('The printer would not let this program read its status');
     if (!this.complete) throw new Error('Something answers at that address but does not report as this printer. Check the serial number');
   }
 

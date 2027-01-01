@@ -23,17 +23,19 @@ export function PrinterControls({ state }: { state: PrinterState }) {
   const toast = useToast();
   const [busy, setBusy] = useState({ pause: false, light: false });
   // Anything but a plain yes stays on the card until the next press: it matters too much for a message that fades.
-  const [problem, setProblem] = useState('');
+  // One for each, so that switching the light never hides that a pause is not known.
+  const [problem, setProblem] = useState({ pause: '', light: '' });
 
+  const say = (what: 'pause' | 'light', text: string) => setProblem((now) => ({ ...now, [what]: text }));
   const send = async (what: 'pause' | 'light', body: object = {}) => {
     setBusy((now) => ({ ...now, [what]: true }));
-    setProblem('');
+    say(what, '');
     try {
       const { result, message } = await api.put<ControlReply>(wsPath(`/printers/${state.printerLinkId}/${what}`)!, body);
       if (result === 'accepted') toast(message);
-      else setProblem(result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
+      else say(what, result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
     } catch (error) {
-      setProblem(failed(error));
+      say(what, failed(error));
     } finally {
       setBusy((now) => ({ ...now, [what]: false }));
     }
@@ -56,7 +58,8 @@ export function PrinterControls({ state }: { state: PrinterState }) {
           </Button>
         </div>
       )}
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+      {problem.pause && <ErrorNote>{`Pause: ${problem.pause}`}</ErrorNote>}
+      {problem.light && <ErrorNote>{`Light: ${problem.light}`}</ErrorNote>}
     </>
   );
 }
