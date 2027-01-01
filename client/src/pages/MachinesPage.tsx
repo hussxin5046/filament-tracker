@@ -17,7 +17,7 @@ import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { useSlotActions } from '@/hooks/useSlotActions';
 import { feederFor, usePrinterStates } from '@/hooks/usePrinters';
 import { useStockChange } from '@/hooks/useUndo';
-import { formatHours, formatQuantity, isLow } from '@/lib/format';
+import { formatHours, formatQuantity, isLow, itemPlace } from '@/lib/format';
 import { describeDetected, detectedGrams, newSpoolFrom, rankForTray } from '@/lib/spoolMatch';
 import type { AddResult } from '@/lib/reference';
 import { MACHINE_STATUS } from '@/lib/status';
@@ -275,7 +275,7 @@ export function MachinesPage() {
               <Muted>
                 {subUnit.externalId
                   ? 'This slot follows the printer: it unloads by itself when the spool is taken out. Unloading does not change stock.'
-                  : 'Unloading does not change stock. It only frees the slot.'}
+                  : 'Unloading does not change stock. The spool is then on the move until you put it away.'}
               </Muted>
             ) : (
               <Muted>
@@ -299,7 +299,7 @@ export function MachinesPage() {
             note={(item) =>
               [
                 (score.get(item.id) ?? 0) >= 2 ? 'matches what the printer reports' : score.get(item.id) === 1 ? 'same material' : '',
-                item.slot ? `currently in ${item.slot.subUnit.name}, slot ${item.slot.position}` : '',
+                itemPlace(item, catalog),
               ].filter(Boolean).join(' · ')
             }
             onPick={(item) => setSlot(dialog.subUnit, dialog.slot, item.id)}

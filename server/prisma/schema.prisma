@@ -311,6 +311,9 @@ model Item {
   tagId       String?
   /// Set while the spool is "on the move": tapped out at a location display's reader and not yet put away or loaded in a machine.
   outSince    DateTime?
+  /// The slot it came out of ("AMS 1 slot 2") when it is on the move because it was unloaded, "" when it was taken
+  /// out of a location. Only a spool on its way from a location is matched to a printer by itself.
+  outOf       String   @default("")
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

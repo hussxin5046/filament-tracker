@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { useAction } from '@/components/ui/Toast';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { api } from '@/lib/api';
+import { shelfOf } from '@/lib/format';
 import type { FindAnswer, Item } from '@/lib/types';
 import styles from '@/components/items/Items.module.css';
 
@@ -27,7 +28,7 @@ export function describeFind(found: FindAnswer, left: number): string {
     case 'on-the-move':
       return 'It is on the move: someone took it out.';
     default:
-      return 'It has no location.';
+      return 'It is not put away yet.';
   }
 }
 
@@ -41,7 +42,7 @@ export function useFind(item: Item) {
   const [found, setFound] = useState<FindAnswer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   /** Kept in a location and not loaded: only then can it be taken out. */
-  const kept = item.locationId !== null && !item.slot;
+  const kept = shelfOf(item) !== null;
   const findPath = wsPath(`/items/${item.id}/find`)!;
 
   const find = () =>

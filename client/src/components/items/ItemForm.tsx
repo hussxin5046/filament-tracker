@@ -208,7 +208,7 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
               </option>
             ))}
           </SelectField>
-          <SelectField label="Location" value={locationId} onChange={setLocationId}>
+          <SelectField label="Location" value={locationId} onChange={setLocationId} hint={item?.slot ? `Loaded in ${item.slot.subUnit.name}, slot ${item.slot.position}. Choosing a place takes it out of there.` : undefined}>
             <option value="">None</option>
             {locations.map((l) => (
               <option key={l.id} value={l.id}>

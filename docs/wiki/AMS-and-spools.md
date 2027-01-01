@@ -38,7 +38,7 @@ A slot that says **Not linked to stock** holds a spool Wrkbench has not been tol
 
 ![The slot dialog: what the printer reports, then link or add](images/slot-dialog.png)
 
-If the spool has a tag, linking teaches Wrkbench that tag. From then on that spool is recognised by itself in any slot of any connected printer.
+If the spool has a tag, linking teaches Wrkbench that tag. From then on that spool is recognised by itself in any slot of any connected printer. If the tag already belongs to another item, or the item you chose already has a tag or an NFC sticker, Wrkbench asks first: **Load only** links the slot and leaves the tags alone, **Load and move the tag** does both.
 
 Operators can link spools from stock. Adding a new item needs an admin, as it does everywhere else.
 
@@ -56,12 +56,14 @@ A spool with an NFC sticker is still an untagged spool to the printer, which can
 
 When a tray has been empty for about half a minute, its slot is unloaded. (The wait is there because trays can briefly read as empty while the AMS is checking a tag.) Unloading never changes stock.
 
+**A spool is in one place at a time.** Loading it takes it off its shelf, and Wrkbench does not remember which shelf that was. Once it comes out of the slot it is **On the move** until you put it away: move it to a [location](Locations.md#put-things-away), or tap it on a [display](Location-displays.md). The same goes for a spool that another one replaces in its slot. Putting a loaded spool away in a location unloads it.
+
 ## When Wrkbench leaves things alone
 
 - **Your choice stands until the spool changes.** If you load a slot by hand, the printer's reading does not override it. Only when the tray physically holds something else does the slot follow the printer again.
 - **A swap to something that could still be the same item keeps the link.** Same material and nearly the same colour counts as the same spool. A different material, or a clearly different colour, unloads the slot so you can link the new one.
 - **A tag always wins.** If the printer reads a tag that belongs to a known item, that item is loaded, even over a manual choice.
-- **One item is only ever in one slot.** Loading it somewhere moves it.
+- **One item is only ever in one place.** Loading it somewhere moves it there, from another slot or from its shelf.
 
 Each automatic load or unload is written to **Activity** with the printer's name as who did it.
 

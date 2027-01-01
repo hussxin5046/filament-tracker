@@ -132,6 +132,8 @@ interface ConfirmOptions {
   title: string;
   message: string;
   confirmLabel?: string;
+  /** What saying no does, when it is more than leaving things as they are. */
+  cancelLabel?: string;
   danger?: boolean;
 }
 
@@ -161,7 +163,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           onClose={() => settle(false)}
           footer={
             <>
-              <Button onClick={() => settle(false)}>Cancel</Button>
+              <Button onClick={() => settle(false)}>{pending.cancelLabel ?? 'Cancel'}</Button>
               <Button variant={pending.danger ? 'danger' : 'primary'} onClick={() => settle(true)} autoFocus>
                 {pending.confirmLabel ?? 'Confirm'}
               </Button>

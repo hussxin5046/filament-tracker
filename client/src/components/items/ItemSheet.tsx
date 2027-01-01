@@ -16,7 +16,7 @@ import { useItems, type Catalog } from '@/hooks/useCatalog';
 import { useItemDelete, useStockChange } from '@/hooks/useUndo';
 import { api } from '@/lib/api';
 import { itemLabel } from '@/lib/labels';
-import { formatDateTime, formatFieldValue, formatHours, formatNumber, formatQuantity, isLow, isWorn, locationPath, parseNumber } from '@/lib/format';
+import { formatDateTime, formatFieldValue, formatHours, formatNumber, formatQuantity, isLow, isWorn, itemPlace, parseNumber } from '@/lib/format';
 import { isStickerTag, spoolFacts } from '@/lib/spoolMatch';
 import { MOVEMENT_REASON } from '@/lib/status';
 import { patchCached } from '@/lib/store';
@@ -97,8 +97,7 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
 
   const details: Array<[string, string]> = [
     ...(type?.fields ?? []).filter((f) => f.fieldType !== 'color').map((f): [string, string] => [f.label, formatFieldValue(f, item.fields[f.key])]),
-    ['Location', item.outSince && !item.slot ? `On the move since ${formatDateTime(item.outSince)}` : locationPath(item.locationId, catalog.locations)],
-    ['Loaded in', item.slot ? `${item.slot.subUnit.name}, slot ${item.slot.position}` : ''],
+    ['Where', item.outSince && !item.slot ? `On the move since ${formatDateTime(item.outSince)}${item.outOf ? `, out of ${item.outOf}` : ''}` : itemPlace(item, catalog)],
     ['Tag', item.tagId ? (isStickerTag(item.tagId) ? 'NFC sticker' : 'Its own tag, read by the printer') : ''],
     ['Supplier', supplier?.name ?? ''],
     ['Cost', item.unitCost ? `${money(item.unitCost * (item.capacity ?? 1))} per ${formatQuantity(item.capacity ?? 1, unit)}` : ''],

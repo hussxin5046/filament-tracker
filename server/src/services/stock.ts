@@ -41,7 +41,7 @@ export async function moveStock(db: Db, { workspaceId, itemId, delta, reason, no
 
 /**
  * Put items away somewhere else (null: nowhere). Items already there are left alone. Given a place, an item is
- * no longer "on the move". Returns what moved and a
+ * no longer "on the move" or loaded in a machine. Returns what moved and a
  * sentence for the activity log; the caller writes the entry, since a member and a location display log differently.
  */
 export async function moveItems(db: Db, workspaceId: string, itemIds: string[], locationId: string | null) {
@@ -49,9 +49,10 @@ export async function moveItems(db: Db, workspaceId: string, itemIds: string[], 
   await assertInWorkspace(db, workspaceId, { item: ids, location: locationId });
   const [location, items] = await Promise.all([
     locationId ? db.location.findUnique({ where: { id: locationId }, select: { name: true } }) : null,
-    db.item.findMany({ where: { id: { in: ids }, workspaceId }, select: { id: true, name: true, locationId: true }, orderBy: { name: 'asc' } }),
+    db.item.findMany({ where: { id: { in: ids }, workspaceId }, select: { id: true, name: true, locationId: true, slot: { select: { id: true } } }, orderBy: { name: 'asc' } }),
   ]);
-  const moving = items.filter((item) => item.locationId !== locationId);
+  const moving = items.filter((item) => item.locationId !== locationId || (locationId && item.slot));
+  if (locationId && moving.length) await db.slot.updateMany({ where: { itemId: { in: moving.map((item) => item.id) } }, data: { itemId: null, source: 'manual' } });
   if (moving.length) await db.item.updateMany({ where: { id: { in: moving.map((item) => item.id) }, workspaceId }, data: { locationId, ...(locationId ? { outSince: null } : {}) } });
   const what = moving.length === 1 ? moving[0].name : `${moving.length} items`;
   const summary =
@@ -65,7 +66,7 @@ export async function moveItems(db: Db, workspaceId: string, itemIds: string[], 
  * entry, since a member and a location display log differently.
  */
 export async function takeOut(db: Db, item: { id: string; name: string }, place: string): Promise<string> {
-  await db.item.update({ where: { id: item.id }, data: { locationId: null, outSince: new Date() } });
+  await db.item.update({ where: { id: item.id }, data: { locationId: null, outSince: new Date(), outOf: '' } });
   return `Took ${item.name} out of ${place}: it is on the move`;
 }
 

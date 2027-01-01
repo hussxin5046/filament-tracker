@@ -6,9 +6,9 @@
 
 ## The Locations page
 
-**Locations** in the main menu shows every location as a tree, with how many items are in each (counting everything inside it). Items that have no location yet are listed underneath as **Not put away**.
+**Locations** in the main menu shows every location as a tree, with how many items are in each (counting everything inside it). Underneath, **On the move** lists what was taken out of a location or a machine and not put away again, and **Not put away** lists items that never had a location.
 
-Spools loaded in an AMS (or any other unit on a machine) count as put away, so they are not listed there. Each AMS shows under **In machines** with how many of its slots are loaded. Open one to see the spools in it in the inventory.
+A spool loaded in an AMS (or any other unit on a machine) is kept there, not on the shelf it came from, so the shelf does not count it. Each AMS with a spool in it shows under **In machines**, with how many spools it holds and how many are not linked to stock. Open one to see the spools in it in the inventory.
 
 Open a location to see:
 
@@ -41,7 +41,7 @@ An admin can also set one item's location on its **Edit** form.
 
 ## See where something is
 
-- An item's sheet shows its full location, for example **Workshop › Parts cabinet › Drawer 2**.
+- Every screen says where an item is in the same way: **X1C › AMS 1 › slot 2** when it is loaded, **On the move** when it has been taken out, its location (**Workshop › Parts cabinet › Drawer 2**), or **Not put away**.
 - In **Inventory**, the **By location** view has a column per location, and **Filters**, **Location** narrows the list to one location and everything inside it. That choice is part of the page's address, so it can be bookmarked or shared.
 - Searching the inventory also matches location names.
 

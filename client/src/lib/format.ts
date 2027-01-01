@@ -1,3 +1,4 @@
+import type { Catalog } from '@/hooks/useCatalog';
 import type { CustomField, FieldValue, Item, Location, Unit } from '@/lib/types';
 
 const DAY_MS = 86_400_000;
@@ -117,14 +118,17 @@ export function locationPath(locationId: string | null, locations: Location[]): 
 /** Prefix for a machine unit (an AMS) used where a location id is expected, such as the inventory's Location filter. */
 export const UNIT_PLACE = 'unit:';
 
-/** Is the item kept somewhere: on a location, or loaded in a machine unit such as an AMS? */
-export function isPutAway(item: Pick<Item, 'locationId' | 'slot'>): boolean {
-  return Boolean(item.locationId || item.slot);
-}
+/** The location an item is kept in. Nothing while it is loaded in a machine or on the move: it is in one place at a time. */
+export const shelfOf = (item: Pick<Item, 'locationId' | 'outSince' | 'slot'>): string | null => (item.slot || item.outSince ? null : item.locationId);
 
-/** "AMS 1 · slot 2" for a loaded item, else its location path. Empty when it is in neither. */
-export function itemPlace(item: Pick<Item, 'locationId' | 'slot'>, locations: Location[]): string {
-  return item.slot ? `${item.slot.subUnit.name} · slot ${item.slot.position}` : locationPath(item.locationId, locations);
+/** Where an item is, in the same words on every screen: "X1C › AMS 1 › slot 2", "On the move", "Workshop › Rack" or "Not put away". */
+export function itemPlace(item: Pick<Item, 'locationId' | 'outSince' | 'slot'>, catalog: Pick<Catalog, 'locations' | 'machineById'>): string {
+  if (item.slot) {
+    const { subUnit, position } = item.slot;
+    return [subUnit.machineId ? catalog.machineById.get(subUnit.machineId)?.name : '', subUnit.name, `slot ${position}`].filter(Boolean).join(' › ');
+  }
+  if (item.outSince) return 'On the move';
+  return locationPath(item.locationId, catalog.locations) || 'Not put away';
 }
 
 /** A location and everything nested inside it, at any depth. */
