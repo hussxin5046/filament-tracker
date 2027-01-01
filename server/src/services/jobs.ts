@@ -3,6 +3,7 @@ import { prisma, type Db, type Json } from '@/db';
 import { HttpError, notFound } from '@/http';
 import type { RunFilament } from '@/integrations/runs';
 import { followJob } from '@/services/requestStatus';
+import { priceOf } from '@/services/prices';
 import { moveStock, round } from '@/services/stock';
 
 /**
@@ -17,6 +18,7 @@ export async function endOfQueue(db: Db, workspaceId: string, machineId: string 
 }
 
 export const jobInclude = {
+  workspace: { select: { filamentPrice: true } },
   machine: { select: { id: true, name: true, hourlyCost: true } },
   createdBy: { select: { name: true } },
   project: { select: { id: true, name: true } },
@@ -24,28 +26,29 @@ export const jobInclude = {
   runs: { select: { id: true, endedAt: true, outcome: true, progress: true, filaments: true } },
   // Jobs approved from an outside request carry the requester and their files.
   request: { select: { id: true, requesterName: true, requesterEmail: true, files: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, size: true } } } },
-  usages: { include: { item: { select: { id: true, name: true, unitCost: true, lifeHours: true, quantity: true, unitId: true, itemTypeId: true } } } },
+  usages: { include: { item: { select: { id: true, name: true, unitCost: true, lifeHours: true, quantity: true, unitId: true, itemTypeId: true, unit: { select: { symbol: true } }, fields: true } } } },
 } satisfies Prisma.JobInclude;
 export type JobRow = Prisma.JobGetPayload<{ include: typeof jobInclude }>;
 
 interface CostLine {
   quantity: number;
   hours: number;
-  item: { unitCost: number; lifeHours: number | null };
+  item: { lifeHours: number | null } & Parameters<typeof priceOf>[0];
 }
 
 /** Material is charged by quantity; tooling is amortised over its expected life. */
-function lineCost({ quantity, hours, item }: CostLine) {
-  const material = quantity * item.unitCost;
+function lineCost({ quantity, hours, item }: CostLine, filamentPrice: number) {
+  const { price, estimated } = priceOf(item, filamentPrice);
+  const material = quantity * price;
   const tooling = item.lifeHours && hours > 0 ? (hours / item.lifeHours) * item.unitCost : 0;
-  return { material, tooling };
+  return { material, tooling, estimated };
 }
 
-function costJob(job: { durationHours: number; extraCost: number; machine: { hourlyCost: number } | null; usages: CostLine[] }) {
+function costJob(job: { durationHours: number; extraCost: number; machine: { hourlyCost: number } | null; workspace: { filamentPrice: number }; usages: CostLine[] }) {
   let materialCost = 0;
   let toolingCost = 0;
   for (const usage of job.usages) {
-    const { material, tooling } = lineCost(usage);
+    const { material, tooling } = lineCost(usage, job.workspace.filamentPrice);
     materialCost += material;
     toolingCost += tooling;
   }
@@ -85,10 +88,30 @@ function unlinkedFilament(job: JobRow): UnlinkedFilament[] {
   );
 }
 
+/** How a line stands for its price. An open job's cost is not saved yet, so it goes by today's prices. */
+function presentUsage(job: JobRow, usage: JobRow['usages'][number]) {
+  const { unit: _unit, fields: _fields, ...item } = usage.item;
+  const today = lineCost(usage, job.workspace.filamentPrice);
+  const unsaved = isOpen(job.status);
+  return {
+    ...usage,
+    item,
+    estimated: unsaved ? today.estimated : usage.estimated,
+    /** Left out of the job's cost because there was no price. */
+    unpriced: job.status !== 'cancelled' && usage.quantity > 0 && (unsaved ? today.material === 0 : usage.cost === 0 && (today.material === 0 || round(today.material, 2) > 0)),
+    /** A finished job's line that can be given a price now, or a real one in place of an estimate. */
+    canPrice: isFinished(job.status) && canPrice(usage, today),
+  };
+}
+
+const isFinished = (status: string) => status === 'completed' || status === 'failed';
+const canPrice = (usage: { cost: number; estimated: boolean }, today: ReturnType<typeof lineCost>) =>
+  round(today.material, 2) > 0 && (usage.cost === 0 || (usage.estimated && !today.estimated));
+
 /** Finished jobs keep the costs snapshotted at completion; open jobs show a live estimate. */
 export const presentJob = (row: JobRow) => {
-  const { runs, ...job } = row;
-  return { ...job, ...(isOpen(row.status) ? costJob(row) : {}), printing: runs.some((run) => !run.endedAt), unlinked: unlinkedFilament(row) };
+  const { runs, workspace: _workspace, ...job } = row;
+  return { ...job, usages: row.usages.map((usage) => presentUsage(row, usage)), ...(isOpen(row.status) ? costJob(row) : {}), printing: runs.some((run) => !run.endedAt), unlinked: unlinkedFilament(row) };
 };
 
 /**
@@ -141,8 +164,8 @@ export async function finishJob(workspaceId: string, jobId: string, { outcome = 
       if (claimed.count !== 1) throw new HttpError(409, 'This job is already finished');
 
       for (const usage of current.usages) {
-        const { material, tooling } = lineCost(usage);
-        await tx.jobUsage.update({ where: { id: usage.id }, data: { cost: round(material + tooling, 2) } });
+        const { material, tooling, estimated } = lineCost(usage, current.workspace.filamentPrice);
+        await tx.jobUsage.update({ where: { id: usage.id }, data: { cost: round(material + tooling, 2), estimated } });
         if (usage.quantity > 0) {
           await moveStock(tx, { workspaceId, itemId: usage.itemId, delta: -usage.quantity, reason: 'job', note: current.name, jobId, userId });
         }
@@ -177,18 +200,18 @@ export async function addUsageToFinishedJob(workspaceId: string, jobId: string, 
     async (tx) => {
       const job = await tx.job.findFirst({ where: { id: jobId, workspaceId }, include: jobInclude });
       if (!job) throw notFound('Job');
-      if (job.status !== 'completed' && job.status !== 'failed') throw new HttpError(409, 'Only finished jobs can have material added this way. Use Edit on an open job.');
-      const item = await tx.item.findFirst({ where: { id: input.itemId, workspaceId } });
+      if (!isFinished(job.status)) throw new HttpError(409, 'Only finished jobs can have material added this way. Use Edit on an open job.');
+      const item = await tx.item.findFirst({ where: { id: input.itemId, workspaceId }, include: { unit: true } });
       if (!item) throw new HttpError(404, 'Item not found');
       if (input.quantity <= 0 && input.hours <= 0) throw new HttpError(400, 'Say how much was used');
 
-      const { material, tooling } = lineCost({ quantity: input.quantity, hours: input.hours, item });
+      const { material, tooling, estimated } = lineCost({ quantity: input.quantity, hours: input.hours, item }, job.workspace.filamentPrice);
       const cost = round(material + tooling, 2);
       const existing = job.usages.find((u) => u.itemId === input.itemId);
       if (existing) {
-        await tx.jobUsage.update({ where: { id: existing.id }, data: { quantity: { increment: input.quantity }, hours: { increment: input.hours }, cost: { increment: cost } } });
+        await tx.jobUsage.update({ where: { id: existing.id }, data: { quantity: { increment: input.quantity }, hours: { increment: input.hours }, cost: { increment: cost }, estimated: existing.estimated || estimated } });
       } else {
-        await tx.jobUsage.create({ data: { jobId, itemId: input.itemId, quantity: input.quantity, hours: input.hours, cost } });
+        await tx.jobUsage.create({ data: { jobId, itemId: input.itemId, quantity: input.quantity, hours: input.hours, cost, estimated } });
       }
       const run = input.filament && (await tx.printerRun.findFirst({ where: { id: input.filament.runId, jobId } }));
       if (run && Array.isArray(run.filaments)) {
@@ -205,6 +228,41 @@ export async function addUsageToFinishedJob(workspaceId: string, jobId: string, 
         data: { materialCost: round(job.materialCost + material, 2), toolingCost: round(job.toolingCost + tooling, 2), totalCost: round(job.totalCost + material + tooling, 2) },
       });
       return tx.job.findUniqueOrThrow({ where: { id: jobId }, include: jobInclude });
+    },
+    { timeout: 30_000 },
+  );
+}
+
+/**
+ * Cost the material that finished jobs used before it had a price, at today's prices. Lines that were estimated
+ * get the spool's own price once it has one. Returns how many jobs changed.
+ */
+export async function priceFinishedJobs(workspaceId: string): Promise<number> {
+  return prisma.$transaction(
+    async (tx) => {
+      const jobs = await tx.job.findMany({
+        where: { workspaceId, status: { in: ['completed', 'failed'] }, usages: { some: { quantity: { gt: 0 }, OR: [{ cost: 0 }, { estimated: true }] } } },
+        include: jobInclude,
+      });
+      let changed = 0;
+      for (const job of jobs) {
+        let [added, wear] = [0, 0];
+        for (const usage of job.usages) {
+          const today = lineCost(usage, job.workspace.filamentPrice);
+          if (!canPrice(usage, today)) continue;
+          const cost = round(today.material + today.tooling, 2);
+          added += cost - usage.cost;
+          wear += today.tooling;
+          await tx.jobUsage.update({ where: { id: usage.id }, data: { cost, estimated: today.estimated } });
+        }
+        if (added === 0) continue;
+        await tx.job.update({
+          where: { id: job.id },
+          data: { materialCost: round(job.materialCost + added - wear, 2), toolingCost: round(job.toolingCost + wear, 2), totalCost: round(job.totalCost + added, 2) },
+        });
+        changed++;
+      }
+      return changed;
     },
     { timeout: 30_000 },
   );

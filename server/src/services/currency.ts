@@ -6,6 +6,7 @@ export async function hasAmounts(db: Db, workspaceId: string): Promise<boolean> 
   const some = { gt: 0 };
   return Boolean(
     (await db.item.findFirst({ where: { workspaceId, unitCost: some }, select: { id: true } })) ??
+      (await db.workspace.findFirst({ where: { id: workspaceId, filamentPrice: some }, select: { id: true } })) ??
       (await db.machine.findFirst({ where: { workspaceId, hourlyCost: some }, select: { id: true } })) ??
       (await db.project.findFirst({ where: { workspaceId, price: some }, select: { id: true } })) ??
       (await db.job.findFirst({

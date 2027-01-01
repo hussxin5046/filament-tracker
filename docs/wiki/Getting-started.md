@@ -35,7 +35,7 @@ A **workspace** is one workshop: its stock, machines, jobs and members. You can 
 
 Setting up a workspace is a few short steps, with **Next** and **Back** to move between them.
 
-1. **Workspace**: give it a name and a **Currency** (a 3-letter code such as GBP, EUR or USD, used for costs).
+1. **Workspace**: give it a name and a **Currency** (a 3-letter code such as GBP, EUR or USD, used for costs). An owner can also set a **Default filament price** per kilogram under **Settings**, **Workspace**, so jobs have a cost before you price each spool. [Workspace settings](Catalogue-and-settings.md#workspace)
 2. **Start from**: pick the template closest to your workshop:
 
    | Template | Starts you with |

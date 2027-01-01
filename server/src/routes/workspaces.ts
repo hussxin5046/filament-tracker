@@ -27,6 +27,8 @@ const workspaceInput = z.object({
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code such as GBP').optional(),
   /** Profit wanted on a project as a share of its price; used to recommend a price. */
   targetMargin: z.number().min(0).max(MAX_MARGIN, `A margin can be at most ${MAX_MARGIN}%`).optional(),
+  /** Price of a kilogram of filament, used for spools with no price of their own. */
+  filamentPrice: z.number().min(0).optional(),
 });
 
 // ---- Templates -------------------------------------------------------------
@@ -82,6 +84,7 @@ workspacesRouter.get('/workspaces', async (req, res) => {
       description: workspace.description,
       currency: workspace.currency,
       targetMargin: workspace.targetMargin,
+      filamentPrice: workspace.filamentPrice,
       role,
       counts: workspace._count,
     })),
@@ -185,7 +188,7 @@ workspacesRouter.use('/workspaces/:wid', workspaceGuard, broadcastChanges, recor
 export const workspaceScope = scoped;
 
 // The request-link secret has its own route (/request-link); it is left out of the plain workspace record.
-const workspaceFields = { id: true, name: true, description: true, currency: true, targetMargin: true, createdAt: true } as const;
+const workspaceFields = { id: true, name: true, description: true, currency: true, targetMargin: true, filamentPrice: true, createdAt: true } as const;
 
 scoped.get('/', async (req, res) => {
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspaceId }, select: workspaceFields });
