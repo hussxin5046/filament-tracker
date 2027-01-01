@@ -272,6 +272,28 @@ describe('a start whose printer changes while the file is copied', () => {
   });
 });
 
+describe('an approval for a print that has been replaced by one with the same name', () => {
+  const answering = async (tool: string, change: (job: { percent: number; layer: number }) => void) => {
+    const session = await join('newer', () => {
+      change(session.h2d.job!);
+      return yes;
+    });
+    session.h2d.state = tool === 'resume_print' ? 'PAUSE' : 'RUNNING';
+    Object.assign(session.h2d.job!, { name: 'lid', percent: 40, layer: 80, totalLayers: 200 });
+    return { result: await session.call(tool, { printer: 'H2D Sim' }), session };
+  };
+  it.each(['stop_print', 'resume_print'])('is not used by %s', async (tool) => {
+    const { result, session } = await answering(tool, (job) => Object.assign(job, { percent: 0, layer: 1 }));
+    expect(result).toEqual({ isError: true, text: expect.stringMatching(/changed after the question was asked/) });
+    expect(session.printers.sent).toEqual([]);
+  });
+  it('still counts when the same print has only moved on', async () => {
+    const { result, session } = await answering('stop_print', (job) => Object.assign(job, { percent: 42, layer: 84 }));
+    expect(result.isError).toBe(false);
+    expect(session.printers.sent.map(({ command }) => command.kind)).toEqual(['stop']);
+  });
+});
+
 describe('resuming a paused job', () => {
   /** A paused H2D whose real status document has been changed by `edit`. */
   const paused = async (edit: (print: Record<string, unknown>) => void) => {
