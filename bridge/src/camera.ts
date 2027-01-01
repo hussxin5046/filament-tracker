@@ -156,8 +156,9 @@ export class Camera {
     return this.latest.bytes;
   }
 
-  get connected(): boolean {
-    return this.feed !== null;
+  /** Connected, or on the way to it. */
+  get inUse(): boolean {
+    return this.feed !== null || this.opening !== null;
   }
 
   close(): void {

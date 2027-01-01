@@ -232,7 +232,7 @@ export class Bridge {
     if (!held || held.link !== 'online' || !held.printer.accessCode) throw new CameraError('no_camera');
     const { printer } = held;
     if (this.simulator?.has(printer.serial)) return this.simulator.cameraPicture(printer.serial);
-    if (!held.camera?.connected && [...this.held.values()].filter((other) => other !== held && other.camera?.connected).length >= MAX_CAMERAS) throw new CameraError('busy');
+    if (!held.camera?.inUse && [...this.held.values()].filter((other) => other !== held && other.camera?.inUse).length >= MAX_CAMERAS) throw new CameraError('busy');
     held.camera ??= new Camera({
       host: printer.host,
       accessCode: printer.accessCode!,

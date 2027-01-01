@@ -113,7 +113,7 @@ describe('a camera that sends pictures (P1, A1)', () => {
     expect(state.heard).toHaveLength(80);
     await wait(600);
     expect(state.open).toBe(0);
-    expect(reader.connected).toBe(false);
+    expect(reader.inUse).toBe(false);
     await reader.picture();
     expect(state.connections).toBe(2);
   });
@@ -292,6 +292,15 @@ describe('a camera that sends video (X1, P2S, H2, X2)', () => {
     expect(socket.destroyed).toBe(false);
     video.stop();
     expect(socket.destroyed).toBe(true);
+  });
+
+  it('CAM-02: counts as in use from the moment it starts connecting', async () => {
+    const reader = camera({ video: await closedPort(), pictures: await pictureCamera({ connections: 0, open: 0, heard: Buffer.alloc(0) }) });
+    expect(reader.inUse).toBe(false);
+    const first = reader.picture();
+    expect(reader.inUse).toBe(true);
+    await first;
+    expect(reader.inUse).toBe(true);
   });
 
   it('says so when ffmpeg is not installed', async () => {
