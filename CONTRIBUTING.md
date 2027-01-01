@@ -164,7 +164,7 @@ To test without hardware, run the bridge with `--simulate`; see [Trying it witho
 
 ### Cameras
 
-`bridge/src/camera.ts` reads a printer's camera and `rtsp.ts` the video some models send. They stand alone, so that `printer-mcp/` can use the same reader. Neither route is confirmed on hardware. The bridge connects to a camera only when started with `--camera`, and only while the server keeps asking; the server asks only while a member looks and the printer's camera is switched on, and stores nothing. Keep all of that true. The test of the video route needs `ffmpeg` and is skipped without it.
+`bridge/src/camera.ts` reads a printer's camera and `rtsp.ts` the video some models send. They stand alone, so that `printer-mcp/` can use the same reader. The video route is confirmed on an X2D; the picture route (P1, A1) is not confirmed on hardware. The bridge connects to a camera only when started with `--camera`, and only while the server keeps asking; the server asks only while a member looks and the printer's camera is switched on, and stores nothing. Keep all of that true. The test of the video route needs `ffmpeg` and is skipped without it.
 
 ### Commanding printers
 
