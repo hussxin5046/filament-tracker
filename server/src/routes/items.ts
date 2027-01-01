@@ -181,6 +181,8 @@ export function registerItemRoutes(router: Router): void {
           ...(compatibleMachineIds ? { compatibleMachines: { set: compatibleMachineIds.map((machineId) => ({ id: machineId })) } } : {}),
         },
       });
+      // Put somewhere else by hand: it is there now, not in a machine.
+      if (data.locationId && data.locationId !== existing.locationId) await tx.slot.updateMany({ where: { itemId: id }, data: { itemId: null, source: 'manual' } });
       if (tagId !== undefined) await assignTag(tx, workspaceId, id, tagId);
       // Editing the quantity on the form is still a stock change and must be audited.
       const newUnit = data.unitId !== undefined && data.unitId !== existing.unitId;

@@ -447,6 +447,8 @@ export async function importSnapshot(db: Db, workspaceId: string, snapshot: Snap
       let itemId = lookup(ids.item, slot.item);
       if (itemId && (await db.slot.findUnique({ where: { itemId } }))) itemId = null; // an item can only sit in one slot
       await db.slot.create({ data: { subUnitId: created.id, position: slot.position, label: slot.label, itemId } });
+      // Files from before loading cleared the shelf say both.
+      if (itemId) await db.item.update({ where: { id: itemId }, data: { locationId: null } });
     }
   }
 

@@ -18,7 +18,7 @@ import { useMachineFocus } from '@/context/FocusContext';
 import { useAction } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
-import { UNIT_PLACE, fits, flattenLocations, formatQuantity, isLow, isWorn, locationPath, locationScope as scopeOf, parseNumber, summarizeFields } from '@/lib/format';
+import { UNIT_PLACE, fits, flattenLocations, formatQuantity, isLow, isWorn, itemPlace, locationScope as scopeOf, parseNumber, shelfOf, summarizeFields } from '@/lib/format';
 import { api } from '@/lib/api';
 import { itemLabel } from '@/lib/labels';
 import { fromOpenSpool } from '@/lib/openspool';
@@ -144,7 +144,7 @@ export function InventoryPage() {
     const result = items.filter((item) => {
       if (typeId && item.itemTypeId !== typeId) return false;
       for (const flag of FLAGS) if (flags.has(flag.id) && !flag.test(item)) return false;
-      if (locationScope && (!item.locationId || !locationScope.has(item.locationId))) return false;
+      if (locationScope && !locationScope.has(shelfOf(item) ?? '')) return false;
       if (unitId && item.slot?.subUnit.id !== unitId) return false;
       if (supplierId && item.supplierId !== supplierId) return false;
       if (sizing) {
@@ -156,9 +156,8 @@ export function InventoryPage() {
         const haystack = [
           item.name, item.sku, item.notes, itemType?.name,
           ...Object.values(item.fields).map((v) => (v === null ? '' : String(v))),
-          locationPath(item.locationId, catalog.locations),
+          itemPlace(item, catalog),
           item.supplierId ? catalog.supplierById.get(item.supplierId)?.name : '',
-          item.slot?.subUnit.name,
         ]
           .join(' ')
           .toLowerCase();
@@ -380,7 +379,7 @@ export function InventoryPage() {
             const colourValue = colour ? item.fields[colour.key] : null;
             const low = isLow(item);
             const worn = isWorn(item);
-            const place = item.slot ? `${item.slot.subUnit.name} · slot ${item.slot.position}` : item.outSince ? 'On the move' : (catalog.locationById.get(item.locationId ?? '')?.name ?? '');
+            const place = itemPlace(item, catalog);
             const summary = [itemType ? summarizeFields(itemType.fields, item.fields) : '', place].filter(Boolean).join(' · ');
             return (
               <Row

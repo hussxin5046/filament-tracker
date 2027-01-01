@@ -5,7 +5,7 @@ import { ScrollFrame } from '@/components/ui/ScrollFrame';
 import { StockMeter } from '@/components/items/StockMeter';
 import { Badge, Figure, Swatch, TypeIcon } from '@/components/ui/Display';
 import type { Catalog } from '@/hooks/useCatalog';
-import { flattenLocations, formatQuantity, isLow, isWorn, locationPath, summarizeFields } from '@/lib/format';
+import { flattenLocations, formatQuantity, isLow, isWorn, itemPlace, locationPath, shelfOf, summarizeFields } from '@/lib/format';
 import type { Item } from '@/lib/types';
 import styles from '@/components/items/ItemBoard.module.css';
 
@@ -27,7 +27,7 @@ interface Column {
   sections: Section[];
   /** Values a new item gets when added from this column. Null for catch-all columns. */
   preset: Partial<Item> | null;
-  /** Catch-all and container columns ("Any machine", "No location", a room) only appear when they hold something. */
+  /** Catch-all and container columns ("Any machine", "Not put away", a room) only appear when they hold something. */
   fallback: boolean;
 }
 
@@ -82,7 +82,7 @@ function buildColumns(grouping: BoardGrouping, items: Item[], catalog: Catalog, 
   const parents = new Set(catalog.locations.map((location) => location.parentId).filter(Boolean));
   const shelved = items.filter((item) => !item.slot);
   const columns: Column[] = flattenLocations(catalog.locations).map((location) => {
-    const own = shelved.filter((item) => item.locationId === location.id);
+    const own = shelved.filter((item) => shelfOf(item) === location.id);
     return {
       id: location.id, title: location.name, hint: locationPath(location.parentId, catalog.locations), icon: 'Warehouse', tone: 'teal',
       count: own.length, sections: byCategory(own, catalog), preset: { locationId: location.id }, fallback: parents.has(location.id),
@@ -102,9 +102,14 @@ function buildColumns(grouping: BoardGrouping, items: Item[], catalog: Catalog, 
       count: unit.items.length, sections: byCategory(unit.items, catalog), preset: null, fallback: true,
     });
   }
-  const rest = shelved.filter((item) => !item.locationId || !catalog.locationById.has(item.locationId));
+  const moving = shelved.filter((item) => item.outSince);
   columns.push({
-    id: 'none', title: 'No location', hint: 'Not put away yet', icon: 'Package', tone: 'slate', count: rest.length,
+    id: 'moving', title: 'On the move', hint: 'Taken out, not put away yet', icon: 'Package', tone: 'slate', count: moving.length,
+    sections: byCategory(moving, catalog), preset: null, fallback: true,
+  });
+  const rest = shelved.filter((item) => !item.outSince && !catalog.locationById.has(item.locationId ?? ''));
+  columns.push({
+    id: 'none', title: 'Not put away', hint: 'No location chosen yet', icon: 'Package', tone: 'slate', count: rest.length,
     sections: byCategory(rest, catalog), preset: null, fallback: true,
   });
   return columns;
@@ -192,7 +197,7 @@ function BoardCard({ item, catalog, onOpen }: { item: Item; catalog: Catalog; on
   const colourValue = colour ? item.fields[colour.key] : null;
   const low = isLow(item);
   const worn = isWorn(item);
-  const place = item.slot ? `${item.slot.subUnit.name} · slot ${item.slot.position}` : (catalog.locationById.get(item.locationId ?? '')?.name ?? '');
+  const place = itemPlace(item, catalog);
   const summary = itemType ? summarizeFields(itemType.fields, item.fields) : '';
 
   return (

@@ -28,7 +28,7 @@ Useful fields:
 Give it **slots** if it holds material or tooling: a 4-spool feeder has 4 slots, an 8-tool changer has 8. Each slot can have one item from your inventory **loaded** in it.
 
 - Tap a slot to load an item, change it, or unload it.
-- Unloading only frees the slot. It never changes how much is in stock.
+- Unloading frees the slot, and the spool is then **On the move** until you put it away. It never changes how much is in stock.
 - One item can only be in one slot at a time. Loading it somewhere else moves it.
 - **Readings** (humidity, temperature, pressure) and a **Status note** (for example "Drying at 65 °C, 3 h left") are there for anything you want to see at a glance.
 

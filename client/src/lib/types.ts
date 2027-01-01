@@ -130,6 +130,8 @@ export interface Item {
   tagId: string | null;
   /** When it was taken out at a location display's reader; set while the spool is "on the move". */
   outSince: string | null;
+  /** The slot it came out of ("AMS 1 slot 2") when it is on the move because it was unloaded, else "". */
+  outOf: string;
   compatibleMachineIds: string[];
   slot: { position: number; label: string; subUnit: { id: string; name: string; machineId: string | null } } | null;
   updatedAt: string;

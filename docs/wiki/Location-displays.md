@@ -149,10 +149,10 @@ It stops being on the move when:
 When a connected printer reports a spool newly put into an AMS slot or onto the outside spool holder, Wrkbench looks at the spools on the move:
 
 - **A Bambu Lab spool** is known by its tag, and is loaded into that slot.
-- **Any other spool** is described by the material and colour set on the printer's screen. If exactly one spool on the move fits, it is loaded into that slot. If the printer reads a tag on it that Wrkbench has not seen, the spool gets that tag.
+- **Any other spool** is described by the material and colour set on the printer's screen. If exactly one spool taken out of a location fits, it is loaded into that slot. If the printer reads a tag on it that Wrkbench has not seen, the spool gets that tag.
 - **If two or more spools on the move fit** (two black PLA spools out at once), Wrkbench loads neither and says so in the activity log. Choose the spool in the slot yourself: see [AMS and spools](AMS-and-spools.md#linking-a-spool-the-one-tap).
 
-A spool taken out of a printer that has no location is on the move again, until it is tapped in at a display. This only happens in workspaces where a display has a tag reader.
+A spool that comes out of a printer is on the move again, until it is tapped in at a display or put away by hand. It is not matched to a printer by itself: what goes into the slot next is more likely its replacement. To move a spool from one printer straight to another, use **Next into** or choose it in the slot.
 
 ### Tags Wrkbench does not know
 
