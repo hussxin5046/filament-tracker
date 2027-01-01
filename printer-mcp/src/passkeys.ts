@@ -26,7 +26,7 @@ interface Question {
   challenge: string;
   keys: string[];
   until: number;
-  carryOut: () => Promise<ControlReply>;
+  carryOut: Proposal['carryOut'];
 }
 
 const no = (message: string) => ({ result: 'refused' as const, message });
@@ -127,7 +127,7 @@ export class Passkeys {
       console.error((cause as Error).message);
       return no('Nothing was sent: the passkey\'s answer does not hold up.');
     }
-    return question.carryOut();
+    return question.carryOut(id);
   }
 }
 
@@ -135,7 +135,7 @@ export class Passkeys {
 function whole(question: Proposal['question']) {
   const cut = (lines: string[], count: number) => lines.slice(0, count).map((line) => line.slice(0, 400));
   return {
-    title: question.title.slice(0, 200), lines: cut(question.lines, 40), checks: cut(question.checks, 60), problems: cut(question.problems, 60),
+    title: question.title.slice(0, 200), print: question.print, lines: cut(question.lines, 40), checks: cut(question.checks, 60), problems: cut(question.problems, 60),
     filaments: (question.filaments ?? []).slice(0, 64), trays: (question.trays ?? []).slice(0, 64),
   };
 }

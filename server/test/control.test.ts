@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BRIDGE_NAMESPACE, CONTROL_NAMESPACE, PROTOCOL_VERSION } from '@filament-tracker/protocol';
+import { simDocument, simFleet } from '@filament-tracker/protocol/fixtures';
 import { prisma } from '@/db';
 import { attachBridgeGateway } from '@/integrations/bridgeGateway';
 import { attachControlGateway } from '@/integrations/controlGateway';
@@ -278,5 +279,54 @@ describe('asking for what needs a passkey', () => {
     expect((await put('operator', 'printer-control/passkeys', {})).status).toBe(204);
     expect(asked).toEqual([expect.objectContaining({ action: 'offer', id: 'key-operator', site: 'localhost' })]);
     await expect.poll(async () => (await prisma.activityLog.findMany({ where: { workspaceId: wid } })).map(({ summary }) => summary)).toContain('Approved with a passkey: Cancel the print on X');
+  });
+
+  it('saves an approved print before passing it on, drops it when nothing starts, and still knows it after a restart', async () => {
+    const socket = open.at(-1)!;
+    const { machineId } = await prisma.printerLink.findUniqueOrThrow({ where: { id: printer } });
+    const job = await prisma.job.create({ data: { workspaceId: wid, machineId, name: 'Two clips' } });
+    const waiting = async () => (await prisma.printStart.findMany({ where: { printerLinkId: printer, runId: null } })).map(({ id }) => id);
+    let result = 'refused';
+    let savedFirst: string[] = [];
+    socket.off('control.approval');
+    socket.on('control.approval', async (request: { action: string }, ack: Ack) => {
+      if (request.action === 'answer') {
+        savedFirst = await waiting();
+        return ack({ result, message: '' });
+      }
+      const question = { title: 'Print "clip" on X?', print: 'clip', lines: [], checks: [], problems: [], filaments: [{ id: 1, material: 'PLA', colour: null, grams: 12, slot: '0:1' }] };
+      ack({ ok: true, question, page: 'https://p.example', approve: { id: randomUUID(), challenge: 'abc', site: 'localhost', passkeys: ['key-operator'] } });
+    });
+    const put = (what: string, body: object) => app.call('PUT', `/workspaces/${wid}/printers/${printer}/${what}`, tokens.operator, body);
+    const ask = (jobId: string) => put('ask', { task: { do: 'print', file: '0'.repeat(16), plate: 1 }, jobId });
+    const print = async () => {
+      const { id } = (await ask(job.id)).body!.approve as { id: string };
+      const key = 'key-operator';
+      expect((await put('approve', { id, passkey: { id: key, rawId: key, type: 'public-key', response: { clientDataJSON: 'a', authenticatorData: 'a', signature: 'a' } } })).body).toMatchObject({ result });
+      expect(savedFirst).toContain(id);
+      return id;
+    };
+    expect((await ask('not-a-job')).status).toBe(409);
+    await print();
+    expect(await waiting()).toEqual([]);
+    result = 'accepted';
+    const failed = await print();
+    expect(await waiting()).toEqual([failed]);
+    socket.emit('control.start', { serial: 'SERIAL0001', start: null, notStarted: failed });
+    await expect.poll(waiting).toEqual([]);
+    await print();
+    const last = await print();
+    expect(await waiting()).toEqual([last]);
+
+    // As after a restart: nothing that was held in memory is left.
+    vi.resetModules();
+    const { reconcileRun } = await import('@/integrations/runs');
+    const { bambuAdapter, readBambu } = await import('@/integrations/bambu/normalize');
+    const sim = { ...simFleet()[0], state: 'RUNNING' as const, job: { name: 'clip', percent: 0, remainingMinutes: 60, layer: 0, totalLayers: 10 } };
+    const read = vi.fn(async () => null);
+    await reconcileRun({ linkId: printer, workspaceId: wid, machineId, machineName: 'X', serial: 'SERIAL0001', adapter: bambuAdapter }, readBambu(simDocument(sim)), simDocument(sim), read);
+    expect(await prisma.printerRun.findFirstOrThrow({ where: { printerLinkId: printer } })).toMatchObject({ jobId: job.id, usageSource: 'approval', filaments: [expect.objectContaining({ grams: 12, feeder: 'ams:0', position: 2 })] });
+    expect(read).not.toHaveBeenCalled();
+    expect(await waiting()).toEqual([]);
   });
 });

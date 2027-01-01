@@ -514,6 +514,7 @@ model Job {
   project   Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdBy User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
   runs      PrinterRun[]
+  starts    PrintStart[]
   usages    JobUsage[]
   movements StockMovement[]
   request   JobRequest?
@@ -738,6 +739,7 @@ model PrinterLink {
   machine   Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
   bridge    Bridge    @relation(fields: [bridgeId], references: [id], onDelete: Cascade)
   runs      PrinterRun[]
+  starts    PrintStart[]
 
   @@unique([workspaceId, serial])
   @@index([bridgeId])
@@ -843,9 +845,33 @@ model PrinterRun {
 
   printerLink PrinterLink @relation(fields: [printerLinkId], references: [id], onDelete: Cascade)
   job         Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  start       PrintStart?
 
   @@index([printerLinkId, endedAt])
   @@index([workspaceId, startedAt])
+}
+
+/// A print approved in Wrkbench, saved before the approval is passed on, so that the print that follows is charged
+/// to the right job and spools. Used by one run at most, and deleted when nothing was started.
+model PrintStart {
+  /// The approval's id.
+  id            String   @id
+  printerLinkId String
+  /// The job it was started for, when one was chosen.
+  jobId         String?
+  runId         String?  @unique
+  /// The name the printer will show.
+  title         String
+  /// JSON array: { id, material, colour, grams, slot }, as approved.
+  filaments     Json
+  createdAt     DateTime @default(now())
+
+  printerLink PrinterLink @relation(fields: [printerLinkId], references: [id], onDelete: Cascade)
+  job         Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  run         PrinterRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([printerLinkId, runId])
+  @@index([jobId])
 }
 
 /// One call to the AI assistant, kept so spending can be capped: the server's monthly budget, and each workspace's

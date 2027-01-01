@@ -73,8 +73,8 @@ export interface Hosted {
   filesPage: string;
   /** The sliced file Wrkbench knows by this key. Fails when there is none. */
   fileOf: (key: string) => string;
-  /** An approved start is being copied, or came to nothing. Null once it is printing. */
-  onStart: (serial: string, start: ControlStart['start']) => void;
+  /** An approved start is being copied, or came to nothing. Null once it is printing. `notStarted` as in the protocol. */
+  onStart: (serial: string, start: ControlStart['start'], notStarted?: string) => void;
   /** How long start_print may keep the app waiting before it carries on by itself. */
   replyWithinMs: number;
 }
@@ -105,8 +105,8 @@ export type ServerFactory = (() => McpServer) & {
 
 export interface Proposal {
   question: ControlQuestion;
-  /** Looks at the printer again, and only goes on when everything asked about is still the same. */
-  carryOut: () => Promise<ControlReply>;
+  /** Looks at the printer again, and only goes on when everything asked about is still the same. `approval` is the id of the question. */
+  carryOut: (approval: string) => Promise<ControlReply>;
 }
 
 export function serverFactory({ config, printers, wrkbench, previewFolder, openPreview, openApproval, hosted, approvalWaitMs }: Parts): ServerFactory {
@@ -292,10 +292,12 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   type Prepared = ReturnType<typeof prepare>;
 
   /** Copies an approved print to its printer and starts it, unless anything about it has changed by then. */
-  const startPlanned = ({ printer, file, plan: lookAgain }: Prepared, plan: PlannedPrint, app?: AbortSignal): Promise<Result> =>
+  const startPlanned = ({ printer, file, plan: lookAgain }: Prepared, plan: PlannedPrint, app?: AbortSignal, approval?: string): Promise<Result> =>
     alone(printer, async () => {
       const start = { title: file.title, sent: false, cancel: new AbortController() };
-      const tell = (going: boolean, message: string) => hosted?.onStart(printer.serial, { title: file.title.slice(0, 200), going, message: message.slice(0, 500) });
+      // True from the moment the printer may have been told to start, unless it says no.
+      let mayHaveStarted = false;
+      const tell = (going: boolean, message: string) => hosted?.onStart(printer.serial, { title: file.title.slice(0, 200), going, message: message.slice(0, 500) }, going || mayHaveStarted ? undefined : approval);
       // Called off by the app (cancelled or closed), or by stop_print or pause_print.
       const cancel = app ? AbortSignal.any([app, start.cancel.signal]) : start.cancel.signal;
       const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
@@ -316,9 +318,13 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
           if (!isDeepStrictEqual(again, plan)) return say(`Nothing was started, because the printer is no longer as it was when you approved the print. Now:\n- ${[...again.problems, ...again.warnings, ...again.summary].join('\n- ')}\nAsk to start it again to check and approve it as it is now.`, true);
           // Nothing may be awaited between the last look at `cancel` and sending.
           start.sent = true;
+          mayHaveStarted = true;
           tell(true, 'Sent. Waiting for the printer to begin.');
           const outcome = await link.send({ kind: 'print', ...plan.start });
-          if (outcome.result === 'refused') return describe(outcome, '');
+          if (outcome.result === 'refused') {
+            mayHaveStarted = false;
+            return describe(outcome, '');
+          }
           const after = await link.waitFor((status) => !status.free, 30_000);
           if (after.free) {
             return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
@@ -331,7 +337,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         const result = await run();
         // Whoever called it off has been told.
         if (result.isError && !start.cancel.signal.aborted) tell(false, plainly(result).message);
-        else hosted?.onStart(printer.serial, null);
+        else hosted?.onStart(printer.serial, null, mayHaveStarted ? undefined : approval);
         return result;
       } catch (cause) {
         tell(false, `${start.sent ? 'It is not known whether the print has started. Look at the printer' : 'Nothing was started'}. ${(cause as Error).message}`);
@@ -363,16 +369,17 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     return {
       question: {
         title: `Print "${print.file.title}" on ${printer.name}?`,
+        print: print.file.title,
         lines: [...(print.file.plates.length > 1 ? [`Plate ${plate}`] : []), ...plan.summary],
         checks: [...plan.warnings, 'Wrkbench cannot see the plate. Go and look, or check the camera: it must be empty, clean and the right type.'],
         problems: plan.problems,
         filaments: plan.filaments.map(({ id, material, colour, grams, slot }) => ({ id, material, colour, grams, slot })),
         trays: trays.filter(({ material }) => material).map(({ slot, label, material, colour }) => ({ slot, label, material, colour })),
       },
-      carryOut: async () => {
+      carryOut: async (approval) => {
         if (commanding.has(printer.serial)) return { result: 'refused', message: 'Nothing was sent: another command is on its way to this printer.' };
         // The copy can take minutes, so what came of it is told through onStart.
-        void startPlanned(print, plan).catch((cause: unknown) => console.error(cause));
+        void startPlanned(print, plan, undefined, approval).catch((cause: unknown) => console.error(cause));
         return { result: 'accepted', message: `Approved. "${print.file.title}" is being copied to ${printer.name}, and starts once it is there if nothing has changed.` };
       },
     };
