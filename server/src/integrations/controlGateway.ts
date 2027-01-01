@@ -1,7 +1,7 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
-  CONTROL_NAMESPACE, controlAuth, controlHello, controlReply,
-  type ControlReply, type ControlRequest, type ControlToServerEvents, type ServerToControlEvents,
+  CONTROL_NAMESPACE, controlAuth, controlFileReplies, controlHello, controlReply,
+  type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { env } from '@/env';
@@ -21,6 +21,8 @@ interface ControlData {
   tokenHash: string;
   instanceId?: string;
   serials: Set<string>;
+  /** What it can do beyond pausing and the light. Null until it has said so, just after it connects. */
+  can: string[] | null;
 }
 type ControlSocket = Socket<ControlToServerEvents, ServerToControlEvents, Record<string, never>, ControlData>;
 
@@ -47,7 +49,7 @@ export function attachControlGateway(io: Server): void {
       const live = sockets.get(control.workspaceId);
       if (live?.connected && live.data.tokenHash === tokenHash && live.data.instanceId !== instanceId) return next(new Error('duplicate'));
       await prisma.printerControl.updateMany({ where: { tokenHash }, data: { version: auth.data.version, lastSeenAt: new Date() } });
-      socket.data = { workspaceId: control.workspaceId, tokenHash, instanceId, serials: new Set() };
+      socket.data = { workspaceId: control.workspaceId, tokenHash, instanceId, serials: new Set(), can: null };
       next();
     } catch (cause) {
       console.error('Printer control sign-in failed', cause);
@@ -70,6 +72,7 @@ export function attachControlGateway(io: Server): void {
       const hello = controlHello.safeParse(raw);
       if (!hello.success || sockets.get(workspaceId) !== socket) return;
       socket.data.serials = new Set(hello.data.serials.map((serial) => serial.toUpperCase()));
+      socket.data.can = hello.data.can;
       setControlled(workspaceId, hello.data.serials);
     });
     socket.on('disconnect', () => {
@@ -84,33 +87,61 @@ export function attachControlGateway(io: Server): void {
 
 export const controlOnline = (workspaceId: string): boolean => sockets.get(workspaceId)?.connected ?? false;
 
+/** Whether the connected service is new enough to take sliced files. */
+export const controlTakesFiles = (workspaceId: string): boolean => controlOnline(workspaceId) && sockets.get(workspaceId)!.data.can?.includes('files') === true;
+
 /** Drop the service now, after it is removed or paired again. */
 export function disconnectControl(workspaceId: string): void {
   sockets.get(workspaceId)?.disconnect(true);
 }
 
-/** Pass one request on. Sent once and never repeated: with no answer, the answer is that it is not known. */
-export async function askControl(workspaceId: string, request: ControlRequest): Promise<ControlReply> {
+/** The workspace's service, if it is connected with the token that counts now. `consequence` ends the message when not. */
+async function connected(workspaceId: string, consequence: string): Promise<ControlSocket> {
   const socket = sockets.get(workspaceId);
   const current = await prisma.printerControl.findUnique({ where: { workspaceId }, select: { tokenHash: true } });
   if (!socket?.connected || current?.tokenHash !== socket.data.tokenHash) {
     // Not a 5xx: the app reads those as "it may have been sent", which is true of one from the hosting in between.
-    throw new HttpError(409, 'Printer control is not connected right now, so nothing was sent. Check that it is running, or use the printer\'s own screen.');
+    throw new HttpError(409, `Printer control is not connected right now, ${consequence}`);
   }
-  if (!socket.data.serials.has(request.serial.toUpperCase())) {
-    throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
-  }
+  return socket;
+}
+
+/** One message and its answer. Null when none came. */
+async function answerTo(socket: ControlSocket, send: (waiting: ReturnType<ControlSocket['timeout']>) => Promise<unknown>): Promise<unknown> {
   let gone = () => {};
   const dropped = new Promise<null>((resolve) => {
     gone = () => resolve(null);
     socket.once('disconnect', gone);
   });
   try {
-    const reply = controlReply.safeParse(await Promise.race([socket.timeout(REPLY_MS).emitWithAck('control.do', request), dropped]));
-    return reply.success ? reply.data : NOT_KNOWN;
+    return await Promise.race([send(socket.timeout(REPLY_MS)), dropped]);
   } catch {
-    return NOT_KNOWN;
+    return null;
   } finally {
     socket.off('disconnect', gone);
   }
+}
+
+/** Pass one request on. Sent once and never repeated: with no answer, the answer is that it is not known. */
+export async function askControl(workspaceId: string, request: ControlRequest): Promise<ControlReply> {
+  const socket = await connected(workspaceId, 'so nothing was sent. Check that it is running, or use the printer\'s own screen.');
+  if (!socket.data.serials.has(request.serial.toUpperCase())) {
+    throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
+  }
+  const reply = controlReply.safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.do', request)));
+  return reply.success ? reply.data : NOT_KNOWN;
+}
+
+/**
+ * Ask about the service's sliced files, or pass a piece of one on. A 409 or 5xx means "try again later": sending a
+ * piece twice does no harm. A 422 is the service's own no.
+ */
+export async function askControlFiles<A extends ControlFileRequest['action']>(workspaceId: string, request: ControlFileRequest & { action: A }): Promise<Exclude<FileReply<A>, FileRefusal>> {
+  const socket = await connected(workspaceId, 'so its files cannot be reached. Check that it is running.');
+  if (!socket.data.can) throw new HttpError(409, 'Printer control has only just connected. Try again in a moment.');
+  if (!controlTakesFiles(workspaceId)) throw new HttpError(422, 'This version of printer control cannot do that yet. Update it first.');
+  const reply = controlFileReplies[request.action].safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.files', request)));
+  if (!reply.success) throw new HttpError(502, 'Printer control did not answer. Try again in a moment.');
+  if (!reply.data.ok) throw new HttpError(422, reply.data.message);
+  return reply.data as Exclude<FileReply<A>, FileRefusal>;
 }

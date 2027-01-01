@@ -3,20 +3,13 @@ import { Badge, Meter, Muted, Readout } from '@/components/ui/Display';
 import { CameraView } from '@/components/machines/CameraView';
 import { PrinterControls } from '@/components/machines/PrinterControls';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
+import { formatDuration } from '@/lib/format';
 import { PRINTER_CONNECTION, PRINTER_ERROR_TONE, PRINTER_PHASE } from '@/lib/status';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import type { PrinterState, PrinterTemp } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
 const degrees = (temp: PrinterTemp | null) => (temp?.current === null || temp?.current === undefined ? null : `${Math.round(temp.current)} °C${temp.target ? ` → ${Math.round(temp.target)} °C` : ''}`);
-
-/** "1 h 34 min", "12 min", "under a minute". */
-function duration(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return 'under a minute';
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
-}
 
 /** How long ago the figures were taken, for printers that are not reporting right now. */
 function age(asOf: number | null, now: number): string {
@@ -69,7 +62,7 @@ export function PrinterPanel({ state }: { state: PrinterState }) {
             <Muted>
               {[
                 state.print.layer !== null && state.print.totalLayers ? `Layer ${state.print.layer} of ${state.print.totalLayers}` : '',
-                left !== null ? `about ${duration(left)} left` : '',
+                left !== null ? `about ${formatDuration(left)} left` : '',
               ].filter(Boolean).join(' · ')}
             </Muted>
           </div>

@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import { Router, raw } from 'express';
 import { z } from 'zod';
-import { pairRequest, type ControlRequest } from '@filament-tracker/protocol';
+import { FILE_MAX_BYTES, FILE_PIECE_BYTES, pairRequest, type ControlRequest } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
-import { askControl, controlOnline, disconnectControl } from '@/integrations/controlGateway';
+import { askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
+import { bambuModelName } from '@/integrations/bambu/models';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { PAIRING_MINUTES, requireEnabled } from '@/routes/printers';
@@ -12,8 +13,8 @@ import { appUrl } from '@/services/mail';
 import { hashSecret, newControlToken, newPairingCode, normalizePairingCode } from '@/services/tokens';
 
 /**
- * Pausing a print and switching a printer's light, through the workspace's own printer control service.
- * Operators may do both (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
+ * Pausing a print, switching a printer's light and adding sliced files, through the workspace's own printer control
+ * service. Operators may do all three (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
  * Nothing here starts, resumes, cancels or heats anything, and the service would refuse it.
  */
 
@@ -25,10 +26,21 @@ const present = async (workspaceId: string) => {
     /** A service has used its set-up code. */
     paired: !!control?.tokenHash,
     online: controlOnline(workspaceId),
+    /** It is connected and new enough to list and take sliced files. */
+    files: controlTakesFiles(workspaceId),
     version: control?.version ?? '',
     lastSeenAt: control?.lastSeenAt ?? null,
   };
 };
+
+const noGuests = async (userId: string) => {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { isGuest: true } });
+  if (user.isGuest) throw new HttpError(403, 'Create an account to use printer control. Guest sessions cannot.');
+};
+
+const beginInput = z.object({ name: z.string().min(1).max(300), bytes: z.number().int().min(1).max(FILE_MAX_BYTES, 'That file is too big. The limit is 500 MB.') });
+const uploadId = z.uuid();
+const offsetInput = z.coerce.number().int().min(0);
 
 export function registerControlRoutes(router: Router): void {
   router.get('/printer-control', async (req, res) => {
@@ -60,8 +72,7 @@ export function registerControlRoutes(router: Router): void {
     requireEnabled();
     const link = await prisma.printerLink.findFirst({ where: { id, workspaceId }, select: { serial: true, machineId: true, machine: { select: { name: true } } } });
     if (!link) throw notFound('Printer');
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { isGuest: true } });
-    if (user.isGuest) throw new HttpError(403, 'Create an account to control a printer. Guest sessions cannot.');
+    await noGuests(userId);
     const reply = await askControl(workspaceId, request(link.serial));
     const { name } = link.machine;
     const words = { accepted: done(name), refused: `${tried(name)}, but it was not done`, unknown: `${tried(name)}, and it is not known whether it was done` };
@@ -78,6 +89,49 @@ export function registerControlRoutes(router: Router): void {
     const { on } = parse(lightInput, req.body);
     const way = on ? 'on' : 'off';
     res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'light', serial, on }), (name) => `Turned the light of ${name} ${way}`, (name) => `Asked ${name} to turn its light ${way}`));
+  });
+
+  // ---- Sliced files. They live with the service; nothing is stored here. ----
+
+  router.get('/printer-control/files', async (req, res) => {
+    requireEnabled();
+    await noGuests(req.userId);
+    const { page, files } = await askControlFiles(req.workspaceId, { action: 'list' });
+    res.json({
+      page,
+      files: files.map((file) => ({ ...file, plates: file.plates.map(({ printerCode, ...plate }) => ({ ...plate, printer: bambuModelName(printerCode) })) })),
+    });
+  });
+
+  router.get('/printer-control/files/:key/picture', async (req, res) => {
+    requireEnabled();
+    await noGuests(req.userId);
+    const key = parse(z.string().regex(/^[0-9a-f]{16}$/), param(req, 'key'));
+    const { picture } = await askControlFiles(req.workspaceId, { action: 'picture', key });
+    // The key changes with the file, so the browser may keep the picture.
+    res.set({ 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400, immutable' }).send(Buffer.from(picture));
+  });
+
+  // A file is sent in pieces, each passed straight on. Only the last step, which keeps it, is written in Activity.
+  router.put('/printer-control/uploads', async (req, res) => {
+    requireEnabled();
+    await noGuests(req.userId);
+    const { id } = await askControlFiles(req.workspaceId, { action: 'begin', ...parse(beginInput, req.body), by: req.userId });
+    res.json({ id });
+  });
+
+  router.put('/printer-control/uploads/:id', raw({ type: 'application/octet-stream', limit: FILE_PIECE_BYTES }), async (req, res) => {
+    requireEnabled();
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'There was nothing in that piece');
+    const { offset } = await askControlFiles(req.workspaceId, { action: 'piece', id: parse(uploadId, param(req, 'id')), offset: parse(offsetInput, req.query.offset), data: req.body });
+    res.json({ offset });
+  });
+
+  router.put('/printer-control/files/:id', async (req, res) => {
+    requireEnabled();
+    const { name } = await askControlFiles(req.workspaceId, { action: 'finish', id: parse(uploadId, param(req, 'id')) });
+    describeActivity(`Added the sliced file ${name}`);
+    res.json({ name });
   });
 }
 

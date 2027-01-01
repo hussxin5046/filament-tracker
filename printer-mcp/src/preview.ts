@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { PlateDetails, SlicedFile } from './files';
+import type { Plate, PlateDetails, SlicedFile } from './files';
 import { UNITS_PER_MM } from './gcode';
 import { previewPage, type PreviewData } from './page';
 import { duration, type PlannedPrint } from './plan';
@@ -21,7 +21,19 @@ export function previewPath(folder: string, printer: string, file: SlicedFile, p
   return path.join(folder, `preview-${id.slice(0, 16)}.html`);
 }
 
-export function previewData(printer: string, file: SlicedFile, plan: PlannedPrint, details: PlateDetails): PreviewData {
+type Looked = Pick<PlannedPrint, 'problems' | 'warnings' | 'filaments'> & { start: { plate: number } };
+
+/** The same page for a file on its own, before anyone has chosen a printer or spools for it. */
+export function withoutPrinter(plate: Plate): Looked {
+  return {
+    start: { plate: plate.index },
+    problems: [],
+    warnings: ['This is the file on its own. Nothing has been checked against a printer or its spools yet.'],
+    filaments: plate.filaments.map((filament) => ({ ...filament, nozzle: plate.nozzleOf[filament.id - 1] ?? null, slot: null, tray: null, problem: null, warnings: [] })),
+  };
+}
+
+export function previewData(printer: string, file: SlicedFile, plan: Looked, details: PlateDetails): PreviewData {
   const plate = file.plates.find((candidate) => candidate.index === plan.start.plate);
   const { layers } = details;
   return {

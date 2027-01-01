@@ -1,12 +1,12 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Server, type Socket } from 'socket.io';
 import { afterEach, describe, expect, it } from 'vitest';
 import { simulated, startService } from '../src/service';
 import type { SimPrinters } from '../src/simulate';
-import { temporaryFolder } from './helpers';
+import { temporaryFolder, writeSliced } from './helpers';
 
 /** The always-on service connected to a pretend Wrkbench. */
 
@@ -48,7 +48,8 @@ async function service(dir = temporaryFolder()) {
     fetch(`http://127.0.0.1:${running.port}${place}`, { method: 'POST', redirect: 'manual', body: new URLSearchParams(form), headers: { origin: url, ...headers } });
   const cookie = (await post('/', { password })).headers.get('set-cookie')!.split(';')[0];
   const page = async () => (await fetch(`http://127.0.0.1:${running.port}/`, { headers: { cookie } })).text();
-  return { dir, printers, post, cookie, page };
+  const at = (place: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${running.port}${place}`, { redirect: 'manual', ...init });
+  return { dir, printers, post, cookie, page, at };
 }
 
 async function connected() {
@@ -58,7 +59,8 @@ async function connected() {
   const { socket, serials } = await server.hello;
   const ask = (request: unknown) => socket.timeout(5000).emitWithAck('control.do', request) as Promise<{ result: string; message: string }>;
   const printing = [...control.printers.fleet.values()].find(({ state }) => state === 'RUNNING')!;
-  return { ...control, serials, ask, printing };
+  const files = (request: unknown) => socket.timeout(5000).emitWithAck('control.files', request) as Promise<{ ok: boolean; message?: string; [key: string]: unknown }>;
+  return { ...control, serials, ask, files, printing };
 }
 
 describe('the connection to Wrkbench', () => {
@@ -98,5 +100,72 @@ describe('the connection to Wrkbench', () => {
     ];
     for (const request of requests) expect(await ask(request)).toMatchObject({ result: 'refused' });
     expect(printers.sent).toEqual([]);
+  });
+});
+
+describe('sliced files added through Wrkbench', () => {
+  const sliced = readFileSync(writeSliced(temporaryFolder(), 'made-up.3mf', { printerCode: 'N6' }));
+  const half = Math.ceil(sliced.length / 2);
+  type Files = Awaited<ReturnType<typeof connected>>['files'];
+  const begin = async (files: Files, name: string, bytes = sliced.length, by = 'one') => files({ action: 'begin', name, bytes, by });
+  const send = async (files: Files, name: string, data = sliced) => {
+    const { id } = await begin(files, name, data.length);
+    await files({ action: 'piece', id, offset: 0, data });
+    return files({ action: 'finish', id });
+  };
+
+  it('arrive in pieces, carry on after one is repeated, and are listed with what is inside', async () => {
+    const { files } = await connected();
+    const { id } = await begin(files, 'Bracket.gcode.3mf');
+    const piece = (offset: number, to = sliced.length) => files({ action: 'piece', id, offset, data: sliced.subarray(offset, to) });
+    expect(await piece(0, half)).toEqual({ ok: true, offset: half });
+    expect(await files({ action: 'finish', id })).toMatchObject({ ok: false });
+    // The answer was lost, so the same piece comes again; then one from too far ahead.
+    expect(await piece(0, half)).toEqual({ ok: true, offset: half });
+    expect(await piece(half + 5)).toEqual({ ok: true, offset: half });
+    expect(await piece(half)).toEqual({ ok: true, offset: sliced.length });
+    for (let twice = 0; twice < 2; twice += 1) expect(await files({ action: 'finish', id })).toEqual({ ok: true, name: 'Bracket.gcode.3mf' });
+    const list = (await files({ action: 'list' })) as unknown as { page: string; files: unknown[] };
+    expect(list.page).toBe(url);
+    expect(list.files).toEqual([expect.objectContaining({ name: 'Bracket.gcode.3mf', bytes: sliced.length, problem: null, read: true, plateCount: 1, plates: [{ index: 1, printerCode: 'N6', seconds: 6120, filaments: [{ material: 'PLA', colour: '#000000', grams: 9.2 }] }] })]);
+  });
+
+  it('never replace a file, leave their folder, or stay when they are not a sliced file', async () => {
+    const { files, dir } = await connected();
+    const kept = () => readdirSync(path.join(dir, 'files')).sort();
+    expect(await send(files, 'Bracket.gcode.3mf')).toMatchObject({ name: 'Bracket.gcode.3mf' });
+    expect(await send(files, 'Bracket.gcode.3mf')).toMatchObject({ name: 'Bracket (2).gcode.3mf' });
+    expect(await send(files, 'a/../../b.3mf')).toMatchObject({ name: 'a_.._.._b.3mf' });
+    for (const name of ['../b.3mf', '.b.3mf', 'b.html', 'b.3mf/']) expect(await begin(files, name)).toMatchObject({ ok: false });
+    expect(await send(files, 'page.3mf', Buffer.from('<script>alert(1)</script>'))).toMatchObject({ ok: false });
+    const { id } = await begin(files, 'longer.3mf', 10);
+    expect(await files({ action: 'piece', id, offset: 0, data: sliced })).toMatchObject({ ok: false });
+    expect(kept()).toEqual(['Bracket (2).gcode.3mf', 'Bracket.gcode.3mf', 'a_.._.._b.3mf']);
+    for (const request of [{ action: 'delete', name: 'Bracket.gcode.3mf' }, { action: 'picture', key: '../config' }, { action: 'start' }, null]) expect(await files(request)).toMatchObject({ ok: false });
+    expect(kept()).toHaveLength(3);
+  });
+
+  it('come one at a time: another person waits, and the same person starting again takes over', async () => {
+    const { files, dir } = await connected();
+    const first = await begin(files, 'a.3mf');
+    expect(await begin(files, 'b.3mf', 10, 'two')).toMatchObject({ ok: false });
+    expect(await begin(files, 'c.3mf')).toMatchObject({ ok: true });
+    expect(await files({ action: 'piece', id: first.id, offset: 0, data: sliced })).toMatchObject({ ok: false });
+    expect(readdirSync(path.join(dir, 'files'))).toHaveLength(1);
+  });
+});
+
+describe('looking at a file', () => {
+  it('draws every layer, for someone signed in, and never a file from outside the folder', async () => {
+    const { dir, at, cookie } = await service();
+    writeSliced(path.join(dir, 'files'), 'Shelf & hook.gcode.3mf');
+    writeFileSync(path.join(dir, 'secret.3mf'), 'x');
+    const look = (name: string, headers: Record<string, string> = { cookie }) => at(`/look/${encodeURIComponent(name)}`, { headers });
+    expect(await (await look('Shelf & hook.gcode.3mf', {})).text()).toContain('Sign in');
+    const moved = await look('Shelf & hook.gcode.3mf');
+    expect(moved.status).toBe(303);
+    const page = await (await at(moved.headers.get('location')!, { headers: { cookie } })).text();
+    expect(page).toContain('Nothing has been checked against a printer');
+    expect((await look('../secret.3mf')).status).toBe(404);
   });
 });

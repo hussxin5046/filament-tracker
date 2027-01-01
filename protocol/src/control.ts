@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { serial } from './messages';
+import { JOB_IMAGE_MAX_BYTES, isPng, serial } from './messages';
 
 /**
  * What the printer control service and the server say to each other, over a socket.io namespace of its own.
@@ -17,8 +17,12 @@ export const controlAuth = z.object({ token: z.string().min(32).max(128), versio
 export type ControlAuth = z.output<typeof controlAuth>;
 
 /** The printers the service may command, sent each time it connects. */
-export const controlHello = z.object({ serials: z.array(serial).max(20) });
-export type ControlHello = z.output<typeof controlHello>;
+export const controlHello = z.object({
+  serials: z.array(serial).max(20),
+  /** What this version does beyond pausing and the light, so that Wrkbench offers nothing it would refuse. */
+  can: z.array(z.string().max(20)).max(20).default([]),
+});
+export type ControlHello = z.input<typeof controlHello>;
 
 export const controlRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('pause'), serial }),
@@ -37,4 +41,62 @@ export interface ControlToServerEvents {
 }
 export interface ServerToControlEvents {
   'control.do': (payload: ControlRequest, ack: (reply: ControlReply) => void) => void;
+  'control.files': (payload: ControlFileRequest, ack: (reply: FileReply) => void) => void;
 }
+
+/**
+ * Sliced files, in a message of their own so that nothing here can be mistaken for a command to a printer. Files can
+ * be looked at and added. There is no request that deletes one, replaces one or sends one to a printer.
+ */
+export const FILE_MAX_BYTES = 500 * 1024 * 1024;
+/** A file travels in pieces of this size: a dropped connection costs one piece, and a pause never waits long behind it. */
+export const FILE_PIECE_BYTES = 1024 * 1024;
+
+const fileKey = z.string().regex(/^[0-9a-f]{16}$/);
+const uploadId = z.uuid();
+const pieceBytes = z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= FILE_PIECE_BYTES);
+
+export const controlFileRequest = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('list') }),
+  z.object({ action: z.literal('picture'), key: fileKey }),
+  /** `by` is whoever is adding it: the same person starting again takes the place of their own earlier try. */
+  z.object({ action: z.literal('begin'), name: z.string().min(1).max(300), bytes: z.number().int().min(1).max(FILE_MAX_BYTES), by: z.string().min(1).max(64) }),
+  z.object({ action: z.literal('piece'), id: uploadId, offset: z.number().int().min(0), data: pieceBytes }),
+  z.object({ action: z.literal('finish'), id: uploadId }),
+]);
+export type ControlFileRequest = z.output<typeof controlFileRequest>;
+
+export const slicedFileSummary = z.object({
+  key: fileKey,
+  name: z.string().max(300),
+  bytes: z.number(),
+  modified: z.string().max(40),
+  /** Why it cannot be printed, when it cannot be read or was not sliced. */
+  problem: z.string().max(300).nullable(),
+  /** False until the program has read the file, which it does a few at a time. */
+  read: z.boolean(),
+  picture: z.boolean(),
+  /** How many plates there are. Only the first few are described. */
+  plateCount: z.number().int(),
+  plates: z.array(z.object({
+    index: z.number().int(),
+    printerCode: z.string().max(12).nullable(),
+    seconds: z.number().nullable(),
+    filaments: z.array(z.object({ material: z.string().max(30).nullable(), colour: z.string().regex(/^#[0-9a-f]{6}$/).nullable(), grams: z.number() })).max(16),
+  })).max(8),
+});
+export type SlicedFileSummary = z.output<typeof slicedFileSummary>;
+
+const refusal = z.object({ ok: z.literal(false), message: z.string().max(500) });
+export const controlFileReplies = {
+  /** `page` is the program's own address, where every layer can be looked at. */
+  list: z.union([z.object({ ok: z.literal(true), page: z.url({ protocol: /^https?$/ }).max(300), files: z.array(slicedFileSummary).max(50) }), refusal]),
+  picture: z.union([z.object({ ok: z.literal(true), picture: z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength <= JOB_IMAGE_MAX_BYTES && isPng(value)) }), refusal]),
+  begin: z.union([z.object({ ok: z.literal(true), id: uploadId }), refusal]),
+  /** `offset` is how much has arrived: where the next piece must start, whatever was sent. */
+  piece: z.union([z.object({ ok: z.literal(true), offset: z.number().int() }), refusal]),
+  finish: z.union([z.object({ ok: z.literal(true), name: z.string().max(300) }), refusal]),
+};
+export type FileAction = ControlFileRequest['action'];
+export type FileRefusal = z.output<typeof refusal>;
+export type FileReply<A extends FileAction = FileAction> = z.output<(typeof controlFileReplies)[A]>;
