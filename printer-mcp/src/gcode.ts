@@ -8,9 +8,10 @@ import { deflateRawSync } from 'node:zlib';
  * ";TYPE:"). It never changes the file.
  */
 
-/** Positions are kept in fiftieths of a millimetre, so they fit in 16 bits on beds up to 1.3 m across. */
+/** Positions are kept in fiftieths of a millimetre, so 16 bits reach 655 mm either side of the plate's zero. */
 export const UNITS_PER_MM = 50;
 const MAX_POINTS = 6_000_000;
+/** Four bits hold the line type. Names after the first fifteen share the last place, as "Other". */
 const MAX_FEATURES = 16;
 const MAX_LAYERS = 20_000;
 
@@ -100,6 +101,9 @@ export function readLayers(gcode: Uint8Array): LayerPreview {
   let [keptX, keptY, lastX, lastY, writtenX, writtenY] = [0, 0, 0, 0, 0, 0];
 
   const write = (px: number, py: number) => {
+    // Left out, the drawing would be missing part of the print without saying so.
+    if (Math.abs(px) > 32767 || Math.abs(py) > 32767) throw new Error('a position is too far off the plate');
+    // A step too long for 16 bits wraps round, and wraps back when the page adds the steps up.
     points.push(px - writtenX);
     points.push(py - writtenY);
     [writtenX, writtenY, keptX, keptY] = [px, py, px, py];
@@ -116,7 +120,6 @@ export function readLayers(gcode: Uint8Array): LayerPreview {
   const lineTo = (tx: number, ty: number) => {
     const px = Math.round(tx * UNITS_PER_MM);
     const py = Math.round(ty * UNITS_PER_MM);
-    if (Math.abs(px) > 32767 || Math.abs(py) > 32767) return;
     if (run === 0) write(Math.round(x * UNITS_PER_MM), Math.round(y * UNITS_PER_MM));
     [lastX, lastY] = [px, py];
     if (Math.abs(px - keptX) >= step || Math.abs(py - keptY) >= step) write(px, py);
@@ -142,8 +145,9 @@ export function readLayers(gcode: Uint8Array): LayerPreview {
       endRun();
       const name = body.slice(body.indexOf(':') + 1).trim().slice(0, 40);
       let index = features.indexOf(name);
-      if (index < 0 && features.length < MAX_FEATURES) index = features.push(name) - 1;
-      feature = index < 0 ? MAX_FEATURES - 1 : index;
+      if (index < 0) index = features.length < MAX_FEATURES - 1 ? features.push(name) - 1 : MAX_FEATURES - 1;
+      if (index === MAX_FEATURES - 1) features[index] = 'Other';
+      feature = index;
       // "Custom" is the printer's own start, change and end routines, not the print.
       drawing = z.length > 0 && name !== 'Custom';
     } else if (body === 'FLUSH_START') flushing = true;

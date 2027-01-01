@@ -174,6 +174,11 @@ describe('checking a print', () => {
     expect(print.ams_mapping).toEqual([-1, -1, 128]);
     expect(print.ams_mapping2).toEqual([{ ams_id: 255, slot_id: 255 }, { ams_id: 255, slot_id: 255 }, { ams_id: 128, slot_id: 0 }]);
   });
+  it('takes a tool reading it cannot understand as a tool fitted, and none at all as no tool', () => {
+    const fitted = (device: unknown) => readStatus({ print: { device } } as never, '1').toolFitted;
+    expect([{ mount: 'on' }, { mount: {} }, { mount: '' }, { mount: 1 }].map((ext_tool) => fitted({ ext_tool }))).toEqual([true, true, true, true]);
+    expect([fitted({ ext_tool: { mount: 0 } }), fitted({ ext_tool: { mount: '0' } }), fitted({}), fitted(undefined)]).toEqual([false, false, false, false]);
+  });
   it('will not start a 3D print on a real H2D recording with its laser fitted', () => {
     const status = readStatus(h2dLaser as never, '09400A000000004');
     expect(status.model).toBe('H2D');

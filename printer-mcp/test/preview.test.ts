@@ -46,6 +46,17 @@ describe('reading layers', () => {
     expect(runs.map(({ points, filament }) => [filament, points])).toEqual([[1, [[0, 0], [5, 0]]], [3, [[5, 5], [10, 5]]]]);
     expect(layers.settings.sparse_infill_pattern).toBe('cubic');
   });
+  it('does not draw a print with a part missing when a position is too far out to keep', () => {
+    expect(() => read('M83\n; CHANGE_LAYER\nG1 X10 Y10\nG1 X20 E1\nG1 X700 E1\n')).toThrow(/too far/);
+    expect(() => read('M83\n; CHANGE_LAYER\nG1 X700 Y10\nG1 X20 E1\n')).toThrow(/too far/);
+  });
+  it('keeps a long line that crosses the middle of the plate', () =>
+    expect(read('M83\n; CHANGE_LAYER\nG1 X-600 Y-600\nG1 X600 Y600 E1\n').runs[0].points).toEqual([[-600, -600], [600, 600]]));
+  it('never gives a line type another one\'s name, however many there are', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `Type ${i + 1}`);
+    const { runs } = read(`M83\n; CHANGE_LAYER\n${names.map((name, i) => `; FEATURE: ${name}\nG1 X${i * 5 + 5} Y5 E1\n`).join('')}`);
+    expect(runs.map((run) => run.feature)).toEqual(names.map((name, i) => (i < 15 ? name : 'Other')));
+  });
   it('says when there is nothing to draw', () => expect(() => read('G28\nG1 X5 E1\n')).toThrow(/no layers/));
 });
 
