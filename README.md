@@ -29,7 +29,7 @@ It works on phones as well as computers, and can be installed as an app from the
 
 ## Try it on your computer
 
-You need [Node.js](https://nodejs.org) 22.9 or newer and [Git](https://git-scm.com).
+You need [Node.js](https://nodejs.org) 22.12 or newer and [Git](https://git-scm.com).
 
 1. Get the code:
 
