@@ -9,7 +9,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 **New**
 
 - **See a printer's camera in Wrkbench.** It is off until you switch it on, on the bridge and for each printer. [See the camera](Connecting-printers.md#see-the-camera-optional)
-- **Pause a print and switch the light** from a printer's card, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
+- **Pause a print and switch the light** from **Machines**, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Add sliced files from any device**, and see the picture, time and filament of each, with printer control connected. [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench)
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
@@ -24,6 +24,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Wrkbench asks before moving a tag** from one spool to another.
 - **Currency is fixed once a workspace holds prices or costs.** [Workspace settings](Catalogue-and-settings.md#workspace)
 - **Getting started is now one guide**, from signing in to connected printers. Passwords, passkeys and two-step sign-in have [their own page](Signing-in.md).
+- **A printer's controls, camera and temperatures open in a window** from its card, so **Machines** shows only the print, the time left and what is loaded. [What the card shows](Connecting-printers.md#step-5-see-it-working)
 
 **Fixed**
 

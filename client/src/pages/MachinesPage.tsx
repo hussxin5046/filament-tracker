@@ -175,7 +175,7 @@ export function MachinesPage() {
 
               {machine.notes && <p className={styles.notes}>{machine.notes}</p>}
 
-              {printer && <PrinterPanel state={printer} />}
+              {printer && <PrinterPanel state={printer} name={machine.name} />}
 
               {attached.length > 0 && <div className={styles.subUnits}>{attached.map(renderSubUnit)}</div>}
 

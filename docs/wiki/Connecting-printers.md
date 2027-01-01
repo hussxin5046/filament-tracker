@@ -90,7 +90,8 @@ Repeat for each printer.
 
 Open **Machines**. The printer's card now shows:
 
-- a grey panel with what it is doing: state, the print's name and progress, time left, nozzle size and type (on a two-nozzle printer, the one printing now is marked **In use**), temperatures, and any error codes (each links to the maker's explanation). Some printers report numbers the maker has never explained, even when nothing is wrong. Wrkbench leaves those out unless the printer marks them as fatal;
+- a grey panel with what it is doing: state, the print's name and progress, time left, and any error codes (each links to the maker's explanation). Some printers report numbers the maker has never explained, even when nothing is wrong. Wrkbench leaves those out unless the printer marks them as fatal;
+- a button that opens the rest: temperatures, and each nozzle's size and type (on a two-nozzle printer, the one printing now is marked **In use**). The button is called **Temperatures**, **Camera and temperatures**, **Controls** or **Controls and camera**, depending on what you have set up;
 - its AMS units as attached hardware, marked "read from the printer", with humidity and temperature;
 - each slot showing what the printer sees in that tray.
 
@@ -116,10 +117,10 @@ Wrkbench can show what a printer's own camera sees, with a new picture about eve
    Without Docker: `npm run bridge -- --camera`. For an X1, P2S, H2 or X2 that computer also needs **ffmpeg** installed; the Docker image includes it.
 3. **In Wrkbench.** Open **Settings**, **Printers** and press **Switch camera on** beside the printer.
 
-Then open the machine and press **Show camera**.
+Then open **Machines** and press **Controls and camera** on the printer's card. If you cannot use the controls, the button says **Camera and temperatures**.
 
 - **Who can see it:** everyone in the workspace, viewers included, while it is switched on. Guest sessions and people outside the workspace cannot.
-- **When pictures are sent:** only while someone has the camera showing. Press **Hide camera**, or leave the page, and the bridge lets go of the camera a few seconds later.
+- **When pictures are sent:** only while someone has that window open. Close it, and the bridge lets go of the camera a few seconds later.
 - **Nothing is stored.** Pictures pass through Wrkbench on the way to you and are not kept.
 - **Data:** roughly 180 MB an hour for a printer being watched, if its pictures are about 100 kB each. People watching the same printer share one feed from your workshop.
 - **At most four cameras at a time** are read by one bridge.
@@ -128,7 +129,7 @@ To stop, press **Switch camera off**. To be sure no picture can leave your netwo
 
 ## Pause a print, switch the light or add sliced files (optional)
 
-The bridge only reads. To get **Pause** and light buttons on a printer's card, and a place for sliced files, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
+The bridge only reads. To get **Pause** and light buttons for a printer, and a place for sliced files, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
 
 ## What is stored where
 

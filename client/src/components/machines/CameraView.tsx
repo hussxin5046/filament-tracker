@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Camera, CameraOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Muted } from '@/components/ui/Display';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -12,26 +11,10 @@ const GAP_MS = 2000;
 const TRIES = 3;
 
 /**
- * What a printer's own camera sees, one new picture about every two seconds. Nothing is fetched until it is asked
- * for, or while the page is out of sight, so a forgotten tab does not use up anyone's data.
+ * What a printer's own camera sees, one new picture about every two seconds, for as long as this is on the page.
+ * Nothing is fetched while the page is out of sight, so a forgotten tab does not use up anyone's data.
  */
-export function CameraView({ printerId, live }: { printerId: string; live: boolean }) {
-  const [shown, setShown] = useState(false);
-  // Kept in place, so a camera being watched comes back by itself when the printer does.
-  if (!live) return null;
-  return (
-    <div className={styles.camera}>
-      {shown && <Feed printerId={printerId} />}
-      <div>
-        <Button size="sm" icon={shown ? CameraOff : Camera} onClick={() => setShown(!shown)}>
-          {shown ? 'Hide camera' : 'Show camera'}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function Feed({ printerId }: { printerId: string }) {
+export function CameraView({ printerId }: { printerId: string }) {
   const { wsPath } = useWorkspace();
   const path = wsPath(`/printers/${printerId}/camera`);
   const [picture, setPicture] = useState<{ url: string; at: number } | null>(null);
