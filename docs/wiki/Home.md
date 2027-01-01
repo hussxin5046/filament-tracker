@@ -2,13 +2,14 @@
 
 Wrkbench keeps track of a workshop's stock, machines, maintenance and jobs. These guides explain how to use it, one task per page, in plain language.
 
-New here? Start with **[Getting started](Getting-started.md)**.
+New here? Follow **[Getting started](Getting-started.md)**: one guide, in order, from signing in to connected printers. Already using Wrkbench? See what changed in the **[Patch notes](Patch-notes.md)**.
 
 ## Using Wrkbench
 
 | Page | What it covers |
 | --- | --- |
-| [Getting started](Getting-started.md) | Signing in, guest sessions, creating a workspace, finding your way around |
+| [Getting started](Getting-started.md) | The main set-up guide: account, workspace, stock, printers, camera and printer control, step by step |
+| [Signing in and account security](Signing-in.md) | Accounts, guest sessions, passwords, passkeys, two-step sign-in |
 | [Inventory](Inventory.md) | Adding items, changing stock, offcuts, tool life, reordering |
 | [Locations](Locations.md) | Rooms, shelves and bins: what is in each, putting things away |
 | [Labels and scanning](Labels-and-scanning.md) | Printing QR labels for items and locations, scanning them with a phone, inside Wrkbench or with a barcode scanner |
@@ -43,6 +44,7 @@ New here? Start with **[Getting started](Getting-started.md)**.
 
 ## Also useful
 
+- [Patch notes](Patch-notes.md): what changed each week.
 - [Glossary](Glossary.md): what the words used in Wrkbench mean.
 - [Contributing](../../CONTRIBUTING.md): working on the code, and improving these pages.
 
