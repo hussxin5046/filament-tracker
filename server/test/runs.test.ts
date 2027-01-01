@@ -5,8 +5,9 @@ import { simDocument, simFleet, type SimPrinter } from '@filament-tracker/protoc
 import { prisma } from '@/db';
 import { syncFeeders } from '@/integrations/amsSync';
 import { bambuAdapter, readBambu } from '@/integrations/bambu/normalize';
-import { reconcileRun, thumbnailRunFor, type JobFileReader, type RunTarget } from '@/integrations/runs';
+import { correctRunCharge, reconcileRun, thumbnailRunFor, type JobFileReader, type RunTarget } from '@/integrations/runs';
 import { plateFor, readSliceInfo, SLICE_INFO } from '@/integrations/threemf';
+import { jobInclude, presentJob } from '@/services/jobs';
 import { removeWorkspaceUploads, storedPath } from '@/services/uploads';
 
 const SLICE = `<config>
@@ -273,11 +274,100 @@ describe('following a print', () => {
     expect(await prisma.job.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ status: 'completed', durationHours: 0.1 });
   });
 
+  it('charges a spool linked late, moves the charge when a link is corrected, and keeps what a member added', async () => {
+    await prisma.printerRun.updateMany({ where: { endedAt: null }, data: { endedAt: new Date(), outcome: 'unseen' } });
+    const { workspaceId } = target;
+    const { itemTypeId, unitId } = await prisma.item.findUniqueOrThrow({ where: { id: black.id } });
+    const item = (name: string) => prisma.item.create({ data: { workspaceId, itemTypeId, unitId, name, quantity: 500, unitCost: 0.02, fields: {} } });
+    const [right, glue] = [await item('PLA Black, the right one'), await item('Glue')];
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { workspaceId, externalId: `bambu:${printer.serial}:ams:0` } });
+    const link = (position: number, itemId: string | null) => prisma.slot.updateMany({ where: { subUnitId: unit.id, position }, data: { itemId } });
+    await link(2, null);
+    printer.state = 'RUNNING'; printer.job = { name: 'late', percent: 5, remainingMinutes: 60, layer: 5, totalLayers: 100 };
+    await step(file, T0 + 70 * HOUR);
+    const job = await prisma.job.findFirstOrThrow({ where: { name: 'late' }, include: jobInclude });
+    expect(presentJob(job)).toMatchObject({ printing: true, unlinked: [{ id: 3, grams: 9.2, trayKnown: true }] });
+
+    await prisma.jobUsage.create({ data: { jobId: job.id, itemId: glue.id, quantity: 3 } });
+    await link(1, right.id);
+    await correctRunCharge(prisma, () => bambuAdapter, { workspaceId, externalId: unit.externalId!, position: 1 }, black.id, right.id);
+    await link(2, white.id);
+    const before = { black: await stock(black.id), white: await stock(white.id) };
+    printer.state = 'FINISH';
+    await step(file, T0 + 71 * HOUR);
+    expect(await stock(black.id)).toBe(before.black);
+    expect(await stock(right.id)).toBeCloseTo(470.8);
+    expect(await stock(white.id)).toBeCloseTo(before.white - 9.2);
+    expect(await stock(glue.id)).toBe(497);
+    await link(1, black.id);
+  });
+
   it('never opens a record for a finished print left on the screen', async () => {
     await prisma.printerRun.updateMany({ where: { endedAt: null }, data: { endedAt: new Date(), outcome: 'unseen' } });
     const jobs = await prisma.job.count();
     printer.state = 'FINISH';
     await step(file, T0 + 20 * HOUR);
     expect(await prisma.job.count()).toBe(jobs);
+  });
+});
+
+describe('a print approved in Wrkbench', () => {
+  const approved = (id: string, jobId: string, grams: number, at: number) =>
+    prisma.printStart.create({ data: { id, jobId, printerLinkId: target.linkId, title: 'clip', filaments: [{ id: 1, material: 'PLA', colour: '#000000', grams, slot: '0:0' }], createdAt: new Date(at) } });
+  const begins = async (name: string, at: number) => {
+    printer.state = 'RUNNING'; printer.job = { name, percent: 0, remainingMinutes: 60, layer: 0, totalLayers: 100 };
+    await step(noFile, at);
+    return prisma.printerRun.findFirstOrThrow({ where: { endedAt: null } });
+  };
+  const ends = (at: number) => {
+    printer.state = 'FINISH'; printer.job!.percent = 100; printer.job!.layer = 100;
+    return step(noFile, at);
+  };
+
+  it('is charged to its own job once, whatever else is printed first and however often', async () => {
+    const at = T0 + 100 * HOUR;
+    const job = (name: string, status: string) => prisma.job.create({ data: { workspaceId: target.workspaceId, machineId: target.machineId, name, status, startedAt: status === 'planned' ? null : new Date(at) } });
+    const first = await job('Clip for the lid', 'in_progress');
+    const second = await job('other', 'planned');
+    const before = await stock(black.id);
+    await approved('start-1', first.id, 10, at);
+    await approved('start-2', second.id, 20, at + 1000);
+
+    // Someone starts another print at the printer first. Neither the newest started job nor the same name will do.
+    const stranger = await begins('other', at + 60_000);
+    expect([first.id, second.id]).not.toContain(stranger.jobId);
+    await ends(at + 120_000);
+    expect(await stock(black.id)).toBe(before);
+
+    for (const [id, jobId, left, minute] of [['start-1', first.id, 10, 3], ['start-2', second.id, 30, 5]] as const) {
+      const run = await begins('clip', at + minute * 60_000);
+      expect(run).toMatchObject({ jobId, usageSource: 'approval' });
+      expect((await prisma.printStart.findUniqueOrThrow({ where: { id } })).runId).toBe(run.id);
+      await ends(at + (minute + 1) * 60_000);
+      expect(await stock(black.id)).toBeCloseTo(before - left);
+    }
+    // With both used, the same file again is a print like any other.
+    expect(await begins('clip', at + 7 * 60_000)).toMatchObject({ usageSource: '' });
+    await ends(at + 8 * 60_000);
+    expect(await stock(black.id)).toBeCloseTo(before - 30);
+  });
+});
+
+describe('spools kept in pounds or ounces', () => {
+  it('gives up the grams the print used, in the spool\'s own unit', async () => {
+    const { workspaceId } = target;
+    const unit = (name: string, symbol: string) => prisma.unit.create({ data: { workspaceId, name, symbol } });
+    const [pounds, ounces] = [await unit('Pounds', 'lb'), await unit('Ounces', 'oz')];
+    await prisma.item.update({ where: { id: black.id }, data: { unitId: pounds.id, quantity: 2 } });
+    await prisma.item.update({ where: { id: white.id }, data: { unitId: ounces.id, quantity: 35 } });
+    const at = T0 + 1000 * HOUR;
+    printer.job = { name: 'us_bracket', percent: 0, remainingMinutes: 60, layer: 1, totalLayers: 100 };
+    printer.state = 'RUNNING';
+    await step(file, at);
+    printer.state = 'FINISH';
+    await step(file, at + HOUR);
+    // 29.2 g is 0.0644 lb and 9.2 g is 0.3245 oz.
+    expect(await stock(black.id)).toBeCloseTo(2 - 0.0644, 4);
+    expect(await stock(white.id)).toBeCloseTo(35 - 0.3245, 4);
   });
 });

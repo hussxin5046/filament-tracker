@@ -295,6 +295,58 @@ describe('tapping a tag on the display', () => {
     expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'Dry box', summary: 'Tapped Needs a tag to go into X1C next' } })).toBe(1);
   });
 
+  it('marks a spool for the printer when it is tapped on a reader with no screen', async () => {
+    // The reader has the printer beside it and a location too: the printer wins, and the spool is not moved.
+    const made = await app.call('POST', ws('/devices'), admin, { name: 'X1C reader', locationId: loc.bin });
+    await app.call('PATCH', ws(`/devices/${made.body!.id as string}`), admin, { machineId });
+    const code = (made.body!.pairing as { code: string }).code;
+    const reader = (await app.call('POST', '/device/pair', '', { code, model: 'esp32-reader+pn532', version: '0.5.1' })).body!.token as string;
+    const before = await prisma.item.findFirstOrThrow({ where: { workspaceId, name: 'Needs a tag' } });
+
+    const tapped = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(tapped.status).toBe(200);
+    expect(tapped.body).toMatchObject({ known: true, message: 'Put it into X1C in the next 2 minutes', item: { here: true } });
+    expect(Number(tapped.body?.expiresAt)).toBeGreaterThan(Date.now() + 100_000);
+    expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'X1C reader', summary: 'Tapped Needs a tag to go into X1C next' } })).toBe(1);
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: before.id } });
+    expect([after.locationId, after.outSince]).toEqual([before.locationId, before.outSince]);
+
+    // A display with a screen and the same printer still tags the spool in or out: marking it is a button there.
+    const onDisplay = await app.call('POST', '/device/tag/11223344/tap', token, {});
+    expect(String(onDisplay.body?.message)).toMatch(/^(Put away|Taken out)/);
+
+    // A spool already in that printer is not marked again: the next spool put in would be taken for it.
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { machineId }, include: { slots: { orderBy: { position: 'asc' } } } });
+    const held = unit.slots[0].itemId;
+    await prisma.slot.update({ where: { id: unit.slots[0].id }, data: { itemId: before.id } });
+    const again = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(again.body).toMatchObject({ message: 'Already in X1C', item: { here: true } });
+    expect(again.body?.expiresAt).toBeUndefined();
+    expect(await prisma.activityLog.count({ where: { workspaceId, userName: 'X1C reader', summary: { startsWith: 'Tapped' } } })).toBe(1);
+    await prisma.slot.update({ where: { id: unit.slots[0].id }, data: { itemId: held } });
+
+    // With changes switched off a tap only looks the spool up.
+    const readerPath = ws(`/devices/${made.body!.id as string}`);
+    await app.call('PATCH', readerPath, admin, { canWrite: false });
+    const lookedUp = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(lookedUp.status).toBe(200);
+    expect(lookedUp.body?.message).toBeUndefined();
+    await app.call('PATCH', readerPath, admin, { canWrite: true });
+
+    // A printer that is not reporting refuses the tap, though the reader has a location: nothing is moved.
+    const quiet = (await prisma.machine.create({ data: { workspaceId, name: 'Quiet one' } })).id;
+    await app.call('PATCH', readerPath, admin, { machineId: quiet });
+    const refused = await app.call('POST', '/device/tag/11223344/tap', reader, {});
+    expect(refused.status).toBe(409);
+    expect(String(refused.body?.error)).toContain('Quiet one is not reporting');
+    const still = await prisma.item.findUniqueOrThrow({ where: { id: before.id } });
+    expect(still.locationId).not.toBe(loc.bin);
+
+    // With no printer beside it the reader goes back to putting the spool away.
+    await app.call('PATCH', readerPath, admin, { machineId: null });
+    expect((await app.call('POST', '/device/tag/11223344/tap', reader, {})).body).toMatchObject({ message: expect.stringMatching(/^Put away in /) });
+  });
+
   it('shows the status of the printer beside it', async () => {
     // The simulated X1C is printing bracket_v3: 37 %, 94 minutes left, layer 112 of 300, AMS 1 slot 1 feeding.
     const { body } = await app.call('GET', '/device/overview', token);
@@ -326,10 +378,10 @@ describe('printer status for the display', () => {
   it('says when a printer is not connected or not reporting', () => {
     expect(displayPrinter('Laser', null)).toMatchObject({ name: 'Laser', state: 'Not connected', tone: 'off', trays: [] });
     const reading = { ...emptyReading(), phase: 'idle' as const };
-    const offline = displayPrinter('X1C', { ...reading, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'bridge_offline', asOf: 1, endsAt: null, thumbnailRunId: null });
+    const offline = displayPrinter('X1C', { ...reading, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'bridge_offline', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false, control: false, canAdjust: false, canApprove: false, start: null });
     expect(offline).toMatchObject({ state: 'Bridge offline', tone: 'off', progress: null });
     const fault = displayPrinter('X1C', {
-      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null,
+      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false, control: false, canAdjust: false, canApprove: false, start: null,
       print: { name: 'part', kind: 'print', progress: 50, layer: null, totalLayers: null, remainingMinutes: 45 },
       errors: [{ kind: 'hms', code: '0700_8011', severity: 'error', message: 'AMS filament ran out.', url: null }],
     });
@@ -338,7 +390,7 @@ describe('printer status for the display', () => {
 
   it('shows the nozzle printing now on a dual-nozzle printer', () => {
     const nozzle = { diameter: 0.4, type: null };
-    const live = { ...emptyReading(), phase: 'printing' as const, v: 1 as const, machineId: 'm', printerLinkId: 'l', connection: 'live' as const, asOf: 1, endsAt: null, thumbnailRunId: null };
+    const live = { ...emptyReading(), phase: 'printing' as const, v: 1 as const, machineId: 'm', printerLinkId: 'l', connection: 'live' as const, asOf: 1, endsAt: null, thumbnailRunId: null, camera: false, control: false, canAdjust: false, canApprove: false, start: null };
     const right = { label: 'Right nozzle', temp: { current: 30, target: 0 }, nozzle };
     const left = { label: 'Left nozzle', temp: { current: 219, target: 220 }, nozzle };
     const printing = displayPrinter('X2D', { ...live, extruders: [{ ...right, active: false }, { ...left, active: true }] });

@@ -3,7 +3,9 @@ import { crc32, deflateSync } from 'node:zlib';
 import type { DiscoveredPrinter, Doc, PrinterTestAck } from '@filament-tracker/protocol';
 import { simDocument, simFleet, simTray, type SimPrinter, type SimSpool } from '@filament-tracker/protocol/fixtures';
 import type { PrinterSession, SessionEvents } from './bambu';
+import { CameraError } from './camera';
 import { log } from './log';
+import { SIM_CAMERA } from './simCamera';
 
 /**
  * Pretend printers, for trying Wrkbench without hardware (`--simulate`).
@@ -93,6 +95,12 @@ export class Simulator {
     if (!entry) return { ok: false, code: 'unreachable' };
     if (accessCode !== SIM_ACCESS_CODE) return { ok: false, code: 'auth_failed' };
     return { ok: true, modelName: entry.printer.productName, firmware: entry.printer.firmware };
+  }
+
+  /** The printing printers have a camera with something to see; the others act like a camera switched off at the printer. */
+  async cameraPicture(serial: string): Promise<Uint8Array> {
+    if (!this.entries.get(serial)?.printer.job) throw new CameraError('no_camera');
+    return SIM_CAMERA[Math.floor(Date.now() / 2000) % SIM_CAMERA.length];
   }
 
   session(serial: string, accessCode: string | undefined, events: SessionEvents): PrinterSession {

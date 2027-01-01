@@ -5,14 +5,14 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Badge, EmptyState, ErrorNote, Figure, List, Loading, Meter, Muted, PageHeader, PageSkeleton, Row, RowDetail, SectionTitle, Tabs } from '@/components/ui/Display';
 import { Checkbox, FormGrid, NumberField, SelectField, TextAreaField, TextField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
-import { useAction } from '@/components/ui/Toast';
+import { useAction, useToast } from '@/components/ui/Toast';
 import { useMachineFocus } from '@/context/FocusContext';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems, type Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { formatDate, formatHours, formatNumber, formatQuantity, parseNumber, toDateInput } from '@/lib/format';
 import { describeDue, describeInterval } from '@/lib/status';
-import type { Item, MaintenanceData, MaintenanceLog, MaintenanceTask, ScheduleEntry } from '@/lib/types';
+import type { Item, MaintenanceData, MaintenanceLog, MaintenanceTask, ScheduleEntry, ServiceShortfall } from '@/lib/types';
 import styles from '@/pages/MaintenancePage.module.css';
 
 /** How far through its interval a task is, by the clock that is further along: days or hours of use. */
@@ -200,6 +200,7 @@ function ServiceHistory({ machineId }: { machineId: string | null }) {
 function CompleteDialog({ entry, catalog, items, onClose }: { entry: ScheduleEntry; catalog: Catalog; items: Item[]; onClose: () => void }) {
   const { wsPath } = useWorkspace();
   const { run, busy } = useAction();
+  const toast = useToast();
   const machine = catalog.machineById.get(entry.machineId);
   const [date, setDate] = useState(toDateInput(new Date()));
   const [hours, setHours] = useState(machine ? String(machine.usageHours) : '');
@@ -214,19 +215,27 @@ function CompleteDialog({ entry, catalog, items, onClose }: { entry: ScheduleEnt
 
   const save = async () => {
     const today = toDateInput(new Date());
+    let shortfalls: ServiceShortfall[] = [];
     const ok = await run(
-      () =>
-        api.post(wsPath(`/maintenance/tasks/${entry.taskId}/complete`)!, {
+      async () => {
+        const answer = await api.post<{ shortfalls?: ServiceShortfall[] }>(wsPath(`/maintenance/tasks/${entry.taskId}/complete`)!, {
           machineId: entry.machineId,
           // Today keeps the exact time; a back-dated service is logged at midday to stay on the right calendar day.
           performedAt: date && date !== today ? new Date(`${date}T12:00:00`).toISOString() : undefined,
           hoursAtService: parseNumber(hours) ?? undefined,
           notes,
           parts: parts.map((p) => ({ itemId: p.item.id, quantity: parseNumber(p.quantity) ?? 0 })).filter((p) => p.quantity > 0),
-        }),
-      'Service logged',
+        });
+        shortfalls = answer.shortfalls ?? [];
+      },
     );
-    if (ok) onClose();
+    if (!ok) return;
+    if (shortfalls.length) {
+      const amount = (itemId: string, quantity: number) => formatQuantity(quantity, catalog.unitById.get(items.find((i) => i.id === itemId)?.unitId ?? ''));
+      const short = shortfalls.map((s) => `${s.name}: ${amount(s.itemId, s.requested)} used, only ${amount(s.itemId, s.taken)} in stock`).join('. ');
+      toast(`Service logged, but stock ran short. ${short}. Check the stock count.`, 'danger');
+    } else toast('Service logged');
+    onClose();
   };
 
   return (

@@ -8,14 +8,15 @@ import { useScanHandler } from '@/components/scan/ScannerProvider';
 import { LoadIntoDialog } from '@/components/tags/LoadIntoDialog';
 import { TagDialog } from '@/components/tags/TagDialog';
 import { Button } from '@/components/ui/Button';
+import { SetAmount } from '@/components/items/AmountLeft';
 import { Badge, EmptyState, List, Loading, Muted, Row, SectionTitle } from '@/components/ui/Display';
-import { NumberField, SelectField, TextField } from '@/components/ui/Form';
+import { SelectField, TextField } from '@/components/ui/Form';
 import { useToast } from '@/components/ui/Toast';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { useStockChange } from '@/hooks/useUndo';
 import { api } from '@/lib/api';
-import { formatNumber, formatQuantity, isLow, itemPlace, locationPath, parseNumber } from '@/lib/format';
+import { formatNumber, formatQuantity, isLow, itemPlace, locationPath, shelfOf } from '@/lib/format';
 import { handheldItemPath, handheldLocationPath, readHandheldScan } from '@/lib/handheld';
 import { spoolFacts } from '@/lib/spoolMatch';
 import { refreshAll } from '@/lib/store';
@@ -59,7 +60,8 @@ export function HandheldHomePage() {
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
   const { items, loading } = useItems();
-  const { locations, unitById } = useCatalog();
+  const catalog = useCatalog();
+  const { locations, unitById } = catalog;
   const needle = query.trim().toLowerCase();
 
   const found = useMemo(() => {
@@ -100,7 +102,7 @@ export function HandheldHomePage() {
           {found.items.length ? (
             <List>
               {found.items.map((item) => (
-                <ItemRow key={item.id} item={item} subtitle={itemPlace(item, locations) || 'No location'} unit={item.unitId ? unitById.get(item.unitId) : undefined} />
+                <ItemRow key={item.id} item={item} subtitle={itemPlace(item, catalog)} unit={item.unitId ? unitById.get(item.unitId) : undefined} />
               ))}
             </List>
           ) : (
@@ -121,7 +123,7 @@ export function HandheldLocationsPage() {
   const { items } = useItems();
   const { locations, loading } = useCatalog();
   const top = locations.filter((location) => !location.parentId || !locations.some((other) => other.id === location.parentId)).sort(byName);
-  const count = (id: string) => items.filter((item) => item.locationId === id).length;
+  const count = (id: string) => items.filter((item) => shelfOf(item) === id).length;
 
   if (loading && !locations.length) return <Loading />;
   if (!locations.length) {
@@ -169,7 +171,6 @@ function HandheldItem({ item }: { item: Item }) {
   const { items } = useItems();
   const catalog = useCatalog();
   const { locations, unitById, typeById } = catalog;
-  const [exact, setExact] = useState('');
   const [tagging, setTagging] = useState(false);
   const [loadingInto, setLoadingInto] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -180,7 +181,7 @@ function HandheldItem({ item }: { item: Item }) {
   const isSpool = Boolean(spoolFacts(item, catalog).material);
 
   const moveTo = async (location: Location) => {
-    if (item.locationId === location.id) {
+    if (shelfOf(item) === location.id) {
       toast(`${item.name} is already in ${location.name}.`);
       setMoving(false);
       return;
@@ -214,15 +215,10 @@ function HandheldItem({ item }: { item: Item }) {
   const unit = item.unitId ? unitById.get(item.unitId) : undefined;
   const type = typeById.get(item.itemTypeId);
   const low = isLow(item);
-  const where = locationPath(item.locationId, locations);
+  const shelf = shelfOf(item);
   const sortedLocations = locations.map((location) => ({ location, path: locationPath(location.id, locations) })).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
 
   const adjust = (delta: number) => stock.change(item.id, { mode: 'delta', value: delta }, `${delta < 0 ? 'Used' : 'Added'} ${formatQuantity(Math.abs(delta), unit)}`);
-  const setTo = async () => {
-    const value = parseNumber(exact);
-    if (value === null || value < 0) return;
-    if (await stock.change(item.id, { mode: 'set', value, note: 'Counted / weighed' }, 'Stock level set')) setExact('');
-  };
 
   return (
     <div className={styles.page}>
@@ -231,22 +227,20 @@ function HandheldItem({ item }: { item: Item }) {
         <Muted>
           {[type?.name, item.sku].filter(Boolean).join(' · ')}
         </Muted>
-        {(low || item.slot || item.outSince) && (
+        {low && (
           <div className={styles.badges}>
-            {low && <Badge tone="danger">Low stock</Badge>}
-            {item.slot && <Badge tone="accent">{`${item.slot.subUnit.name}, slot ${item.slot.position}`}</Badge>}
-            {item.outSince && !item.slot && <Badge tone="info">On the move</Badge>}
+            <Badge tone="danger">Low stock</Badge>
           </div>
         )}
       </div>
 
-      {item.locationId ? (
-        <Link to={handheldLocationPath(item.locationId)} className={styles.where}>
-          <MapPin size={18} aria-hidden /> {where}
+      {shelf ? (
+        <Link to={handheldLocationPath(shelf)} className={styles.where}>
+          <MapPin size={18} aria-hidden /> {itemPlace(item, catalog)}
         </Link>
       ) : (
         <p className={styles.where}>
-          <MapPin size={18} aria-hidden /> {item.slot ? 'In a machine' : item.outSince ? 'On the move' : 'No location'}
+          <MapPin size={18} aria-hidden /> {itemPlace(item, catalog)}
         </p>
       )}
 
@@ -293,26 +287,7 @@ function HandheldItem({ item }: { item: Item }) {
                   </Button>
                 ))}
             </div>
-            <form
-              className={itemStyles.exact}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void setTo();
-              }}
-            >
-              <NumberField
-                label="Counted or weighed? Set the exact amount"
-                value={exact}
-                onChange={setExact}
-                suffix={unit?.symbol}
-                placeholder={String(item.quantity)}
-                data-scan="capture"
-                hint={canEdit ? undefined : 'Operators can only lower the amount. Ask an admin to add stock.'}
-              />
-              <Button type="submit" variant="primary" disabled={stock.busy || parseNumber(exact) === null}>
-                Set
-              </Button>
-            </form>
+            <SetAmount item={item} catalog={catalog} />
           </>
         )}
       </div>
@@ -386,7 +361,7 @@ export function HandheldLocationPage() {
     if (found.kind === 'location') return add(found.location.id === current.id ? `That is the label for ${current.name} itself. Scan the items to put here.` : 'That is a location label. Scan the items to put here.', 'danger');
     if (found.kind === 'several') return add(`${found.items.length} items have this code. Scan the item's own Wrkbench label.`, 'danger');
     const item = found.item;
-    if (item.locationId === current.id) return add(`${item.name} is already here.`);
+    if (shelfOf(item) === current.id) return add(`${item.name} is already here.`);
     try {
       await api.post(wsPath('/items/move')!, { itemIds: [item.id], locationId: current.id });
       refreshAll();
@@ -408,7 +383,7 @@ export function HandheldLocationPage() {
   }
 
   const children = locations.filter((location) => location.parentId === current.id).sort(byName);
-  const here = items.filter((item) => item.locationId === current.id).sort(byName);
+  const here = items.filter((item) => shelfOf(item) === current.id).sort(byName);
   const trail: Location[] = [];
   for (let cursor = current.parentId ? locationById.get(current.parentId) : undefined; cursor && !trail.includes(cursor); cursor = cursor.parentId ? locationById.get(cursor.parentId) : undefined) trail.unshift(cursor);
 

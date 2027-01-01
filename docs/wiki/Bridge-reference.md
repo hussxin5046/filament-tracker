@@ -7,8 +7,9 @@ The bridge is the small program that reads your printers and reports to Wrkbench
 - Connects to each printer you have added, on your own network, using that printer's access code.
 - Keeps one outgoing connection to Wrkbench and sends what the printers report.
 - Listens for printers announcing themselves, so they can be listed when you add one.
+- Only if you start it with `--camera`: sends pictures from a printer's camera while someone in the workspace is looking. See [See the camera](Connecting-printers.md#see-the-camera-optional).
 
-It cannot start, pause, stop or change a print, send G-code, update firmware or change a printer's settings: the program contains no code for any of that. It only connects to private network addresses (`10.x`, `172.16` to `172.31`, `192.168.x`) on the printer's own port, whatever the server asks.
+It cannot start, pause, stop or change a print, send G-code, update firmware or change a printer's settings: the program contains no code for any of that. It only connects to printers at private network addresses (`10.x`, `172.16` to `172.31`, `192.168.x`) on the printer's own ports, whatever the server asks. When a print is announced, it also downloads that print's sliced file from the `https` address the printer gives, to read what the print uses. Without `--camera` it never connects to a camera, even if the server asks.
 
 ## Where its settings are
 
@@ -28,6 +29,7 @@ It holds the server address, the bridge's own token, and each printer's access c
 | --- | --- |
 | `wrkbench-bridge --server <address> --pair <code>` | First run: pair with a workspace and start |
 | `wrkbench-bridge` | Start, using stored settings |
+| `wrkbench-bridge --camera` | Start with the camera option on. It is not remembered: leave it out to start without |
 | `wrkbench-bridge status` | Show where the settings are, the server, and how many printers it holds |
 | `wrkbench-bridge record ...` | Save what one printer reports to a file (see below) |
 | `wrkbench-bridge --simulate` | Pretend printers, for trying Wrkbench without hardware. The first time, add `--server` and `--pair` as well (see below) |
@@ -36,7 +38,7 @@ It holds the server address, the bridge's own token, and each printer's access c
 
 From source, put `npm run bridge --` in front instead of `wrkbench-bridge`. In Docker, the options go after the image name.
 
-`WRKBENCH_SERVER` and `WRKBENCH_PAIR` can be used in place of `--server` and `--pair`.
+`WRKBENCH_SERVER` and `WRKBENCH_PAIR` can be used in place of `--server` and `--pair`, and `WRKBENCH_CAMERA=1` in place of `--camera`.
 
 ## Everyday tasks
 
@@ -69,6 +71,9 @@ From source, put `npm run bridge --` in front instead of `wrkbench-bridge`. In D
 | "A printer answered at that address, but with a different serial number" | The address belongs to another printer, or the serial number was mistyped |
 | Printer shows **Printer not reachable** later on | Printer off or asleep, or its address changed. If the address changed, set the new one under **Access code**. Giving printers a fixed address in your router avoids this |
 | "A different device answers at this address" in the bridge's output | The address now belongs to something else, so the bridge refuses to send the access code. Set the printer's current address under **Access code** |
+| "The printer's camera is not answering" | On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on the printer's screen. On an A1, check its camera settings. Check the printer itself shows as connected |
+| "The bridge was started without its camera option" | Start it again with `--camera` |
+| The camera needs ffmpeg | The bridge runs from source on a computer without ffmpeg. Install it, or use the Docker image, which includes it |
 | The AMS on screen does not match the printer | Please record what the printer reports (below) so the reading can be corrected |
 
 ## Recording what a printer reports

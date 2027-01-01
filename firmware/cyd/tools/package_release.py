@@ -30,6 +30,7 @@ BUILDS = [
     ("cyd-st7789", "cyd-28-st7789", '2.8 inch, ST7789 screen (USB-C)'),
     ("cyd-ili9341", "cyd-28-ili9341", '2.8 inch, ILI9341 screen'),
     ("cyd24-st7789", "cyd-24-st7789", '2.4 inch, ST7789 IPS screen'),
+    ("reader-esp32", "esp32-reader", 'Tag reader with no screen (ESP32 dev board)'),
 ]
 
 # Where each part goes in flash (min_spiffs.csv with the Arduino core's bootloader).

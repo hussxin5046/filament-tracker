@@ -50,6 +50,8 @@ export interface SimPrinter {
   hms?: Array<{ attr: number; code: number }>;
   /** Global tray index feeding now; 255 for none. */
   trayNow?: number;
+  /** With two nozzles: the tray in each, as feeder * 256 + tray. */
+  loaded?: Array<number | undefined>;
 }
 
 const NO_TAG = '0'.repeat(16);
@@ -91,6 +93,12 @@ export function simDocument(printer: SimPrinter): Doc {
     bed_temper: printer.state === 'RUNNING' ? 60 : 24,
     bed_target_temper: printer.state === 'RUNNING' ? 60 : 0,
     chamber_temper: 31,
+    spd_lvl: 2,
+    lights_report: [{ node: 'chamber_light', mode: 'on' }],
+    home_flag: 7,
+    cooling_fan_speed: printer.state === 'RUNNING' ? '15' : '0',
+    big_fan1_speed: '0',
+    big_fan2_speed: '0',
     wifi_signal: '-48dBm',
     print_error: 0,
     hms: printer.hms ?? [],
@@ -113,7 +121,7 @@ export function simDocument(printer: SimPrinter): Doc {
     print.device = {
       extruder: {
         state: printer.nozzles.length,
-        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: 0xffff })),
+        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: printer.loaded?.[index] ?? 0xffff, info: printer.loaded?.[index] === undefined ? 0 : 2 })),
       },
       nozzle: { info: printer.nozzles.map((nozzle, index) => ({ id: index, diameter: nozzle.diameter, type: nozzle.type })) },
     };
@@ -173,7 +181,7 @@ export function simFleet(): SimPrinter[] {
       ] }],
       external: [null],
       state: 'FAILED',
-      hms: [{ attr: 0x07008011, code: 0x00020002 }],
+      hms: [{ attr: 0x07002000, code: 0x00020002 }],
     },
     {
       serial: '09400A000000004', modelCode: 'O1D', productName: 'H2D', name: 'H2D Sim', firmware: '01.02.00.00',

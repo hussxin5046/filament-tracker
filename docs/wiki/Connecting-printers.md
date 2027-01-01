@@ -2,7 +2,7 @@
 
 Wrkbench can read Bambu Lab printers: every AMS and what is in each slot, how much filament is left on tagged spools, humidity and drying, nozzle, print progress and error codes.
 
-It only reads. Nothing here can start, stop or change a print, and the printer stays set up exactly as it is now: cloud mode, Bambu Studio and Bambu Handy all keep working. You do not need LAN-only mode or Developer Mode.
+The bridge only reads. It cannot start, stop or change a print, and the printer stays set up exactly as it is now: cloud mode, Bambu Studio and Bambu Handy all keep working. You do not need LAN-only mode or Developer Mode.
 
 New to the words used here (bridge, AMS, access code)? See the [Glossary](Glossary.md).
 
@@ -19,7 +19,7 @@ printer  <-- your network -->  bridge  -- outgoing connection -->  Wrkbench  -->
 You need:
 
 - **An admin or owner account** in the workspace. (Guest sessions cannot add a bridge.)
-- **A computer for the bridge** that is always on and on the same network as the printers: a Raspberry Pi, a mini PC, a NAS, or a desktop that stays on. It needs either Docker, or Node.js 22.9 or newer.
+- **A computer for the bridge** that is always on and on the same network as the printers: a Raspberry Pi, a mini PC, a NAS, or a desktop that stays on. It needs either Docker, or Node.js 22.12 or newer.
 - **Each printer's access code.** On the printer's screen: **Settings**, then **Network** (on some models **Settings**, **General**, **LAN Only Mode**). It is 8 characters. You do not have to switch LAN Only Mode on; you only need to read the code.
 - If printers are not found automatically, each printer's **address** (same Network screen, for example `192.168.1.50`) and **serial number** (**Settings**, then **Device**).
 
@@ -35,9 +35,9 @@ The bridge now appears as **Not set up**, with a command to copy. The command co
 
 ## Step 2: run the command on the bridge computer
 
-Pick whichever fits the computer. On a Mac or Windows PC use the second option: Docker there cannot see printers on your network.
+Pick whichever fits the computer. Docker on a Mac or Windows PC cannot find printers by itself: leave out `--network host` and add them by address (step 4, "by hand"), or use the second option.
 
-**With Docker (recommended).** Paste the first command into a terminal on the bridge computer. It looks like this (always copy the one Wrkbench shows, which has your own address, code and image):
+**With Docker (recommended).** Paste the first command into a terminal on the bridge computer. Always copy the one Wrkbench shows, which has your own address, code and image, all on one line. On a Mac or Windows PC, delete `--network host` from it before you press Enter. It looks like this, split over three lines here to fit:
 
 ```
 docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
@@ -46,12 +46,12 @@ docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
 ```
 
 - `--restart unless-stopped` starts it again after a reboot.
-- `--network host` lets it hear printers announce themselves. Without it, add printers by address (step 3, "by hand").
+- `--network host` lets it hear printers announce themselves. Without it, add printers by address (step 4, "by hand").
 - `-v wrkbench-bridge:/data` keeps its settings through updates. Do not leave it out.
 
 If the image has not been published yet, build it once from a copy of the repository: `docker build -f bridge/Dockerfile -t wrkbench-bridge .` and use `wrkbench-bridge` as the image name in the command.
 
-**Without Docker.** On a computer with Node.js 22.9 or newer and a copy of the repository:
+**Without Docker.** On a computer with Node.js 22.12 or newer and a copy of the repository:
 
 ```
 npm install
@@ -90,19 +90,52 @@ Repeat for each printer.
 
 Open **Machines**. The printer's card now shows:
 
-- a grey panel with what it is doing: state, the print's name and progress, time left, nozzle size and type (on a two-nozzle printer, the one printing now is marked **In use**), temperatures, and any error codes (each links to the maker's explanation);
+- a grey panel with what it is doing: state, the print's name and progress, time left, and any error codes (each links to the maker's explanation). Some printers report numbers the maker has never explained, even when nothing is wrong. Wrkbench leaves those out unless the printer marks them as fatal;
+- a button that opens the rest: temperatures, and each nozzle's size and type (on a two-nozzle printer, the one printing now is marked **In use**). The button is called **Temperatures**, **Camera and temperatures**, **Controls** or **Controls and camera**, depending on what you have set up;
 - its AMS units as attached hardware, marked "read from the printer", with humidity and temperature;
 - each slot showing what the printer sees in that tray.
 
 ![A connected printer's card: live status, then each AMS and its slots](images/machine-card.png)
 
-Slots that say **Not linked to stock** hold a spool Wrkbench cannot yet tie to an item. Linking them is one tap each: see [AMS and spools](AMS-and-spools.md).
+Slots that say **Link to stock** hold a spool Wrkbench cannot yet tie to an item. Linking them is one tap each: see [AMS and spools](AMS-and-spools.md).
+
+## See the camera (optional)
+
+Wrkbench can show what a printer's own camera sees, with a new picture about every two seconds. It is **off until you switch it on in two places**, because a camera can also see people and the room.
+
+> **This is new.** It has shown pictures from a real X2D. Other models have not been tried yet, and their steps below come from community descriptions.
+
+1. **On the printer.** On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on its screen. Community guides say this does not need LAN Only Mode, so Bambu Handy should keep working. On an A1, check that video is switched on in the camera settings. A P1P may have no camera fitted.
+2. **On the bridge computer.** This needs bridge version 0.4.0 or newer. Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume. On a Mac or Windows PC leave out `--network host`, or the bridge may not reach the printers:
+
+   ```
+   docker pull ghcr.io/hussxin5046/wrkbench-bridge:latest
+   docker rm -f wrkbench-bridge
+   docker run -d --name wrkbench-bridge --restart unless-stopped --network host -v wrkbench-bridge:/data ghcr.io/hussxin5046/wrkbench-bridge:latest --camera
+   ```
+
+   Without Docker: `npm run bridge -- --camera`. For an X1, P2S, H2 or X2 that computer also needs **ffmpeg** installed; the Docker image includes it.
+3. **In Wrkbench.** Open **Settings**, **Printers** and press **Switch camera on** beside the printer.
+
+Then open **Machines** and press **Controls and camera** on the printer's card. If you cannot use the controls, the button says **Camera and temperatures**.
+
+- **Who can see it:** everyone in the workspace, viewers included, while it is switched on. Guest sessions and people outside the workspace cannot.
+- **When pictures are sent:** only while someone has that window open. Close it, and the bridge lets go of the camera a few seconds later.
+- **Nothing is stored.** Pictures pass through Wrkbench on the way to you and are not kept.
+- **Data:** roughly 180 MB an hour for a printer being watched, if its pictures are about 100 kB each. People watching the same printer share one feed from your workshop.
+- **At most four cameras at a time** are read by one bridge.
+
+To stop, press **Switch camera off**. To be sure no picture can leave your network, start the bridge without its camera option.
+
+## Pause a print, switch the light or add sliced files (optional)
+
+The bridge only reads. To control a printer from Wrkbench, and have a place for sliced files you can print, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
 
 ## What is stored where
 
 - **The access code** passes through Wrkbench once, on its way to the bridge. It is kept only in the bridge's own settings file on the bridge computer. Wrkbench never stores it.
 - **Wrkbench stores** the printer's serial number, model, firmware version, address on your network, and its last reported status.
-- **The bridge** only connects to addresses on a private network, and cannot send a printer anything except "send me your status". It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
+- **The bridge** only connects to printers on a private network, and cannot send a printer anything except "send me your status". Its camera option adds pictures from the printer's camera, and no way to control anything. It also downloads a print's sliced file from the address the printer gives, to read what the print uses. It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
 
 ## Changing things later
 
@@ -117,4 +150,4 @@ Slots that say **Not linked to stock** hold a spool Wrkbench cannot yet tie to a
 
 - This reads the printer the same way community tools do, not through an official Bambu Lab interface. A printer firmware update can change or break it.
 - The reading was written from public notes on how the printers report, and has since been checked against recordings from a real X2D (with an AMS 2 Pro, an AMS HT and two outside spool holders) and a real H2D with a 40 W laser. Other models, and automatic discovery, are not yet confirmed on real hardware. If something on screen does not match the printer, the [record command](Bridge-reference.md#recording-what-a-printer-reports) captures what is needed to fix it.
-- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench only reads printers; sending a job to one is not built.
+- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench and the bridge only read printers. A separate program can control printers, from Wrkbench or through Claude: see [step 9 of Getting started](Getting-started.md#9-pause-lights-and-claude-optional) for what it needs and what you give up.

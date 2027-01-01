@@ -27,12 +27,17 @@ Useful fields:
 
 Give it **slots** if it holds material or tooling: a 4-spool feeder has 4 slots, an 8-tool changer has 8. Each slot can have one item from your inventory **loaded** in it.
 
+- Slots are drawn as they look on the bench: a box with its spools standing in it, in their own colours. The filament on a spool gets thinner as it is used, a dashed outline is an empty slot, and anything that is not a spool shows its category's icon. The name and amount are underneath, in red when it is low.
 - Tap a slot to load an item, change it, or unload it.
-- Unloading only frees the slot. It never changes how much is in stock.
+- Unloading frees the slot, and the spool is then **On the move** until you put it away. It never changes how much is in stock.
 - One item can only be in one slot at a time. Loading it somewhere else moves it.
 - **Readings** (humidity, temperature, pressure) and a **Status note** (for example "Drying at 65 °C, 3 h left") are there for anything you want to see at a glance.
 
 Connected Bambu Lab printers fill in their AMS units and slots by themselves. See [AMS and spools](AMS-and-spools.md).
+
+## Sliced files
+
+If [printer control](Printer-control-in-Docker.md#sliced-files-from-wrkbench) is connected, **Sliced files** at the top of this screen lists the files waiting in your workshop, with a picture, the time and the filament each needs. Operators, admins and owners can add one there.
 
 ## A machine's own page
 

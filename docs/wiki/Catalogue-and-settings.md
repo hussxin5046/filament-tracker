@@ -37,9 +37,13 @@ Found under **Settings**, **Lists**. Where you buy from, with an optional websit
 
 ## Workspace
 
-The workspace's name, description, **Currency** and **Target margin**. Only an owner can change these.
+The workspace's name, description, **Currency**, **Default filament price** and **Target margin**. Only an owner can change these.
+
+**Default filament price** is what a kilogram of filament usually costs you. Jobs use it to estimate the cost of any spool that has no price of its own. Leave it empty and those spools show **No price set** instead. See [what a job costs](Jobs-and-queue.md#finish-a-job).
 
 **Target margin** is the share of a project's price you want left as profit, from 0 to 95%. It starts at 40%. Wrkbench uses it to recommend a price for any project that has none yet. See [Projects](Jobs-and-queue.md#projects).
+
+**Currency** can only change while the workspace holds no prices or costs. After that, every amount stays in the currency it was entered in. To work in another currency, create another workspace.
 
 **Leave or delete** is also here. See [Members and roles](Members-and-roles.md#leave-a-workspace).
 
@@ -89,8 +93,8 @@ A hidden page is only out of the navigation. It still opens from a link, a bookm
 **Settings**, **Your account**:
 
 - **Daily report**: untick **Open the daily report on my first visit each day** to stop it opening by itself. See [the daily report](Dashboard-and-reports.md#daily-report).
-- **Change password**. The new one needs at least 12 characters; see [Choosing a password](Getting-started.md#choosing-a-password). This signs you out everywhere else.
-- **Passkeys**: add, rename and remove the passkeys that sign you in with your fingerprint, face or screen lock. See [Passkeys](Getting-started.md#passkeys).
+- **Change password**. The new one needs at least 12 characters; see [Choosing a password](Signing-in.md#choosing-a-password). This signs you out everywhere else.
+- **Passkeys**: add, rename and remove the passkeys that sign you in with your fingerprint, face or screen lock. See [Passkeys](Signing-in.md#passkeys).
 - **Other devices**: sign out every device except this one, for example after using a shared computer.
 - **Delete account**: removes your account and every workspace that only you belong to. Workspaces you share stay with the other members. If you are the only owner of a shared workspace, make someone else an owner first.
 

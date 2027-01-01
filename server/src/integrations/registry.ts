@@ -1,4 +1,4 @@
-import { applyMergePatch, deepEqual, type CodeState, type Doc, type LinkStatus, type PrinterReport, type PrinterStatus, type ReportAck } from '@filament-tracker/protocol';
+import { applyMergePatch, deepEqual, type CodeState, type ControlStart, type Doc, type LinkStatus, type PrinterReport, type PrinterStatus, type ReportAck } from '@filament-tracker/protocol';
 import { prisma, type Json } from '@/db';
 import { syncFeeders, type PendingOutcome } from '@/integrations/amsSync';
 import { reconcileRun, thumbnailRunFor, type JobFileReader } from '@/integrations/runs';
@@ -39,6 +39,7 @@ interface Entry {
   codeState: CodeState;
   modelName: string;
   firmware: string;
+  cameraOn: boolean;
   /** Changed since it was last saved. */
   dirty: boolean;
   emitTimer: ReturnType<typeof setTimeout> | null;
@@ -99,7 +100,32 @@ function connectionOf(entry: Entry): PrinterConnection {
   return entry.reading ? 'printer_unreachable' : entry.link === 'connecting' || entry.link === null ? 'never_seen' : 'printer_unreachable';
 }
 
+interface Controlled {
+  serials: Set<string>;
+  canAdjust: boolean;
+  canApprove: boolean;
+}
+/** The serial numbers each workspace's printer control service may command, while it is connected, and the prints it is starting. */
+const controlled = new Map<string, Controlled & { starts: Map<string, ControlStart['start']> }>();
+
+/** The service connected, or went away (null): the buttons appear or go for everyone looking. */
+export function setControlled(workspaceId: string, service: Controlled | null): void {
+  if (service) controlled.set(workspaceId, { ...service, starts: new Map() });
+  else controlled.delete(workspaceId);
+  for (const entry of entries.values()) if (entry.workspaceId === workspaceId) emitSoon(entry);
+}
+
+/** How an approved start is getting on. The service tells it all again each time it connects. */
+export function setStart(workspaceId: string, { serial, start }: ControlStart): void {
+  const service = controlled.get(workspaceId);
+  if (!service?.serials.has(serial.toUpperCase())) return;
+  service.starts.set(serial.toUpperCase(), start);
+  for (const entry of entries.values()) if (entry.workspaceId === workspaceId && entry.serial.toUpperCase() === serial.toUpperCase()) emitSoon(entry);
+}
+
 function stateOf(entry: Entry): PrinterState {
+  const service = controlled.get(entry.workspaceId);
+  const control = service?.serials.has(entry.serial.toUpperCase()) ?? false;
   return {
     ...(entry.reading ?? emptyReading()),
     v: 1,
@@ -109,6 +135,11 @@ function stateOf(entry: Entry): PrinterState {
     asOf: entry.asOf,
     endsAt: entry.endsAt,
     thumbnailRunId: entry.reading?.print ? entry.thumbnailRunId : null,
+    camera: entry.cameraOn,
+    control,
+    canAdjust: control && service!.canAdjust,
+    canApprove: control && service!.canApprove,
+    start: (control && service!.starts.get(entry.serial.toUpperCase())) || null,
   };
 }
 
@@ -139,13 +170,14 @@ interface LinkRow {
   codeState: string;
   modelName: string;
   firmware: string;
+  cameraOn: boolean;
   lastState: unknown;
   machine: { name: string };
 }
 
 const linkSelect = {
   id: true, workspaceId: true, machineId: true, bridgeId: true, vendor: true, serial: true, codeState: true,
-  modelName: true, firmware: true, lastState: true, machine: { select: { name: true } },
+  modelName: true, firmware: true, cameraOn: true, lastState: true, machine: { select: { name: true } },
 } as const;
 
 interface Saved {
@@ -166,7 +198,7 @@ export function trackPrinter(link: LinkRow): void {
     endsAt: previous?.endsAt ?? saved?.endsAt ?? null,
     link: previous?.link ?? null,
     codeState: (link.codeState as CodeState) ?? 'ok',
-    modelName: link.modelName, firmware: link.firmware,
+    modelName: link.modelName, firmware: link.firmware, cameraOn: link.cameraOn,
     dirty: false, emitTimer: null, lastEmitAt: 0,
     syncedSignature: previous?.syncedSignature ?? null, lastSyncAt: previous?.lastSyncAt ?? 0, syncTimer: null,
     emptySince: previous?.emptySince ?? new Map(),
@@ -178,6 +210,14 @@ export function trackPrinter(link: LinkRow): void {
 export async function trackPrinterById(linkId: string): Promise<void> {
   const link = await prisma.printerLink.findUnique({ where: { id: linkId }, select: linkSelect });
   if (link) trackPrinter(link);
+}
+
+/** The camera was switched on or off: everyone looking sees it appear or go. */
+export function setCamera(linkId: string, on: boolean): void {
+  const entry = entries.get(linkId);
+  if (!entry) return;
+  entry.cameraOn = on;
+  emitSoon(entry);
 }
 
 export function forgetPrinter(linkId: string): void {
@@ -362,7 +402,7 @@ function followPrint(entry: Entry): void {
 
 function accept(entry: Entry, doc: Doc): void {
   entry.doc = doc;
-  const reading = entry.adapter.read(doc);
+  const reading = entry.adapter.read(doc, entry);
   const now = Date.now();
   const before = entry.reading;
   entry.reading = reading;

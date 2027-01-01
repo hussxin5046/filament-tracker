@@ -3,6 +3,7 @@
 **Using Wrkbench**
 
 - [Getting started](Getting-started.md)
+- [Signing in and account security](Signing-in.md)
 - [Inventory](Inventory.md)
 - [Locations](Locations.md)
 - [Labels and scanning](Labels-and-scanning.md)
@@ -23,6 +24,8 @@
 - [Location displays](Location-displays.md)
 - [Prints and filament use](Prints-and-filament-use.md)
 - [Bridge reference](Bridge-reference.md)
+- [Controlling printers with Claude (draft)](Controlling-printers.md)
+- [Printer control in Docker (draft)](Printer-control-in-Docker.md)
 
 **Running your own copy**
 
@@ -31,5 +34,6 @@
 
 **More**
 
+- [Patch notes](Patch-notes.md)
 - [Glossary](Glossary.md)
 - [Contributing](../../CONTRIBUTING.md)

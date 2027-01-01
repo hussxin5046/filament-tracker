@@ -7,7 +7,7 @@ import path from 'node:path';
  * The access codes exist nowhere else, so this file is written with owner-only permissions and never logged.
  */
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.1';
 
 export interface StoredPrinter {
   vendor: string;
@@ -17,6 +17,8 @@ export interface StoredPrinter {
   accessCode?: string;
   /** SHA-256 of the printer's certificate, taken the first time it connects. A different one later is not trusted. */
   fingerprint?: string;
+  /** The same for its camera, which may show a certificate of its own. */
+  cameraFingerprint?: string;
 }
 
 export interface BridgeConfigFile {

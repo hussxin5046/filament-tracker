@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Request, RequestHandler } from 'express';
 import { prisma, type Db } from '@/db';
-import { HttpError, notFound } from '@/http';
+import { HttpError, changesNothing, notFound } from '@/http';
 import { moveStock, round } from '@/services/stock';
 
 /**
@@ -81,10 +81,12 @@ const NOUNS: Record<string, string> = {
   projects: 'project',
   'job-requests': 'request',
   members: 'member',
+  invitations: 'invitation',
   queue: 'queue',
   'request-link': 'request link',
   bridges: 'bridge',
   printers: 'printer connection',
+  'printer-control': 'printer control',
   devices: 'display',
   reference: 'catalogue',
 };
@@ -127,6 +129,8 @@ const ACTIONS: Record<string, string> = {
   review: 'Reviewed',
   comments: 'Commented on',
   status: 'Changed status of',
+  pause: 'Paused',
+  light: 'Switched the light of',
 };
 
 function describe(method: string, segments: string[], name: string, body: Record<string, unknown> | undefined) {
@@ -180,7 +184,7 @@ async function describeMovements(ids: string[]): Promise<string> {
 
 /** Mounted on /workspaces/:wid after the guard. Reads are not logged. */
 export const recordActivity: RequestHandler = async (req, res, next) => {
-  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  if (req.method === 'GET' || req.method === 'HEAD' || changesNothing(req.path)) return next();
 
   const segments = req.path.split('/').filter(Boolean);
   let nameBefore = '';
@@ -219,8 +223,6 @@ async function write(req: Request, segments: string[], nameBefore: string, body:
   if (req.method === 'DELETE' && segments.length === 0) return null;
   // Undo writes its own entry.
   if (segments[0] === 'activity') return null;
-  // A question to the assistant changes nothing in the workshop, so it is not part of its history.
-  if (segments[0] === 'ai') return null;
   const name = nameBefore || String(body?.name ?? body?.title ?? '');
   const generic = describe(req.method, segments, name, body);
   const moved = await describeMovements(context.movementIds);
@@ -264,6 +266,8 @@ export async function undoActivity(db: Db, workspaceId: string, activityId: stri
   const movements = await db.stockMovement.findMany({ where: { id: { in: ids }, workspaceId } });
   if (movements.length === 0) throw new HttpError(409, 'The item this changed has been deleted');
   for (const movement of movements) {
+    const switched = await db.stockMovement.count({ where: { itemId: movement.itemId, reason: 'unit', createdAt: { gte: movement.createdAt } } });
+    if (switched) throw new HttpError(409, 'The unit of this item has changed since, so this cannot be undone. Set the amount by hand.');
     await moveStock(db, {
       workspaceId, itemId: movement.itemId, delta: -movement.delta, reason: 'undo',
       note: `Undo: ${entry.summary}`.slice(0, 300), userId,

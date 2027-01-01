@@ -149,10 +149,10 @@ It stops being on the move when:
 When a connected printer reports a spool newly put into an AMS slot or onto the outside spool holder, Wrkbench looks at the spools on the move:
 
 - **A Bambu Lab spool** is known by its tag, and is loaded into that slot.
-- **Any other spool** is described by the material and colour set on the printer's screen. If exactly one spool on the move fits, it is loaded into that slot. If the printer reads a tag on it that Wrkbench has not seen, the spool gets that tag.
+- **Any other spool** is described by the material and colour set on the printer's screen. If exactly one spool taken out of a location fits, it is loaded into that slot. If the printer reads a tag on it that Wrkbench has not seen, the spool gets that tag.
 - **If two or more spools on the move fit** (two black PLA spools out at once), Wrkbench loads neither and says so in the activity log. Choose the spool in the slot yourself: see [AMS and spools](AMS-and-spools.md#linking-a-spool-the-one-tap).
 
-A spool taken out of a printer that has no location is on the move again, until it is tapped in at a display. This only happens in workspaces where a display has a tag reader.
+A spool that comes out of a printer is on the move again, until it is tapped in at a display or put away by hand. It is not matched to a printer by itself: what goes into the slot next is more likely its replacement. To move a spool from one printer straight to another, use **Next into** or choose it in the slot.
 
 ### Tags Wrkbench does not know
 
@@ -184,6 +184,86 @@ To write a sticker that is already linked (one linked before displays could writ
 
 A spool that carries the printer's own tag cannot be given a sticker from the display, so the printer keeps recognising it.
 
+## A tag reader with no screen
+
+Where a screen is not needed, beside a machine say, a plain ESP32 board and a tag reader do the tagging in and out on their own. Wrkbench treats it as a display: it is added, updated and removed in **Settings**, **Displays**, has a location and can have a **Printer beside it**, and counts towards the five a workspace can have. In place of the screen it answers with a light, and with a buzzer and a coloured status light if you fit them.
+
+### What to buy
+
+- **An ESP32 dev board** with an ESP32-WROOM-32 module, often sold as "ESP32 DevKit" (30 or 38 pins). Boards with a different chip, such as the ESP32-C3 or ESP32-S3, need firmware of their own and are not supported yet.
+- **A PN532 NFC module** set to **I2C**, as for a display, and four jumper wires.
+- **Optional, a buzzer**: a small passive piezo buzzer.
+- **Optional, a status light**: one WS2812 light (sold as "NeoPixel"), on its little round board.
+- A USB cable and a USB power supply.
+
+### Wiring
+
+| Part | Its pin | ESP32 board |
+| --- | --- | --- |
+| Tag reader | VCC | 3V3 |
+| Tag reader | GND | GND |
+| Tag reader | SDA | GPIO 21 |
+| Tag reader | SCL | GPIO 22 |
+| Buzzer | + | GPIO 25 |
+| Buzzer | − | GND |
+| Status light | 5V (or VCC) | VIN (5V) |
+| Status light | GND | GND |
+| Status light | DIN (data in) | GPIO 4 |
+
+The board's own small light (on GPIO 2 on most boards) is used too, so the reader works with nothing but the tag reader fitted. A reader wired up after the board was powered is found within a few seconds.
+
+### Flashing and setting it up
+
+It has no screen to show a set-up network or to type a code on, so it is flashed and set up in one go, over USB:
+
+1. Plug the board into a computer and open Wrkbench in **Chrome or Edge**.
+2. In **Settings**, **Displays**, choose **Flash a new display**.
+3. For **Board** choose **Tag reader with no screen (ESP32 dev board)**. Give it a name, choose a location, and enter your Wi-Fi name and password. The location is where it puts spools away; a reader that goes beside a printer does not use it.
+4. Press **Connect, flash and set up**.
+
+Its card turns to **Connected** within a minute or two. To move it to another Wi-Fi or another workspace, or after it was removed in Settings, flash it again the same way.
+
+Then, on its card, choose the **Printer beside it** if the reader sits at a printer. That decides what a tap does (below), and it is the printer a status light shows.
+
+### Using it
+
+Hold a spool to the reader, by its sticker or a Bambu Lab spool's own tag. What a tap does depends on whether a **Printer beside it** is chosen on the reader's card:
+
+- **At a printer** (a printer is chosen): the spool is marked as the next one going into that printer, the same as [scan, then insert](Spool-tags.md#scan-then-insert). Put it in within two minutes and Wrkbench loads it into the slot the printer reports. The spool is not moved to the reader's location, so the reader needs none. Tapping again starts the two minutes again. The printer has to be connected and reporting, or the tap is refused. A spool that is already in that printer is left as it is.
+- **At a shelf** (no printer is chosen): a tap does what it does on a display. A spool kept in the reader's location is taken out and is [on the move](#on-the-move); any other spool is put away in the reader's location. See [A tap tags the spool in or out](#a-tap-tags-the-spool-in-or-out).
+
+So a spool taken out at a shelf's display and carried to the printer is tapped on the printer's reader, then put in.
+
+| What happened | Buzzer | Light | Status light |
+| --- | --- | --- | --- |
+| The tag was read | A tick | | |
+| Put away here, or marked for the printer | Two notes going up | One long flash | Green |
+| Taken out | Two notes going down | Two flashes | White |
+| Nothing was changed | Three low notes | Three quick flashes | Red |
+
+Nothing is changed when Wrkbench does not know the tag, when **Allow changes from this display** is off, when the reader has neither a printer beside it nor a location, when the printer beside it is not reporting, or when Wrkbench cannot be reached. A Bambu Lab spool that is not in stock yet still leaves its notice in **Inventory**, where you sort it out.
+
+Between taps the lights show how the reader is doing:
+
+| Light | Status light | What it means |
+| --- | --- | --- |
+| Steady | The printer's colour (below) | Ready |
+| Quick blink | Dim white | Joining the Wi-Fi, waiting for Wrkbench, or installing firmware |
+| A short flash every two seconds | Purple | It cannot reach Wrkbench |
+| Two flashes, then a pause | Purple | The tag reader is not answering: check its wiring and its I2C switches |
+| Slow blink | Purple | It needs setting up: flash it again from Settings |
+| Flicker | White | Someone pressed **Where is it?** for a spool kept here. Tap that spool to take it out |
+
+### The status light and the printer
+
+While the reader is ready, the status light shows the **Printer beside it** in the colours a display uses for its dot: blue while it works, green when idle or finished, orange when paused or warning, red when it has stopped or reports a fault. It is a dim white when the printer is not reporting or no printer is chosen. It follows the printer within about 10 seconds.
+
+### What it cannot do
+
+There are no buttons, so it cannot link a new sticker to an item, write a sticker, or undo a tap: do these in Wrkbench or at a display. A reader with a printer beside it cannot put a spool away or take it out, and one without cannot mark a spool for a printer.
+
+A printable case for it is in the project's files, under hardware, reader-case.
+
 ## What the display can do
 
 A display has its own key, separate from any member's sign-in. With it, it can read the items, locations and amounts of its workspace. While **Allow changes** is on, it can also take a tapped spool out of its location or put it away there, take out the spool someone is looking for there, mark a spool for its printer and link tags to items kept in its location. It can also write a spool's sticker on its reader. It cannot change amounts, delete anything or reach any other part of Wrkbench. If a display is lost, **Remove** it in Settings and its key stops working at once.
@@ -210,5 +290,6 @@ A display has its own key, separate from any member's sign-in. With it, it can r
 - **Bambu Lab tags read on real hardware.** A new Bambu Lab spool that no printer had seen was read, showed **Not in stock yet**, and was sorted out from **Inventory**. Still to try: tap a spool the printer has already recognised, to check it is matched without help. Spools on the move and matching them to a printer were checked by sending Wrkbench what a display sends. If that spool shows **Not in stock yet**, the id on the tag is not the one the printer reports; link the tag to its spool once with **Sort it out** in **Inventory** and it is known from then on.
 - **Writing stickers works on a real display** with firmware 0.5.0: a new sticker linked to a spool on the display was written, and a Zebra TC56 read it back in Wrkbench. **Check for new firmware** and **Update to** brought that firmware to the display. Still to try: **Write sticker** on an older sticker, and pulling a sticker away part way through a write.
 - **Finding a spool has not been tried on a real display yet.** It was checked by sending Wrkbench what a display sends and reading what it would be told to show, and the firmware was built and its reading of that answer tested. Still to try on real hardware: how the lit row looks across a room, and touching it.
+- **The tag reader with no screen has not tagged a spool in or out on real hardware yet.** On an ESP32 dev board with a PN532 it starts, finds the tag reader, reads a sticker's id and refuses a bad set-up over USB. It has been set up from **Flash a new display** and has looked a tapped spool up in Wrkbench. Still to try on real hardware: marking a spool for a printer, tagging a spool in and out, a Bambu Lab spool's own tag, the buzzer and the status light.
 - The display asks for updates every 10 seconds; when nothing changed the answer is a few bytes.
 - On your own server, `DEVICES_ENABLED=false` switches displays off and `DEVICE_MAX_PER_WORKSPACE` changes the limit of five. See [Self-hosting](Self-hosting.md).

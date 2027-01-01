@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { CommandMenu } from '@/components/layout/CommandMenu';
 import { ConfirmEmailNotice } from '@/components/layout/ConfirmEmailNotice';
+import { InvitationsNotice } from '@/components/layout/InvitationsNotice';
 import { NAV_PAGES, type NavPage } from '@/components/layout/navPages';
 import { DailyReport, useDailyReport } from '@/components/report/DailyReport';
 import { ScanDialog } from '@/components/scan/ScanDialog';
@@ -269,6 +270,7 @@ export function AppShell() {
             </p>
           )}
           <ConfirmEmailNotice />
+          <InvitationsNotice />
           <Outlet />
         </div>
       </main>

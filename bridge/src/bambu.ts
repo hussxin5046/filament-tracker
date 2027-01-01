@@ -36,27 +36,28 @@ export interface PrinterSession {
   readJobFile(entries: string[]): Promise<JobFileEntries>;
 }
 
-/** The SHA-256 of the certificate presented at host:8883, without sending anything. */
-export function certificateFingerprint(host: string, timeoutMs = 8000): Promise<string> {
+/** An encrypted connection to host:8883, and the SHA-256 of the certificate it shows. Nothing has been sent yet. */
+function secureSocket(host: string, timeoutMs = 8000): Promise<{ socket: tls.TLSSocket; fingerprint: string }> {
   return new Promise((resolve, reject) => {
+    // The printer signs its own certificate; identity is checked by pinning its fingerprint instead.
     const socket = tls.connect({ host, port: PORT, rejectUnauthorized: false, timeout: timeoutMs }, () => {
       const fingerprint = socket.getPeerCertificate().fingerprint256;
-      socket.destroy();
-      if (fingerprint) resolve(fingerprint);
-      else reject(new Error('no certificate'));
+      if (!fingerprint) return socket.destroy(new Error('no certificate'));
+      socket.setTimeout(0);
+      socket.off('error', reject);
+      resolve({ socket, fingerprint });
     });
-    socket.on('timeout', () => socket.destroy(new Error('timeout')));
+    socket.once('timeout', () => socket.destroy(new Error('timeout')));
     socket.on('error', reject);
   });
 }
 
-function connect(host: string, accessCode: string): MqttClient {
-  return mqtt.connect(`mqtts://${host}:${PORT}`, {
+/** Sign in over a connection that is already open, so the access code goes to the very device that was checked. */
+function signIn(socket: tls.TLSSocket, accessCode: string): MqttClient {
+  return new mqtt.MqttClient(() => socket, {
     username: 'bblp',
     password: accessCode,
     clientId: `wrkbench-${randomBytes(6).toString('hex')}`,
-    // The printer signs its own certificate; identity is checked by pinning its fingerprint instead.
-    rejectUnauthorized: false,
     protocolVersion: 4,
     keepalive: 30,
     connectTimeout: 10_000,
@@ -133,11 +134,15 @@ export class BambuSession implements PrinterSession {
     this.attempts += 1;
     const backOff = Math.min(60_000, 5000 * this.attempts);
 
+    let socket: tls.TLSSocket;
     try {
-      const fingerprint = await certificateFingerprint(host);
+      const reached = await secureSocket(host);
+      const { fingerprint } = reached;
+      socket = reached.socket;
       if (!this.printer.fingerprint) this.events.onFingerprint(fingerprint);
       else if (this.printer.fingerprint !== fingerprint) {
         // Something else answers at this address now. Do not hand it the access code.
+        socket.destroy();
         log.warn(`${serial}: the device at ${host} is not the printer that was set up. Not connecting.`);
         this.events.onStatus('identity_changed', 'ok', 'A different device answers at this address');
         return this.again(5 * 60_000);
@@ -146,9 +151,9 @@ export class BambuSession implements PrinterSession {
       this.events.onStatus('unreachable', 'ok');
       return this.again(backOff);
     }
-    if (this.stopped) return;
+    if (this.stopped) return void socket.destroy();
 
-    const client = connect(host, accessCode);
+    const client = signIn(socket, accessCode);
     this.client = client;
     let refused = false;
 
@@ -197,9 +202,11 @@ export class BambuSession implements PrinterSession {
 }
 
 /** Try a printer once with a code, keep nothing. Used before a printer is linked, so mistakes show up straight away. */
-export function testBambu(host: string, serial: string, accessCode: string): Promise<PrinterTestAck> {
+export async function testBambu(host: string, serial: string, accessCode: string): Promise<PrinterTestAck> {
+  const reached = await secureSocket(host).catch(() => null);
+  if (!reached) return { ok: false, code: 'unreachable' };
   return new Promise((resolve) => {
-    const client = connect(host, accessCode);
+    const client = signIn(reached.socket, accessCode);
     let settled = false;
     let reported = false;
     let modelName: string | undefined;

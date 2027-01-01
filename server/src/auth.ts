@@ -35,6 +35,10 @@ const OPERATOR_WRITES: Array<[method: string, path: RegExp]> = [
   ['PUT', /^\/sub-units\/[^/]+\/slots\/\d+$/],
   ['PUT', /^\/printers\/by-machine\/[^/]+\/pending-spool$/], // "this spool goes in next"
   ['DELETE', /^\/printers\/by-machine\/[^/]+\/pending-spool$/],
+  ['PUT', /^\/printers\/[^/]+\/(pause|light|speed|fan|home|move|cool)$/], // straight away, through the printer control service
+  ['PUT', /^\/printers\/[^/]+\/(ask|approve)$/], // starting, stopping, heating and filament: the service checks their passkey itself
+  ['PUT', /^\/printer-control\/passkeys$/], // offering their own passkey, which its owner then trusts or not
+  ['PUT', /^\/printer-control\/(uploads(\/[^/]+)?|files\/[^/]+)$/], // adding a sliced file; nothing deletes or replaces one
   ['DELETE', /^\/unknown-tags\/[^/]+$/], // "that spool read at a display is not ours"
   ['POST', /^\/job-requests\/[^/]+\/comments$/],
   ['POST', /^\/job-requests\/[^/]+\/status$/],

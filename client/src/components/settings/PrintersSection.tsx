@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Copy, KeyRound, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
+import { Camera, CameraOff, Copy, KeyRound, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge, ErrorNote, Loading, Muted, SectionTitle } from '@/components/ui/Display';
 import { FormGrid, SelectField, TextField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction, useToast } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
+import { PrinterControlSection } from '@/components/settings/PrinterControlSection';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -60,6 +61,18 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
     if (ok) await run(() => api.delete(wsPath(`/printers/${link.id}`)!), 'Printer disconnected');
   };
 
+  const switchCamera = async (link: PrinterLink, bridge: Bridge) => {
+    const on = !link.cameraOn;
+    const ok =
+      !on ||
+      (await confirm({
+        title: `Show the camera of ${link.machine.name}?`,
+        message: `Everyone in this workspace will be able to see what its camera sees, including people in view of it. Pictures are sent only while someone is looking, and are not stored.${bridge.online && !bridge.camera ? ' The bridge must also be started with its camera option, which it was not.' : ''}`,
+        confirmLabel: 'Switch on',
+      }));
+    if (ok) await run(() => api.put(wsPath(`/printers/${link.id}/camera`)!, { on }), on ? 'Camera switched on' : 'Camera switched off');
+  };
+
   return (
     <>
       <SectionTitle
@@ -76,7 +89,7 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
       <Muted>
         Wrkbench can read your Bambu Lab printers: what is in each AMS slot, how much is left, nozzle, progress and error codes. A small program,
         the bridge, runs on a computer that is always on and on the same network as the printers (a Raspberry Pi, a mini PC, a NAS). It only
-        reads. It cannot start, stop or change a print, and the printers stay exactly as they are set up now, Bambu Handy included.
+        reads, and shows a printer's camera only if you switch that on. The bridge cannot start, stop or change a print, and the printers stay exactly as they are set up now, Bambu Handy included.
       </Muted>
 
       {bridges.data.length === 0 && (
@@ -113,14 +126,18 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
             {printers.length > 0 && (
               <div className={styles.members}>
                 {printers.map((link) => (
-                  <div key={link.id} className={styles.member}>
+                  <div key={link.id} className={`${styles.member} ${styles.printer}`}>
                     <div className={styles.memberText}>
                       <strong>{link.machine.name}</strong>
                       <Muted>{[link.modelName, link.serial, link.host, link.firmware && `firmware ${link.firmware}`].filter(Boolean).join(' · ')}</Muted>
+                      {link.cameraOn && bridge.online && !bridge.camera && <Muted>The camera is switched on here, but the bridge was started without its camera option.</Muted>}
                     </div>
                     {link.codeState !== 'ok' && <Badge tone="warn">{link.codeState === 'missing' ? 'Needs access code' : 'Access code refused'}</Badge>}
                     {canEdit && (
                       <>
+                        <Button size="sm" icon={link.cameraOn ? CameraOff : Camera} onClick={() => switchCamera(link, bridge)} disabled={busy}>
+                          {link.cameraOn ? 'Switch camera off' : 'Switch camera on'}
+                        </Button>
                         <Button size="sm" icon={KeyRound} onClick={() => setDialog({ kind: 'code', link })}>
                           Access code
                         </Button>
@@ -155,6 +172,8 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
         The printer's access code goes straight to the bridge and is kept only there, never on this server. Find it on the printer's screen
         under Settings, then Network (or LAN Only Mode).
       </Muted>
+
+      <PrinterControlSection />
 
       {dialog?.kind === 'bridge' && <BridgeForm onClose={() => setDialog(null)} onCreated={remember} />}
       {dialog?.kind === 'printer' && <PrinterSetup bridge={dialog.bridge} catalog={catalog} linked={links.data} onClose={() => setDialog(null)} />}

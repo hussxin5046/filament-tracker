@@ -44,6 +44,19 @@ describe('offering undo straight after a stock change', () => {
     expect(changed.headers.get('x-undo-activity')).toBeNull();
   });
 
+  it('refuses to undo across a change of unit, with or without a new amount, and does not offer to undo the change itself', async () => {
+    const [grams, kilos] = [await prisma.unit.create({ data: { workspaceId, name: 'Grams', symbol: 'g' } }), await prisma.unit.create({ data: { workspaceId, name: 'Kilograms', symbol: 'kg' } })];
+    for (const edit of [{ unitId: kilos.id, quantity: 0.43 }, { unitId: kilos.id }]) {
+      const item = await prisma.item.create({ data: { workspaceId, itemTypeId: typeId, name: 'Switched', quantity: 500, unitId: grams.id, fields: {} } });
+      const older = (await app.raw('POST', ws(`/items/${item.id}/adjust`), admin, { mode: 'set', value: 430 })).headers.get('x-undo-activity');
+      const switched = await app.raw('PATCH', ws(`/items/${item.id}`), admin, edit);
+      expect(switched.status).toBe(200);
+      expect(switched.headers.get('x-undo-activity')).toBeNull();
+      expect((await app.call('POST', ws(`/activity/${older}/undo`), admin)).status).toBe(409);
+      expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).quantity).toBe(edit.quantity ?? 430);
+    }
+  });
+
   it('does not offer it for a change that moved no stock', async () => {
     const renamed = await app.raw('PATCH', ws(`/items/${itemId}`), admin, { notes: 'Opened in March' });
     expect(renamed.status).toBe(200);

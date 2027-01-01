@@ -1,4 +1,5 @@
 import { prisma } from '@/db';
+import { endConnections } from '@/realtime';
 import { removeWorkspaceUploads } from '@/services/uploads';
 
 /**
@@ -16,7 +17,11 @@ export async function removeUsers(ids: string[]): Promise<void> {
     // Files sent with job requests live on disk, outside the database.
     await removeWorkspaceUploads(id);
   }
+  // Invitations are kept by address, not by account, so they do not go by themselves.
+  const leaving = await prisma.user.findMany({ where: { id: { in: ids } }, select: { email: true } });
+  await prisma.invitation.deleteMany({ where: { email: { in: leaving.map((user) => user.email) } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
+  ids.forEach(endConnections);
 }
 
 /** Names of shared workspaces that would be left without an owner if this user went away. */

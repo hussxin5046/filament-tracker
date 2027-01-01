@@ -5,6 +5,7 @@ import { prisma, type Json } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { describeActivity } from '@/services/activity';
 import { endFind, findItem } from '@/services/find';
+import { lastPaid } from '@/services/prices';
 import { assertInWorkspace, moveItems, moveStock, round, takeOut } from '@/services/stock';
 import { assignTag, TAG_PATTERN } from '@/services/tags';
 
@@ -59,6 +60,13 @@ const present = ({ compatibleMachines, ...item }: ItemRow) => ({
   compatibleMachineIds: compatibleMachines.map((m) => m.id),
 });
 
+/** "2026-04-03", and a day that exists. */
+function isCalendarDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
 /** Coerce and validate custom field values against the type's field definitions. Unknown keys are dropped. */
 export function normalizeFields(definitions: CustomField[], input: Record<string, FieldValue>): Record<string, FieldValue> {
   const output: Record<string, FieldValue> = {};
@@ -90,6 +98,11 @@ export function normalizeFields(definitions: CustomField[], input: Record<string
         if (!/^#[0-9a-f]{6}$/i.test(String(raw))) throw new HttpError(400, `${field.label} must be a colour like #1a2b3c`);
         output[field.key] = String(raw).toLowerCase();
         break;
+      case 'date':
+        // Anything else would be guessed at later: 03/04 is April in one country and March in another.
+        if (!isCalendarDate(String(raw))) throw new HttpError(400, `${field.label} must be a date written year-month-day, like 2026-04-03`);
+        output[field.key] = String(raw);
+        break;
       default:
         output[field.key] = String(raw).slice(0, 500);
     }
@@ -116,13 +129,18 @@ export function registerItemRoutes(router: Router): void {
     });
     const type = await prisma.itemType.findUniqueOrThrow({ where: { id: data.itemTypeId }, include: { fields: true } });
 
+    const unitId = data.unitId === undefined ? type.defaultUnitId : data.unitId;
+    const values = normalizeFields(type.fields, fields) as Json;
+
     const item = await prisma.$transaction(async (tx) => {
       const created = await tx.item.create({
         data: {
           ...data,
           workspaceId,
-          unitId: data.unitId === undefined ? type.defaultUnitId : data.unitId,
-          fields: normalizeFields(type.fields, fields) as Json,
+          unitId,
+          // Left out, a spool's price is what the last one like it cost.
+          unitCost: data.unitCost ?? (await lastPaid(tx, { itemTypeId: type.id, unitId, fields: values })),
+          fields: values,
           compatibleMachines: { connect: compatibleMachineIds.map((id) => ({ id })) },
         },
       });
@@ -169,10 +187,13 @@ export function registerItemRoutes(router: Router): void {
           ...(compatibleMachineIds ? { compatibleMachines: { set: compatibleMachineIds.map((machineId) => ({ id: machineId })) } } : {}),
         },
       });
+      // Put somewhere else by hand: it is there now, not in a machine.
+      if (data.locationId && data.locationId !== existing.locationId) await tx.slot.updateMany({ where: { itemId: id }, data: { itemId: null, source: 'manual' } });
       if (tagId !== undefined) await assignTag(tx, workspaceId, id, tagId);
       // Editing the quantity on the form is still a stock change and must be audited.
-      if (quantity !== undefined && quantity !== existing.quantity) {
-        await moveStock(tx, { workspaceId, itemId: id, delta: quantity - existing.quantity, reason: 'adjust', note: 'Edited on item form', userId: req.userId });
+      const newUnit = data.unitId !== undefined && data.unitId !== existing.unitId;
+      if (newUnit || (quantity !== undefined && quantity !== existing.quantity)) {
+        await moveStock(tx, { workspaceId, itemId: id, delta: (quantity ?? existing.quantity) - existing.quantity, reason: newUnit ? 'unit' : 'adjust', note: 'Edited on item form', userId: req.userId });
       }
       return tx.item.findUniqueOrThrow({ where: { id }, include: itemInclude });
     });
@@ -181,10 +202,10 @@ export function registerItemRoutes(router: Router): void {
 
   router.delete('/items/:id', async (req, res) => {
     const id = param(req, 'id');
-    const existing = await prisma.item.findFirst({ where: { id, workspaceId: req.workspaceId }, include: { _count: { select: { jobUsages: true } } } });
+    const existing = await prisma.item.findFirst({ where: { id, workspaceId: req.workspaceId }, include: { _count: { select: { jobUsages: true, maintenanceParts: true } } } });
     if (!existing) throw notFound('Item');
-    if (existing._count.jobUsages > 0) {
-      // Keep job history and costs intact: retire the item instead of erasing it.
+    if (existing._count.jobUsages > 0 || existing._count.maintenanceParts > 0) {
+      // Keep job history, costs and service records intact: retire the item instead of erasing it.
       await prisma.$transaction([
         prisma.slot.updateMany({ where: { itemId: id }, data: { itemId: null } }),
         prisma.item.update({ where: { id }, data: { archived: true } }),

@@ -15,9 +15,9 @@ const catalog = {
 const tray = (over: Partial<Detected>): Detected => ({ state: 'loaded', material: 'ABS', subType: null, colour: '#ffffff', colours: [], brand: null, tagId: null, remainingPercent: null, spoolWeightGrams: null, ...over });
 
 describe('filling in a new spool from what the printer reads', () => {
-  it('fills everything it can for a spool without a tag, assuming a usual full spool', () => {
+  it('fills everything it can for a spool without a tag, leaving how much is left to be asked', () => {
     expect(newSpoolFrom(tray({ nozzleTemp: [240, 270], diameter: 1.75 }), catalog, 'm1')).toEqual({
-      itemTypeId: 't1', unitId: 'g', name: 'ABS White', capacity: 1000, quantity: 1000, compatibleMachineIds: ['m1'], tagId: null,
+      itemTypeId: 't1', unitId: 'g', name: 'ABS White', capacity: 1000, compatibleMachineIds: ['m1'], tagId: null,
       fields: { material: 'ABS', colour: '#ffffff', colour_name: 'White', diameter: 1.75, nozzle_temp: '240-270' },
     });
   });
@@ -32,6 +32,8 @@ describe('filling in a new spool from what the printer reads', () => {
     expect(material({ material: 'PA-CF', subType: 'PAHT-CF' })).toBe('PA-CF');
     expect(material({ material: 'PLA-CF' })).toBe('PLA-CF');
     expect(material({ material: 'TPU' })).toBe('Other');
+    const plusFirst = { ...catalog, types: [{ ...catalog.types[0], fields: catalog.types[0].fields.map((field) => (field.key === 'material' ? { ...field, options: ['PLA+', 'PLA'] } : field)) }] } as Catalog;
+    expect(newSpoolFrom(tray({ material: 'PLA', subType: 'PLA Basic' }), plusFirst).fields?.material).toBe('PLA');
   });
   it('names colours plainly', () => {
     expect(['#000000', '#ffffff', '#c12e1f', '#1f6feb', '#0a2989', '#f5c518'].map(colourWord)).toEqual(['Black', 'White', 'Red', 'Blue', 'Dark blue', 'Yellow']);

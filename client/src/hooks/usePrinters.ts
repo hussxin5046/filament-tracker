@@ -22,5 +22,8 @@ export function usePrinterStates(): Map<string, PrinterState> {
 export function feederFor(subUnit: SubUnit, state: PrinterState | undefined): PrinterFeeder | undefined {
   if (!subUnit.externalId || !state) return undefined;
   const key = subUnit.externalId.split(':').slice(2).join(':');
-  return state.feeders.find((feeder) => feeder.key === key);
+  const feeder = state.feeders.find((candidate) => candidate.key === key);
+  // A printer that went quiet still has its last report: what was feeding then is not news about now.
+  if (!feeder || state.connection === 'live') return feeder;
+  return { ...feeder, trays: feeder.trays.map((tray) => ({ ...tray, active: false })) };
 }

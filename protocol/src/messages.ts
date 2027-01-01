@@ -153,6 +153,21 @@ export const jobReadAck = z.union([
 ]);
 export type JobReadAck = z.output<typeof jobReadAck>;
 
+/**
+ * Ask the bridge for the newest picture from a printer's own camera. Only sent to bridges that list the
+ * "camera.images" capability, which a bridge does only when the person running it switched the camera on there.
+ * The bridge connects to a camera when asked, and lets go when it has not been asked for a few seconds.
+ */
+export const cameraRead = z.object({ printerId: id });
+export type CameraRead = z.output<typeof cameraRead>;
+/** The same size limit as a plate picture, for the same reason. */
+export const CAMERA_IMAGE_MAX_BYTES = JOB_IMAGE_MAX_BYTES;
+export const isJpeg = (bytes: Uint8Array): boolean =>
+  bytes.byteLength > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff && bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9;
+const cameraImage = z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength <= CAMERA_IMAGE_MAX_BYTES && isJpeg(value));
+export const cameraReadAck = z.union([z.object({ ok: z.literal(true), image: cameraImage }), ackError]);
+export type CameraReadAck = z.output<typeof cameraReadAck>;
+
 // ---- Pairing (plain HTTPS, before the bridge has a token) -----------------------------
 
 export const pairRequest = z.object({
@@ -178,4 +193,6 @@ export interface ServerToBridgeEvents {
   'discovery.list': (payload: Record<string, never>, ack: (reply: DiscoveryAck) => void) => void;
   /** Only sent to bridges that list the "job.files" capability. */
   'job.read': (payload: JobRead, ack: (reply: JobReadAck) => void) => void;
+  /** Only sent to bridges that list the "camera.images" capability. */
+  'camera.read': (payload: CameraRead, ack: (reply: CameraReadAck) => void) => void;
 }

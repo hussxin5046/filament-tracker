@@ -11,7 +11,7 @@ import { isStickerTag } from '@/integrations/spoolMatch';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { describeActivity, logSystemActivity } from '@/services/activity';
-import { boardOf, buildFor, checkFirmwareNow, compareVersions, firmwareFile, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
+import { boardOf, buildFor, checkFirmwareNow, compareVersions, firmwareFile, hasNoScreen, latestFirmware, MIN_UPDATABLE, type FirmwareManifest } from '@/services/firmware';
 import { buildOverview, displayOnline as isOnline, displayPrinter, displayRow, forDisplay, itemSelect, locationTree, MAX_ROWS, POLL_SECONDS } from '@/services/deviceOverview';
 import { isSpoolKey, itemForKey, readTagKey, readUid, spoolKey, tagIdFor } from '@/services/deviceTags';
 import { endFind, findForDevice, isSought } from '@/services/find';
@@ -438,6 +438,9 @@ const tapInput = z.object({
  * this one) is taken out and is "on the move" until it is put away or a printer reports it loaded; any other is
  * put away here. Answers like the lookup above, with `message` saying what was done.
  *
+ * A reader with no screen that has a printer beside it marks the spool as the next one going into that printer
+ * instead, the same as `/insert`.
+ *
  * `:uid` is the chip's UID. With a Bambu Lab spool the display also sends the tag's data, and the spool is known
  * by the id read from it; every later call for that tag uses the key in the answer's `uid`.
  */
@@ -475,9 +478,30 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
 
   let tree = await locationTree(prisma, workspaceId);
   let message = '';
+  if (device.canWrite && hasNoScreen(device.model) && device.machineId && device.machine) {
+    // A reader with no screen beside a printer has no "Into the printer" button to press, so the tap is that
+    // button: the spool is the next one going into the printer, whatever location the reader was given.
+    // `here` is what the reader's light and tune go by: this tap counts as putting the spool in.
+    const shown = knownTag(device, key, item, tree);
+    const answer = { ...shown, item: { ...shown.item, here: true } };
+    // A spool already in this printer is left alone. Marked again, the next spool put in (after this one is
+    // lifted out, say) would be taken for it.
+    const loaded = await prisma.slot.findFirst({ where: { itemId: item.id, subUnit: { machineId: device.machineId } }, select: { id: true } });
+    if (loaded) {
+      res.json({ ...answer, message: `Already in ${forDisplay(device.machine.name)}` });
+      return;
+    }
+    // A printer that is not reporting refuses the tap, even when the reader has a location: putting the spool
+    // away there instead would stop it being matched to the printer once it is loaded.
+    const expiresAt = armPendingSpool(workspaceId, device.machineId, item);
+    if (expiresAt === null) throw new HttpError(409, `${device.machine.name} is not reporting right now, so Wrkbench cannot see a spool go in`);
+    await logChange(device, 'printer.pending', `Tapped ${item.name} to go into ${device.machine.name} next`, item.id);
+    res.json({ ...answer, expiresAt, message: `Put it into ${forDisplay(device.machine.name)} in the next 2 minutes` });
+    return;
+  }
   if (device.canWrite && device.locationId) {
     const place = tree.byId.get(device.locationId)?.name ?? 'this location';
-    const keptHere = item.locationId !== null && tree.subtree(device.locationId).includes(item.locationId);
+    const keptHere = !item.slot && item.locationId !== null && tree.subtree(device.locationId).includes(item.locationId);
     if (keptHere && !item.outSince) {
       // Taking out a spool nobody asked for, while the display is lit for another, is allowed, and said.
       const lit = isSought(workspaceId, item.id) ? null : await findForDevice(prisma, device);
@@ -485,7 +509,7 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
       endFind(workspaceId, item.id);
       message = lit ? `Taken out. Not the one asked for: ${forDisplay(lit.name, 30)}` : 'Taken out: on the move';
     } else {
-      await prisma.item.update({ where: { id: item.id }, data: { locationId: device.locationId, outSince: null } });
+      await moveItems(prisma, workspaceId, [item.id], device.locationId);
       await logChange(device, 'item.move', `Put ${item.name} away in ${place}`, item.id);
       message = `Put away in ${forDisplay(place, 40)}`;
     }
@@ -520,7 +544,7 @@ deviceRouter.get('/untagged', async (_req, res) => {
   }
   const tree = await locationTree(prisma, device.workspaceId);
   const items = await prisma.item.findMany({
-    where: { workspaceId: device.workspaceId, archived: false, tagId: null, locationId: { in: tree.subtree(device.locationId) } },
+    where: { workspaceId: device.workspaceId, archived: false, tagId: null, slot: null, locationId: { in: tree.subtree(device.locationId) } },
     select: itemSelect,
     orderBy: { name: 'asc' },
     take: MAX_ROWS,

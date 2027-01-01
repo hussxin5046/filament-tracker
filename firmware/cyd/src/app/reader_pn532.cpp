@@ -1,4 +1,5 @@
-// PN532 in I2C mode on the CYD's 4-pin connector CN1: 3.3V, GND, IO22 (SDA), IO27 (SCL).
+// PN532 in I2C mode. On a CYD it is on the 4-pin connector CN1: 3.3V, GND, IO22 (SDA), IO27 (SCL). Another
+// board sets its own pins with WB_SDA_PIN and WB_SCL_PIN (see platformio.ini).
 #include <Adafruit_PN532.h>
 #include <Arduino.h>
 #include <Wire.h>
@@ -15,7 +16,13 @@
 namespace reader {
 namespace {
 
-constexpr int SDA_PIN = 22, SCL_PIN = 27;
+#ifndef WB_SDA_PIN
+#define WB_SDA_PIN 22
+#endif
+#ifndef WB_SCL_PIN
+#define WB_SCL_PIN 27
+#endif
+constexpr int SDA_PIN = WB_SDA_PIN, SCL_PIN = WB_SCL_PIN;
 constexpr uint32_t SAME_TAG_MS = 3000;
 constexpr uint8_t NO_PIN = 255;  // IRQ and reset are not wired; the library then polls over I2C
 
@@ -170,10 +177,15 @@ bool begin() {
     Wire.end();
     return false;
   }
-  nfc = new Adafruit_PN532(NO_PIN, NO_PIN, &Wire);
-  if (!nfc->begin()) return false;
-  const uint32_t version = nfc->getFirmwareVersion();
-  if (!version) return false;
+  if (nfc) return true;
+  auto *found = new Adafruit_PN532(NO_PIN, NO_PIN, &Wire);
+  const uint32_t version = found->begin() ? found->getFirmwareVersion() : 0;
+  if (!version) {
+    // Something answered at that address but is not a working PN532: begin() may be tried again later.
+    delete found;
+    return false;
+  }
+  nfc = found;
   Serial.printf("Tag reader: PN5%02X firmware %u.%u\n", static_cast<unsigned>((version >> 24) & 0xFF), static_cast<unsigned>((version >> 16) & 0xFF),
                 static_cast<unsigned>((version >> 8) & 0xFF));
   nfc->SAMConfig();

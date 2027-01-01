@@ -83,6 +83,9 @@ export function compareVersions(a: string, b: string): number | null {
 /** The board part of what a display reports: "cyd-28-st7789+pn532" → "cyd-28-st7789". */
 export const boardOf = (model: string) => model.split('+')[0].trim();
 
+/** A tag reader with no screen: it has no buttons, so a tap has to do the whole job by itself. */
+export const hasNoScreen = (model: string) => boardOf(model).startsWith('esp32-reader');
+
 async function fetchWithTimeout(url: string, accept: string): Promise<Response> {
   return fetch(url, { headers: { Accept: accept, 'User-Agent': 'wrkbench-server' }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
 }

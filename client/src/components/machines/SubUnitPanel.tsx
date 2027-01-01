@@ -1,19 +1,11 @@
 import { Settings2 } from 'lucide-react';
 import { IconButton } from '@/components/ui/Button';
-import { StockMeter } from '@/components/items/StockMeter';
+import { UnitPicture, colourOf, slotViews } from '@/components/machines/UnitPicture';
 import { Badge, Figure, Muted, Swatch } from '@/components/ui/Display';
 import type { Catalog } from '@/hooks/useCatalog';
 import { formatQuantity, isLow, summarizeFields } from '@/lib/format';
-import { describeDetected } from '@/lib/spoolMatch';
 import type { Item, PrinterFeeder, Reading, Slot, SubUnit } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
-
-export function colourOf(item: Item | undefined, catalog: Catalog): string | null {
-  if (!item) return null;
-  const field = catalog.typeById.get(item.itemTypeId)?.fields.find((f) => f.fieldType === 'color');
-  const value = field ? item.fields[field.key] : null;
-  return typeof value === 'string' && value ? value : null;
-}
 
 /** "40 W", "256 mm", but "18%" and "65°C": symbols sit against the number, words get a space. */
 const withUnit = ({ value, unit }: Reading) => (unit ? (/^[\p{L}\d]/u.test(unit) ? `${value} ${unit}` : `${value}${unit}`) : value);
@@ -50,7 +42,15 @@ export function SlotSummary({ item, catalog }: { item: Item | undefined; catalog
   );
 }
 
+/** Choosing a slot by the printer's own number for it: "1:0" is the second AMS, first slot. */
+export interface SlotPicking {
+  picked: string | null;
+  onPick: (slot: string) => void;
+}
+
 interface SubUnitPanelProps {
+  /** Pressing a slot of an AMS picks it, in place of linking stock to it. */
+  picking?: SlotPicking;
   subUnit: SubUnit;
   catalog: Catalog;
   itemById: Map<string, Item>;
@@ -82,74 +82,43 @@ function dryingNote(feeder: PrinterFeeder): string {
   return `${what}, about ${left} left`;
 }
 
-export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = canEdit, onEdit, onSlot, feeder }: SubUnitPanelProps) {
+export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = canEdit, onEdit, onSlot, feeder, picking }: SubUnitPanelProps) {
+  const ams = picking && feeder?.key.startsWith('ams:') ? feeder.key.slice(4) : null;
+  const numberOf = (slot: Slot) => `${ams}:${slot.position - 1}`;
   const readings = feeder ? liveReadings(feeder) : subUnit.readings;
+  const note = feeder ? dryingNote(feeder) : subUnit.statusNote;
   return (
-    <section className={styles.subUnit}>
+    <section className={`${styles.subUnit} ${subUnit.slots.length ? '' : styles.subUnitPlain}`}>
       <header className={styles.subUnitHead}>
         <div className={styles.subUnitTitle}>
           <strong>{subUnit.name}</strong>
           {subUnit.kind && subUnit.kind !== subUnit.name && <Muted>{subUnit.kind}</Muted>}
           {subUnit.externalId && <Muted>read from the printer</Muted>}
         </div>
-        <ReadingBadges readings={readings} />
         {canEdit && <IconButton icon={Settings2} label={`Edit ${subUnit.name}`} size="sm" onClick={onEdit} />}
       </header>
-      {(feeder ? dryingNote(feeder) : subUnit.statusNote) && <Muted>{feeder ? dryingNote(feeder) : subUnit.statusNote}</Muted>}
-      {subUnit.slots.length > 0 && (
-        <div className={styles.slots}>
-          {subUnit.slots.map((slot) => {
-            const item = slot.itemId ? itemById.get(slot.itemId) : undefined;
-            const colour = colourOf(item, catalog);
-            const unit = item?.unitId ? catalog.unitById.get(item.unitId) : null;
-            // What the printer sees in this tray: live when there is a feeder, otherwise as last saved.
-            const tray = feeder?.trays.find((candidate) => candidate.position === slot.position);
-            const detected = tray ?? slot.detected;
-            const unknownSpool = !item && detected?.state === 'loaded';
-            const content = (
-              <>
-                <span className={styles.slotNumber}>{slot.label || slot.position}</span>
-                {item ? (
-                  <>
-                    <span className={styles.slotName}>
-                      {colour && <Swatch color={colour} size={14} />}
-                      {item.name}
-                    </span>
-                    <span className={styles.slotQty}>
-                      <Figure tone={isLow(item) && !item.capacity ? 'danger' : undefined}>{formatQuantity(item.quantity, unit)}</Figure>
-                    </span>
-                    {item.capacity ? <StockMeter item={item} compact /> : null}
-                  </>
-                ) : unknownSpool ? (
-                  <>
-                    <span className={styles.slotName}>
-                      {detected.colour && <Swatch color={detected.colour} size={14} />}
-                      {detected.subType ?? detected.material}
-                    </span>
-                    <span className={styles.slotHint}>{canLoad ? 'Not linked to stock. Tap to link.' : 'Not linked to stock'}</span>
-                  </>
-                ) : (
-                  <span className={styles.slotEmpty}>Empty</span>
-                )}
-              </>
-            );
-            const state = `${styles.slot} ${item ? '' : unknownSpool ? styles.slotUnknown : styles.slotIsEmpty} ${tray?.active ? styles.slotActive : ''}`;
-            const label = [
-              `Slot ${slot.label || slot.position}`,
-              item ? item.name : unknownSpool ? `${describeDetected(detected)}, not linked to stock` : 'empty',
-              tray?.active ? 'feeding now' : '',
-            ].filter(Boolean).join(', ');
-            return canLoad ? (
-              <button key={slot.id} type="button" className={state} aria-label={label} onClick={() => onSlot(slot)}>
-                {content}
-              </button>
-            ) : (
-              <div key={slot.id} className={state} aria-label={label}>
-                {content}
-              </div>
-            );
-          })}
+      {(readings.length > 0 || note) && (
+        <div className={styles.subUnitFacts}>
+          <ReadingBadges readings={readings} />
+          {note && <Muted>{note}</Muted>}
         </div>
+      )}
+      {subUnit.slots.length > 0 && (
+        <UnitPicture
+          subUnit={subUnit}
+          views={slotViews(subUnit, itemById, catalog, feeder)}
+          catalog={catalog}
+          onSlot={ams !== null ? (slot) => picking!.onPick(numberOf(slot)) : canLoad ? onSlot : undefined}
+          isPicked={ams !== null ? (slot) => picking!.picked === numberOf(slot) : undefined}
+          caption={({ item, detected, unlinked, feeding }) => (
+            <>
+              {item || unlinked ? <strong>{item ? item.name : (detected!.subType ?? detected!.material)}</strong> : <span className={styles.slotEmpty}>Empty</span>}
+              {item && <Figure tone={isLow(item) ? 'danger' : undefined}>{formatQuantity(item.quantity, item.unitId ? catalog.unitById.get(item.unitId) : null)}</Figure>}
+              {unlinked && <span className={canLoad ? styles.slotLink : styles.slotEmpty}>{canLoad ? 'Link to stock' : 'Not linked'}</span>}
+              {feeding && <span className={styles.slotFeeding}>Feeding</span>}
+            </>
+          )}
+        />
       )}
     </section>
   );

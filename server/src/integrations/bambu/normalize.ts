@@ -1,4 +1,5 @@
 import type { Doc } from '@filament-tracker/protocol';
+import { readAdjust } from '@/integrations/bambu/adjust';
 import { readHms, readPrintError } from '@/integrations/bambu/hms';
 import { bambuModelName } from '@/integrations/bambu/models';
 import { emptyReading, type Feeder, type PrinterAdapter, type PrinterError, type PrinterPhase, type PrinterReading, type Temp, type Tray } from '@/integrations/types';
@@ -55,11 +56,14 @@ const tagId = (value: unknown): string | null => {
 
 function readErrors(print: Doc, modelName: string | null): PrinterError[] {
   const errors: PrinterError[] = [];
-  for (const entry of list(print.hms).slice(0, 20)) {
+  for (const entry of list(print.hms)) {
+    // The limit counts what is shown, so hidden numbers cannot crowd out a real problem.
+    if (errors.length === 20) break;
     const attr = int(obj(entry)?.attr);
     const code = int(obj(entry)?.code);
     if (!attr || !code) continue;
-    errors.push(readHms(attr, code, modelName));
+    const error = readHms(attr, code, modelName);
+    if (error) errors.push(error);
   }
   const printError = readPrintError(int(print.print_error) ?? 0, modelName);
   if (printError) errors.push(printError);
@@ -243,12 +247,12 @@ function readExtruders(print: Doc): PrinterReading['extruders'] {
   return [{ label: 'Nozzle', temp: current === null ? null : { current, target: num(print.nozzle_target_temper) }, nozzle: { diameter, type }, active: true }];
 }
 
-export function readBambu(doc: Doc): PrinterReading {
+export function readBambu(doc: Doc, known?: { serial: string; modelName: string }): PrinterReading {
   const print = obj(doc.print);
   if (!print) return emptyReading();
   const info = obj(doc.info);
   const ota = list(info?.module).map(obj).find((entry) => text(entry?.name) === 'ota') ?? null;
-  const modelName = text(ota?.product_name, 40)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name, 40), text(ota?.sn, 40) ?? undefined) || null);
+  const modelName = text(ota?.product_name, 40)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name, 40), known?.serial ?? text(ota?.sn, 40) ?? undefined) || known?.modelName || null);
 
   const rawState = text(print.gcode_state, 20) ?? '';
   const phase = PHASES[rawState.toUpperCase()] ?? 'unknown';
@@ -298,6 +302,7 @@ export function readBambu(doc: Doc): PrinterReading {
     extruders: readExtruders(print),
     feeders,
     errors: readErrors(print, modelName),
+    adjust: readAdjust(print, modelName),
     wifiSignal: wifi ? Number(wifi[0]) : null,
     firmware: text(ota?.sw_ver, 40),
     modelName,

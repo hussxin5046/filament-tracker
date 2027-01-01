@@ -301,16 +301,45 @@ describe('a spool on the move goes into a printer', () => {
     expect((await itemNow(green.id)).outSince).toEqual(new Date(later + EMPTY_SETTLE_MS + 1));
   });
 
-  it('but one that has a place keeps it', async () => {
-    const shelved = await spool('PLA Pink', 'PLA', '#ff66aa', { outSince: new Date() });
-    printer.feeders[0].trays[3] = { type: 'PLA', color: 'ff66aa' };
-    const later = NOW + 20 * EMPTY_SETTLE_MS;
-    await sync(later);
-    expect((await slotAt('AMS 1', 4)).itemId).toBe(shelved.id);
-    await prisma.item.update({ where: { id: shelved.id }, data: { locationId: drawerB } });
-    printer.feeders[0].trays[3] = null;
-    await sync(later + 1);
-    await sync(later + EMPTY_SETTLE_MS + 2);
-    expect(await itemNow(shelved.id)).toMatchObject({ locationId: drawerB, outSince: null });
+  it('is in one place at a time: loading clears its shelf, unloading leaves it on the move, a new place unloads it', async () => {
+    const pink = await spool('PLA Pink', 'PLA', '#ff66aa', { locationId: drawerB });
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { workspaceId, name: 'AMS 1' } });
+    const put = (itemId: string | null) => app.call('PUT', ws(`/sub-units/${unit.id}/slots/4`), operator, { itemId });
+    await put(pink.id);
+    expect(await itemNow(pink.id)).toMatchObject({ locationId: null, outSince: null });
+    await put(null);
+    expect(await itemNow(pink.id)).toMatchObject({ locationId: null, outSince: expect.any(Date), outOf: 'AMS 1 slot 4' });
+    await put(pink.id);
+    await app.call('POST', ws('/items/move'), operator, { itemIds: [pink.id], locationId: drawerB });
+    expect((await slotAt('AMS 1', 4)).itemId).toBeNull();
+    expect(await itemNow(pink.id)).toMatchObject({ locationId: drawerB, outSince: null });
+  });
+
+  it('does not take the replacement for the finished spool that came out, and a tap at the shelf puts that one away', async () => {
+    const old = await spool('PLA Lilac', 'PLA', '#cc99ff', { tagId: 'NFC04DDEEFF001122', outSince: new Date() });
+    let now = NOW + 20 * EMPTY_SETTLE_MS;
+    const tray = (content: SimPrinter['feeders'][number]['trays'][number]) => { printer.feeders[0].trays[3] = content; };
+    tray({ type: 'PLA', color: 'cc99ff' });
+    await sync(now);
+    expect((await slotAt('AMS 1', 4)).itemId).toBe(old.id);
+    tray(null);
+    await sync(++now);
+    await sync((now += EMPTY_SETTLE_MS + 1));
+    tray({ type: 'PLA', color: 'cc99ff' });
+    await sync(++now);
+    expect((await slotAt('AMS 1', 4)).itemId).toBeNull();
+    expect((await tap('04DDEEFF001122')).body).toMatchObject({ message: 'Put away in Drawer A' });
+  });
+
+  it('asks before a link by hand takes a tag from something', async () => {
+    const tag = 'ABCDEF0123456789ABCDEF0123456789'; // PLA Blue has it, in AMS 2 slot 4
+    const stickered = await spool('PLA Navy', 'PLA', '#0000ff', { tagId: 'NFC04AABBCCDDEEFF' });
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { workspaceId, name: 'AMS 2' } });
+    const link = (extra: object) => app.call('PUT', ws(`/sub-units/${unit.id}/slots/4`), operator, { itemId: stickered.id, ...extra });
+    expect((await link({})).status).toBe(200);
+    expect((await slotAt('AMS 2', 4)).itemId).toBe(stickered.id);
+    expect((await itemNow(stickered.id)).tagId).toBe('NFC04AABBCCDDEEFF');
+    await link({ moveTag: true });
+    expect((await itemNow(stickered.id)).tagId).toBe(tag);
   });
 });

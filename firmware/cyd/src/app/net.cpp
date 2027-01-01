@@ -13,6 +13,8 @@
 #include <string.h>
 #include <time.h>
 
+#include <atomic>
+
 #include "certs.h"
 
 #ifndef WB_BOARD
@@ -25,11 +27,17 @@
 #define WB_PANEL "unknown"
 #endif
 
+// What the server records as the board, and matches firmware to. A CYD's is made from its size and panel; a
+// board with no screen names itself with WB_MODEL.
+#ifndef WB_MODEL
+#define WB_MODEL "cyd-" WB_BOARD "-" WB_PANEL
+#endif
+
 namespace net {
 namespace {
 
 store::Settings settings;
-bool readerPresent = false;
+std::atomic<bool> readerPresent{false};  // written by the screen's task when a reader turns up later
 QueueHandle_t commands;
 QueueHandle_t results;
 SemaphoreHandle_t lock;
@@ -194,7 +202,7 @@ void unauthorized() {
 void pair(const char *code) {
   setStatus(Phase::Pairing);
   char body[200];
-  snprintf(body, sizeof body, "{\"code\":\"%s\",\"model\":\"cyd-%s-%s%s\",\"version\":\"%s\"}", code, WB_BOARD, WB_PANEL, readerPresent ? "+pn532" : "", WB_VERSION);
+  snprintf(body, sizeof body, "{\"code\":\"%s\",\"model\":\"%s%s\",\"version\":\"%s\"}", code, WB_MODEL, readerPresent ? "+pn532" : "", WB_VERSION);
   settings.token[0] = '\0';
   const int status = request("POST", "/api/device/pair", body);
   if (status <= 0 || status >= 500 || status == 429) {
@@ -461,6 +469,11 @@ void task(void *) {
     const uint32_t wait = settings.token[0] && nextPoll > now ? nextPoll - now : (settings.token[0] ? 0 : 1000);
     Command command;
     if (xQueueReceive(commands, &command, pdMS_TO_TICKS(wait)) == pdTRUE) {
+      if (command.type == CommandType::Tap && millis() - command.at > TAP_FRESH_MS) {
+        // It waited too long (no Wi-Fi, or a slow request before it): the person has walked away by now.
+        post(ResultType::Tag, false, "That took too long. Tap again");
+        continue;
+      }
       switch (command.type) {
         case CommandType::Pair: pair(command.arg); nextPoll = 0; break;
         case CommandType::Browse:
@@ -505,7 +518,13 @@ void start(const store::Settings &initial, bool hasReader) {
   xTaskCreatePinnedToCore(task, "wb-net", 12288, nullptr, tskIDLE_PRIORITY, nullptr, 0);
 }
 
-void send(const Command &command) { xQueueSend(commands, &command, 0); }
+void setReader(bool hasReader) { readerPresent = hasReader; }
+
+void send(const Command &command) {
+  Command stamped = command;
+  stamped.at = millis();
+  xQueueSend(commands, &stamped, 0);
+}
 
 bool receive(Result &out) { return results && xQueueReceive(results, &out, 0) == pdTRUE; }
 

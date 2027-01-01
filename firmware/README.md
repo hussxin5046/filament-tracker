@@ -1,8 +1,9 @@
 # Wrkbench firmware
 
-Firmware for hardware of Wrkbench's own. For now there is one device: the **location display** in `cyd/`, a
-2.8" touch screen board fixed to a shelf, rack or dry box that shows what is stored there. How to buy one, set it
-up and use it is in the wiki: [Location displays](../docs/wiki/Location-displays.md).
+Firmware for hardware of Wrkbench's own, all of it in `cyd/`: the **location display**, a 2.8" touch screen board
+fixed to a shelf, rack or dry box that shows what is stored there, and the **tag reader with no screen**, a plain
+ESP32 dev board and a PN532 that tags spools in and out. How to buy, set up and use them is in the wiki:
+[Location displays](../docs/wiki/Location-displays.md).
 
 ## Building and flashing
 
@@ -34,6 +35,23 @@ and a tap on the bottom strip toggles colour inversion.
 - **Touch lands in the wrong place:** flash the bring-up env, note the raw readings at the four corners, and set
   `-DWB_TOUCH_X_MIN=… -DWB_TOUCH_X_MAX=… -DWB_TOUCH_Y_MIN=… -DWB_TOUCH_Y_MAX=…`.
 
+## The tag reader with no screen
+
+`pio run -e reader-esp32 -t upload` builds it for a classic ESP32 dev board (`esp32dev`, ESP32-WROOM-32). It is
+the display's `net`, `store` and `reader_pn532` with a start-up of its own in `src/station/`: `main` (set-up over
+USB only, taps, what each answer means) and `cue` (the board's light, the buzzer and the status light, as
+sequences that never block). The server sees it as a display whose model is `esp32-reader`.
+
+Its pins are build flags in `platformio.ini`: `WB_SDA_PIN` 21, `WB_SCL_PIN` 22, `WB_LED_PIN` 2, `WB_BUZZER_PIN` 25
+(a passive piezo, `-1` for none), `WB_LIGHT_PIN` 4 (WS2812 data, `-1` for none) and `WB_LIGHT_COUNT` (how many
+lights are in the row; they all show the same colour). It prints what it does over USB at 115200 baud, one line
+per tap, which is the way to see why a tap was refused.
+
+With no screen it cannot open the phone set-up page (its password is shown on the screen) or take a typed code,
+so the one line of JSON below is its only set-up, accepted at any time. A reader that is not found at start-up is
+looked for again every five seconds. `python tools/setup_usb.py COM4` sends that line without flashing: it asks for
+the Wi-Fi, the address and a set-up code from **Add display**, and works for displays too.
+
 ## Flashing from the browser
 
 **Settings → Displays → Flash a new display** writes the newest release's full image (`…-full.bin`, served by
@@ -62,7 +80,7 @@ you want the build checked first), then either:
 
 The **Display firmware** workflow (`.github/workflows/firmware.yml`) builds that version (it sets
 `WB_FIRMWARE_VERSION`, which `tools/version.py` turns into `WB_VERSION`), runs the tests, builds every board
-(`cyd-st7789`, `cyd-ili9341`, `cyd24-st7789`) and attaches `tools/package_release.py`'s output to the release,
+(`cyd-st7789`, `cyd-ili9341`, `cyd24-st7789`, `reader-esp32`) and attaches `tools/package_release.py`'s output to the release,
 making it first when the tag was pushed from a terminal: each board's app image (for updates over Wi-Fi), a full
 image written at offset 0 (for flashing a new board) and `firmware-manifest.json` describing them. It takes about
 five minutes; until every file is attached, servers keep offering the release before. A tag with a suffix
@@ -100,6 +118,7 @@ Every poll reports the running version as `fw=`.
 |---|---|
 | `cyd/platformio.ini` | Board, libraries (pinned) and the panel variants |
 | `cyd/src/app/` | The display: `main` (start-up), `display` (screen, touch, LVGL), `portal` (set-up page for a phone), `net` (server and firmware updates, on its own task), `ui` (screens), `store` (saved settings), `reader_pn532` (optional tag reader: reads tags, writes spool stickers) |
+| `cyd/src/station/` | The tag reader with no screen: `main` (start-up, taps) and `cue` (light, buzzer, status light) |
 | `cyd/src/bringup/` | Colour bars and touch test for a new board |
 | `cyd/lib/wb_core/` | Parsing and tidying with no Arduino code in it, so it is tested on a computer |
 | `cyd/lib/wb_bambu/` | The keys that unlock a Bambu Lab spool tag (SHA-256, HMAC and HKDF with no Arduino code), also tested on a computer |

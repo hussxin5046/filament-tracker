@@ -1,3 +1,4 @@
+import type { Catalog } from '@/hooks/useCatalog';
 import type { CustomField, FieldValue, Item, Location, Unit } from '@/lib/types';
 
 const DAY_MS = 86_400_000;
@@ -29,7 +30,10 @@ export function formatHours(hours: number): string {
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  // A date with no time is that day everywhere. Read as a moment it is midnight UTC, still the day before in the US.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(iso);
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 export function formatDateTime(iso: string): string {
@@ -53,12 +57,27 @@ export function toDateInput(date: Date): string {
   return local.toISOString().slice(0, 10);
 }
 
-/** Parse what someone typed into a numeric box. Accepts a decimal comma. Empty or invalid gives null. */
-export function parseNumber(text: string): number | null {
-  const cleaned = text.trim().replace(',', '.');
+const THOUSANDS = /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/;
+const groupsWithCommas = (locale?: string) => new Intl.NumberFormat(locale).formatToParts(1_000_000).some((part) => part.type === 'group' && part.value === ',');
+
+/**
+ * Parse what someone typed into a numeric box. "1,000" is a thousand where commas separate thousands (the UK and
+ * the US, for example); otherwise a comma is a decimal comma, so "1,5" is one and a half. Empty or invalid gives null.
+ */
+export function parseNumber(text: string, locale?: string): number | null {
+  const typed = text.trim();
+  const cleaned = THOUSANDS.test(typed) && (typed.includes('.') || groupsWithCommas(locale)) ? typed.replaceAll(',', '') : typed.replace(',', '.');
   if (cleaned === '') return null;
   const value = Number(cleaned);
   return Number.isFinite(value) ? value : null;
+}
+
+/** "1 h 34 min", "12 min", "under a minute". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
 /** "840 KB", "12.4 MB" */
@@ -111,14 +130,17 @@ export function locationPath(locationId: string | null, locations: Location[]): 
 /** Prefix for a machine unit (an AMS) used where a location id is expected, such as the inventory's Location filter. */
 export const UNIT_PLACE = 'unit:';
 
-/** Is the item kept somewhere: on a location, or loaded in a machine unit such as an AMS? */
-export function isPutAway(item: Pick<Item, 'locationId' | 'slot'>): boolean {
-  return Boolean(item.locationId || item.slot);
-}
+/** The location an item is kept in. Nothing while it is loaded in a machine or on the move: it is in one place at a time. */
+export const shelfOf = (item: Pick<Item, 'locationId' | 'outSince' | 'slot'>): string | null => (item.slot || item.outSince ? null : item.locationId);
 
-/** "AMS 1 · slot 2" for a loaded item, else its location path. Empty when it is in neither. */
-export function itemPlace(item: Pick<Item, 'locationId' | 'slot'>, locations: Location[]): string {
-  return item.slot ? `${item.slot.subUnit.name} · slot ${item.slot.position}` : locationPath(item.locationId, locations);
+/** Where an item is, in the same words on every screen: "X1C › AMS 1 › slot 2", "On the move", "Workshop › Rack" or "Not put away". */
+export function itemPlace(item: Pick<Item, 'locationId' | 'outSince' | 'slot'>, catalog: Pick<Catalog, 'locations' | 'machineById'>): string {
+  if (item.slot) {
+    const { subUnit, position } = item.slot;
+    return [subUnit.machineId ? catalog.machineById.get(subUnit.machineId)?.name : '', subUnit.name, `slot ${position}`].filter(Boolean).join(' › ');
+  }
+  if (item.outSince) return 'On the move';
+  return locationPath(item.locationId, catalog.locations) || 'Not put away';
 }
 
 /** A location and everything nested inside it, at any depth. */

@@ -18,7 +18,7 @@ model User {
   /// A try-it-out session without an email or password. Removed after a week unless it registers.
   isGuest      Boolean  @default(false)
   /// When the user proved the email address is theirs, by opening a link sent to it. Null until then.
-  /// An unconfirmed account works, but cannot be added to someone else's workspace.
+  /// An unconfirmed account works, but cannot join someone else's workspace.
   emailVerifiedAt DateTime?
   /// Two-step sign-in. The authenticator secret, encrypted with a key made from JWT_SECRET ("v1.<iv>.<tag>.<data>"),
   /// so a copy of the database alone gives nobody working codes. Set when set-up starts.
@@ -51,6 +51,7 @@ model User {
   recoveryCodes    RecoveryCode[]
   passkeys         Passkey[]
   aiUsage          AiUsage[]
+  invitationsSent  Invitation[]
 }
 
 /// A single-use code that signs in instead of the authenticator app, for a lost phone. Shown once, when two-step
@@ -114,6 +115,8 @@ model Workspace {
   currency    String   @default("GBP")
   /// Profit wanted on a project, as a percentage of its price. Used to recommend a price from its cost.
   targetMargin Float   @default(40)
+  /// Price of a kilogram of filament, for spools with no price of their own. 0 when not set.
+  filamentPrice Float  @default(0)
   /// Secret part of the public "request a job" link. Null while outside requests are switched off.
   requestToken String? @unique
   createdAt   DateTime @default(now())
@@ -121,6 +124,7 @@ model Workspace {
   jobRequests      JobRequest[]
   projects         Project[]
   members          Membership[]
+  invitations      Invitation[]
   units            Unit[]
   suppliers        Supplier[]
   locations        Location[]
@@ -134,11 +138,30 @@ model Workspace {
   stockMovements   StockMovement[]
   activities       ActivityLog[]
   bridges          Bridge[]
+  printerControl PrinterControl?
   printerLinks     PrinterLink[]
   devices          Device[]
   unknownTags      UnknownTag[]
   aiUsage          AiUsage[]
   aiSummaries      AiSummary[]
+}
+
+/// Someone asked to join a workspace. Kept by address, whether or not an account uses it, so the owner is never told
+/// which. Gone once accepted, declined or cancelled, and after 30 days.
+model Invitation {
+  id          String   @id @default(cuid())
+  workspaceId String
+  email       String
+  /// The role they get on accepting.
+  role        String
+  invitedById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User?     @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, email])
+  @@index([email])
 }
 
 /// One counted try at something that must not be guessed, such as a password. Kept here, not in memory, so a
@@ -291,6 +314,9 @@ model Item {
   tagId       String?
   /// Set while the spool is "on the move": tapped out at a location display's reader and not yet put away or loaded in a machine.
   outSince    DateTime?
+  /// The slot it came out of ("AMS 1 slot 2") when it is on the move because it was unloaded, "" when it was taken
+  /// out of a location. Only a spool on its way from a location is matched to a printer by itself.
+  outOf       String   @default("")
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -488,6 +514,7 @@ model Job {
   project   Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdBy User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
   runs      PrinterRun[]
+  starts    PrintStart[]
   usages    JobUsage[]
   movements StockMovement[]
   request   JobRequest?
@@ -597,6 +624,8 @@ model JobUsage {
   hours    Float  @default(0)
   /// Snapshot written on completion.
   cost     Float  @default(0)
+  /// Whether that cost came from the workspace's default filament price.
+  estimated Boolean @default(false)
 
   job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
   item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -605,7 +634,7 @@ model JobUsage {
   @@index([itemId])
 }
 
-/// Audit trail of every stock change. reason: "initial" | "restock" | "adjust" | "job" | "maintenance" | "import" | "undo"
+/// Audit trail of every stock change. reason: "initial" | "restock" | "adjust" | "job" | "maintenance" | "import" | "undo" | "unit"
 model StockMovement {
   id           String   @id @default(cuid())
   workspaceId  String
@@ -698,6 +727,9 @@ model PrinterLink {
   modelName   String    @default("")
   firmware    String    @default("")
   codeState   String    @default("ok")
+  /// Whether members may see this printer's camera. The bridge must have been started with its camera on as well.
+  /// Pictures are passed on and never stored.
+  cameraOn    Boolean   @default(false)
   /// The last state read from the printer, shown while the bridge is away. Written on real changes and at most once a minute.
   lastState   Json?
   lastStateAt DateTime?
@@ -707,9 +739,26 @@ model PrinterLink {
   machine   Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
   bridge    Bridge    @relation(fields: [bridgeId], references: [id], onDelete: Cascade)
   runs      PrinterRun[]
+  starts    PrintStart[]
 
   @@unique([workspaceId, serial])
   @@index([bridgeId])
+}
+
+/// The workspace's printer control service (printer-mcp): the one thing that can pause a print or switch a light.
+/// Separate from Bridge, which only reads. At most one per workspace. Only the SHA-256 of its token is stored.
+model PrinterControl {
+  id               String    @id @default(cuid())
+  workspaceId      String    @unique
+  tokenHash        String?   @unique
+  /// The one-time pairing code while one is waiting to be used, as on Bridge.
+  pairingHash      String?   @unique
+  pairingExpiresAt DateTime?
+  version          String    @default("")
+  lastSeenAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// A small screen of Wrkbench's own fixed to a shelf, rack or dry box (kind "location_display").
@@ -796,9 +845,33 @@ model PrinterRun {
 
   printerLink PrinterLink @relation(fields: [printerLinkId], references: [id], onDelete: Cascade)
   job         Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  start       PrintStart?
 
   @@index([printerLinkId, endedAt])
   @@index([workspaceId, startedAt])
+}
+
+/// A print approved in Wrkbench, saved before the approval is passed on, so that the print that follows is charged
+/// to the right job and spools. Used by one run at most, and deleted when nothing was started.
+model PrintStart {
+  /// The approval's id.
+  id            String   @id
+  printerLinkId String
+  /// The job it was started for, when one was chosen.
+  jobId         String?
+  runId         String?  @unique
+  /// The name the printer will show.
+  title         String
+  /// JSON array: { id, material, colour, grams, slot }, as approved.
+  filaments     Json
+  createdAt     DateTime @default(now())
+
+  printerLink PrinterLink @relation(fields: [printerLinkId], references: [id], onDelete: Cascade)
+  job         Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  run         PrinterRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([printerLinkId, runId])
+  @@index([jobId])
 }
 
 /// One call to the AI assistant, kept so spending can be capped: the server's monthly budget, and each workspace's
