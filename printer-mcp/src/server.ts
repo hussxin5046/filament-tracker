@@ -147,7 +147,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       printer: printerName,
       file: z.string().describe('A path from list_print_files'),
       plate: z.number().int().min(1).max(99).default(1),
-      slots: z.record(z.string().regex(/^\d{1,2}$/), z.string().regex(/^\d{1,3}:\d$/)).describe('Which AMS slot feeds each filament number, such as {"1": "0:2"}, with slots from printer_status'),
+      slots: z.record(z.string().regex(/^\d{1,2}$/), z.string().regex(/^\d{1,3}:\d$/)).default({})
+        .describe('Leave this out to match each filament to a loaded spool by material and colour. To choose yourself, give the AMS slot for each filament number, such as {"1": "0:2"}, with slots from printer_status. A filament number is its place in the slicer\'s list, NOT an AMS slot, and any slot can feed any number, so a file never needs slicing again only because a spool is in another slot of the same side'),
     });
 
     /** Everything about a print that can be checked before it starts. `plan` looks at the printer again each time. */
@@ -215,7 +216,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     // ---- Only after a person confirms ---------------------------------------------------
 
     server.registerTool('start_print', {
-      description: 'Start a 3D print from a sliced .3mf. Checks the file against the printer and the loaded filament, opens the preview page, then asks the person to confirm. Call printer_status and inspect_print_file first.',
+      description: 'Start a 3D print from a sliced .3mf. Finds the loaded spool for each filament unless slots are given, checks the file against the printer, opens the preview page, then asks the person to confirm. Call inspect_print_file first if the plate is not known.',
       annotations: risky,
       inputSchema: printChoice,
     }, guarded(async (args, ctx) => {

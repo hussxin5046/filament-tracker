@@ -107,7 +107,7 @@ describe('checking a print', () => {
     expect(plan({}, { 1: '0:1' }).problems[0]).toMatch(/holds ABS/);
     expect(plan({}, { 1: '0:2' }).problems[0]).toMatch(/is empty/);
     expect(plan({}, { 1: '9:0' }).problems[0]).toMatch(/no AMS slot "9:0"/);
-    expect(plan({}, {}).problems[0]).toMatch(/no AMS slot chosen/);
+    expect(plan({ filaments: [{ id: 1, type: 'TPU', color: '#000000' }] }, {}).problems[0]).toMatch(/no loaded spool matches it/);
     expect(plan({}, { 1: '0:0', 2: '0:1' }).problems[0]).toMatch(/does not use filament 2/);
     expect(plan({}, { 1: '0:0' }, statusOf(), 4).problems[0]).toMatch(/Plate 4 is not in the file/);
     expect(plan({}, { 1: '0:0' }, statusOf({ ...h2d(), state: 'RUNNING' })).problems[0]).toMatch(/busy/);

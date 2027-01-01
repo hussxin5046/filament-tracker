@@ -45,10 +45,33 @@ export const duration = (seconds: number) => {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
-/** Far enough apart that a person would call them different colours. Slicers and spools rarely agree exactly. */
-export function coloursDiffer(a: string, b: string): boolean {
+function colourDistance(a: string, b: string): number {
   const part = (colour: string, at: number) => Number.parseInt(colour.slice(at, at + 2), 16);
-  return Math.hypot(...[1, 3, 5].map((at) => part(a, at) - part(b, at))) > 90;
+  return Math.hypot(...[1, 3, 5].map((at) => part(a, at) - part(b, at)));
+}
+
+/** Far enough apart that a person would call them different colours. Slicers and spools rarely agree exactly. */
+export const coloursDiffer = (a: string, b: string): boolean => colourDistance(a, b) > 90;
+
+interface Match {
+  tray: LoadedTray | null;
+  /** The best match but for feeding the other nozzle, when there is no usable one. */
+  otherSide: LoadedTray | null;
+}
+
+/**
+ * The loaded spool a filament is most likely meant to come from. A filament's number in the file is only its place in
+ * the slicer's list, not an AMS slot, so it is matched by material and colour. Nothing is offered on material alone.
+ */
+function findMatch({ material, colour, grams }: { material: string | null; colour: string | null; grams: number }, side: 'left' | 'right' | null, trays: LoadedTray[]): Match {
+  const short = (tray: LoadedTray) => Number(tray.gramsLeft !== null && tray.gramsLeft < grams);
+  const matches = trays
+    .flatMap((tray) => (material && colour && tray.material && tray.colour && same(material, tray.material) && !coloursDiffer(colour, tray.colour) ? [{ tray, distance: colourDistance(colour, tray.colour) }] : []))
+    .sort((a, b) => short(a.tray) - short(b.tray) || a.distance - b.distance)
+    .map(({ tray }) => tray);
+  const wrongSide = (tray: LoadedTray) => side !== null && tray.nozzle !== null && tray.nozzle !== side;
+  const tray = matches.find((candidate) => !wrongSide(candidate)) ?? null;
+  return { tray, otherSide: tray ? null : (matches[0] ?? null) };
 }
 
 /** Whether the nozzle a filament was sliced for is the size fitted in that place. Never silent when it cannot tell. */
@@ -73,7 +96,7 @@ function checkNozzle(sizes: Array<number | null>, side: 'left' | 'right' | null,
   return need === fitted ? {} : { problem: `was sliced for a ${need} mm ${side} nozzle, and the printer reports ${fitted} mm there` };
 }
 
-/** @param slots which tray feeds each filament number, e.g. { "1": "0:2" } */
+/** @param slots which tray feeds each filament number, e.g. { "1": "0:2" }. Those left out are matched to what is loaded. */
 export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<string, string>, status: Status, details: PlateDetails, neverInfill: string[] = []): PlannedPrint {
   const problems: string[] = [];
   const warnings: string[] = [];
@@ -108,9 +131,12 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
       }
       while (mapping.length < id) mapping.push(null);
       const need = `Filament ${id} (${material ?? 'unknown material'}${colour ? ` ${colour}` : ''}, ${grams} g)`;
-      const slot = slots[String(id)] ?? null;
+      const side = plate.nozzleOf[id - 1] ?? null;
+      const asked = slots[String(id)] ?? null;
+      const match = findMatch({ material, colour, grams }, side, status.trays);
+      const slot = asked ?? match.tray?.slot ?? null;
       const tray = status.trays.find((candidate) => candidate.slot === slot) ?? null;
-      const entry: PlannedFilament = { id, material, colour, grams, nozzle: plate.nozzleOf[id - 1] ?? null, slot, tray, problem: null, warnings: [] };
+      const entry: PlannedFilament = { id, material, colour, grams, nozzle: side, slot, tray, problem: null, warnings: [] };
       filaments.push(entry);
 
       const nozzle = checkNozzle(plate.nozzleDiameters, entry.nozzle, status.nozzles);
@@ -121,10 +147,13 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
       }
       if (nozzle.warning) entry.warnings.push(nozzle.warning);
 
-      if (!slot) entry.problem = 'has no AMS slot chosen';
+      if (!slot && match.otherSide) entry.problem = `has no slot: ${match.otherSide.label} matches, but it looks connected to the ${match.otherSide.nozzle} nozzle and the file is sliced for the ${side} one. Move the spool, or slice it for the other nozzle`;
+      else if (!slot) entry.problem = 'has no slot: no loaded spool matches it. Choose a slot, or load one';
       else if (!tray) entry.problem = `the printer has no AMS slot "${slot}"`;
       else if (!tray.material) entry.problem = `${tray.label} is empty`;
       else if (material && !same(material, tray.material)) entry.problem = `${tray.label} holds ${tray.material}`;
+      const better = match.tray && match.tray.slot !== slot ? `${match.tray.label} ("${match.tray.slot}")` : null;
+      if (entry.problem && slot && better) entry.problem += `. ${better} holds a match: use that. There is no need to slice again`;
       if (entry.problem || !slot || !tray) {
         problems.push(`${need}${slot ? ':' : ''} ${entry.problem}`);
         continue;
@@ -132,9 +161,9 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
 
       mapping[id - 1] = parseSlot(slot);
       wanted.set(slot, (wanted.get(slot) ?? 0) + grams);
-      summary.push(`Filament ${id}: the file asks for ${material ?? 'an unnamed material'}${colour ? ` ${colour}` : ''}, ${grams} g. ${tray.label} holds ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}`);
+      summary.push(`Filament ${id}: the file asks for ${material ?? 'an unnamed material'}${colour ? ` ${colour}` : ''}, ${grams} g. ${tray.label} holds ${tray.material}${tray.colour ? ` ${tray.colour}` : ''}${tray.remainingPercent === null ? '' : `, ${tray.remainingPercent}% left`}${asked ? '' : ' (matched for you)'}`);
       if (!material) entry.warnings.push('The file does not name the material');
-      if (colour && tray.colour && coloursDiffer(colour, tray.colour)) entry.warnings.push(`The file shows ${colour}, but ${tray.label} holds ${tray.colour}`);
+      if (colour && tray.colour && coloursDiffer(colour, tray.colour)) entry.warnings.push(`The file shows ${colour}, but ${tray.label} holds ${tray.colour}${better ? `. ${better} is a closer match` : ''}`);
       if (tray.gramsLeft !== null && tray.gramsLeft < wanted.get(slot)!) entry.warnings.push(`${tray.label} has about ${tray.gramsLeft} g left, and the print needs about ${Math.round(wanted.get(slot)! * 10) / 10} g from it`);
       if (entry.nozzle && tray.nozzle && entry.nozzle !== tray.nozzle) entry.warnings.push(`Looks sliced for the ${entry.nozzle} nozzle, but ${tray.label} looks connected to the ${tray.nozzle} one`);
       warnings.push(...entry.warnings.map((warning) => `Filament ${id}: ${warning}`));

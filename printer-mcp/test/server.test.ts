@@ -341,6 +341,12 @@ describe('the rest of the tools', () => {
     outcome = { result: 'unknown' };
     expect(await off()).toMatchObject({ isError: true, text: expect.stringMatching(/gave no answer/) });
   });
+  it('start without any slot named, and show on the form which one was matched', async () => {
+    const { start, printers, questions } = await join('newer', () => yes);
+    expect((await start({ slots: undefined })).isError).toBe(false);
+    expect(questions[0]).toMatch(/AMS 1 slot 1 holds PLA #000000, 55% left \(matched for you\)/);
+    expect(printers.sent[0].command).toMatchObject({ kind: 'print', slots: [{ feeder: 0, tray: 0 }] });
+  });
   it('copy and send nothing when asked to start on a model that is not allowed yet', async () => {
     const { start, printers, questions } = await join('newer', () => yes);
     const result = await start({ printer: 'P1S Sim', slots: { 1: '0:1' } });

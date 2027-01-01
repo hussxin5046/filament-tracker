@@ -40,12 +40,14 @@ It shows:
 - **Settings in the file.** Build plate, layer height, infill, walls, supports and temperatures, where the file lists them.
 - **Slicer's picture** of the plate, if the file has one.
 
+**You do not have to say which slot to use.** Each filament in the file is matched to a loaded spool of the same material and a similar colour, whichever slot it is in. The order of filaments in your slicer does not matter, so there is no need to slice again when a spool is in another slot. On a printer with two nozzles, the spool must be on the side the file was sliced for. The form says **matched for you** beside each slot chosen this way, so check it there. You can still name a slot yourself.
+
 Some things stop the print, and you are told why:
 
 - the printer is busy, or has a laser or cutting tool fitted;
 - the printer is not an **H2D** or **X2D**. Other models are reported to need a different start message, so each is added only after it has been tried on a real one;
 - the file was sliced for another printer model, or for a different nozzle size than the one fitted on that side;
-- a slot is empty or holds a different material, or a filament has no slot chosen;
+- a slot is empty or holds a different material, or nothing loaded matches a filament and you did not name a slot;
 - the plate, or a part or height range on it, uses an infill you never want. This is **grid** to start with; change the `neverInfill` list in the settings file.
 
 Others are shown as **Check these first**, and you decide:
