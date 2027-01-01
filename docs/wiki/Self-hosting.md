@@ -39,7 +39,7 @@ Any host that runs a Docker image with a persistent volume works: a VPS, a home 
 
 ## Option 2: Node.js without Docker
 
-You need Node.js 22.9 or newer.
+You need Node.js 22.12 or newer.
 
 ```bash
 npm ci

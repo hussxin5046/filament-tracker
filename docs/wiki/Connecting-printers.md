@@ -19,7 +19,7 @@ printer  <-- your network -->  bridge  -- outgoing connection -->  Wrkbench  -->
 You need:
 
 - **An admin or owner account** in the workspace. (Guest sessions cannot add a bridge.)
-- **A computer for the bridge** that is always on and on the same network as the printers: a Raspberry Pi, a mini PC, a NAS, or a desktop that stays on. It needs either Docker, or Node.js 22.9 or newer.
+- **A computer for the bridge** that is always on and on the same network as the printers: a Raspberry Pi, a mini PC, a NAS, or a desktop that stays on. It needs either Docker, or Node.js 22.12 or newer.
 - **Each printer's access code.** On the printer's screen: **Settings**, then **Network** (on some models **Settings**, **General**, **LAN Only Mode**). It is 8 characters. You do not have to switch LAN Only Mode on; you only need to read the code.
 - If printers are not found automatically, each printer's **address** (same Network screen, for example `192.168.1.50`) and **serial number** (**Settings**, then **Device**).
 
@@ -51,7 +51,7 @@ docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
 
 If the image has not been published yet, build it once from a copy of the repository: `docker build -f bridge/Dockerfile -t wrkbench-bridge .` and use `wrkbench-bridge` as the image name in the command.
 
-**Without Docker.** On a computer with Node.js 22.9 or newer and a copy of the repository:
+**Without Docker.** On a computer with Node.js 22.12 or newer and a copy of the repository:
 
 ```
 npm install
