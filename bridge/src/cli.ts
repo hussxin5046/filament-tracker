@@ -17,6 +17,8 @@ Options
   --server <address>   where Wrkbench is, for example https://wrkbench.example.com
   --pair <code>        the one-time set-up code from Settings, Printers
   --dir <folder>       where to keep its settings (default: /data in a container, else your config folder)
+  --camera             also send pictures from the printers' cameras while someone is looking in Wrkbench. Off without
+                       this. Each printer must be switched on in Wrkbench too (Settings, Printers)
   --simulate           pretend printers instead of real ones, for trying things out
   --list-job-file      print what is inside each print's sliced file (names and sizes), to help improve Wrkbench
   --help, --version
@@ -26,7 +28,7 @@ Other commands
   wrkbench-bridge record --host <address> --serial <serial> --code <access code> [--out tape.jsonl] [--seconds 120]
       Save what a printer reports to a file, with serial numbers replaced, to help improve Wrkbench.
 
-Environment: WRKBENCH_SERVER, WRKBENCH_PAIR, WRKBENCH_BRIDGE_DIR do the same as the options.
+Environment: WRKBENCH_SERVER, WRKBENCH_PAIR, WRKBENCH_BRIDGE_DIR do the same as the options. WRKBENCH_CAMERA=1 is --camera.
 `;
 
 function parseArgs(argv: string[]) {
@@ -35,7 +37,7 @@ function parseArgs(argv: string[]) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (!arg.startsWith('--')) words.push(arg);
-    else if (['--simulate', '--list-job-file', '--help', '--version'].includes(arg)) flags.set(arg.slice(2), 'true');
+    else if (['--simulate', '--camera', '--list-job-file', '--help', '--version'].includes(arg)) flags.set(arg.slice(2), 'true');
     else flags.set(arg.slice(2), argv[++index] ?? '');
   }
   return { flags, command: words[0] ?? 'run' };
@@ -116,7 +118,9 @@ async function main(): Promise<void> {
     pending = null;
   }
 
-  const bridge = new Bridge(store, flags.has('simulate') ? new Simulator() : null, pending, flags.has('list-job-file') || process.env.WRKBENCH_LIST_JOB_FILE === '1');
+  const camera = flags.has('camera') || process.env.WRKBENCH_CAMERA === '1';
+  const bridge = new Bridge(store, flags.has('simulate') ? new Simulator() : null, pending, flags.has('list-job-file') || process.env.WRKBENCH_LIST_JOB_FILE === '1', camera);
+  if (camera) log.info('Camera pictures are on. They are sent only for printers switched on in Wrkbench, and only while someone is looking.');
   bridge.start();
   const stop = () => {
     bridge.stop();

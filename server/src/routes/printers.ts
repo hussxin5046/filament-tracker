@@ -9,8 +9,8 @@ import { env } from '@/env';
 import { HttpError, notFound, param, parse } from '@/http';
 import { releaseFeeders } from '@/integrations/amsSync';
 import { bambuModelName } from '@/integrations/bambu/models';
-import { bridgeOnline, disconnectBridge, discoverPrinters, pushConfig, testPrinter } from '@/integrations/bridgeGateway';
-import { armPendingSpool, cancelPendingSpool, forgetPrinter, statesForWorkspace, trackPrinterById } from '@/integrations/registry';
+import { bridgeHasCamera, bridgeOnline, cameraPicture, disconnectBridge, discoverPrinters, pushConfig, testPrinter } from '@/integrations/bridgeGateway';
+import { armPendingSpool, cancelPendingSpool, forgetPrinter, setCamera, statesForWorkspace, trackPrinterById } from '@/integrations/registry';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { describeActivity } from '@/services/activity';
@@ -39,6 +39,8 @@ const linkInput = z.object({
   machineId: z.string().min(1).optional(),
   machineName: z.string().trim().min(1).max(120).optional(),
 });
+
+const cameraInput = z.object({ on: z.boolean() });
 
 const codeInput = z.object({ accessCode, host: host.optional() });
 
@@ -75,6 +77,8 @@ type BridgeRow = Awaited<ReturnType<typeof prisma.bridge.findFirstOrThrow<{ sele
 const presentBridge = ({ tokenHash, pairingExpiresAt, _count, ...bridge }: BridgeRow) => ({
   ...bridge,
   online: bridgeOnline(bridge.id),
+  /** Started with its camera option. False while it is away. */
+  camera: bridgeHasCamera(bridge.id),
   /** paired: has signed in at least once. Otherwise it is still waiting for its code to be used. */
   paired: tokenHash !== null,
   pairingExpiresAt: pairingExpiresAt && pairingExpiresAt > new Date() ? pairingExpiresAt : null,
@@ -82,7 +86,7 @@ const presentBridge = ({ tokenHash, pairingExpiresAt, _count, ...bridge }: Bridg
 });
 
 const linkSelect = {
-  id: true, machineId: true, bridgeId: true, vendor: true, serial: true, host: true, modelName: true, firmware: true, codeState: true, createdAt: true,
+  id: true, machineId: true, bridgeId: true, vendor: true, serial: true, host: true, modelName: true, firmware: true, codeState: true, cameraOn: true, createdAt: true,
   machine: { select: { name: true } },
   bridge: { select: { name: true } },
 } as const;
@@ -183,6 +187,34 @@ export function registerPrinterRoutes(router: Router): void {
     if (!bytes) throw notFound('Picture');
     // A run's picture never changes once stored, so the browser may keep it.
     res.set({ 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400, immutable' }).send(bytes);
+  });
+
+  /**
+   * The newest picture from a printer's own camera, for any member while the printer's camera is switched on.
+   * It passes through: nothing is stored here, and nothing on the way may keep a copy.
+   */
+  router.get('/printers/:id/camera', async (req, res) => {
+    requireEnabled();
+    const link = await prisma.printerLink.findFirst({ where: { id: param(req, 'id'), workspaceId: req.workspaceId }, select: { id: true, bridgeId: true, cameraOn: true } });
+    if (!link) throw notFound('Printer');
+    if (!link.cameraOn) throw new HttpError(403, 'This printer\'s camera is switched off. An admin can switch it on in Settings, Printers.');
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId }, select: { isGuest: true } });
+    if (user.isGuest) throw new HttpError(403, 'Create an account to see a camera. Guest sessions cannot.');
+    const picture = await cameraPicture(link.bridgeId, link.id);
+    res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }).send(Buffer.from(picture));
+  });
+
+  /** Let the workspace's members see this printer's camera, or stop. Admins and owners only, like all set-up here. */
+  router.put('/printers/:id/camera', async (req, res) => {
+    requireEnabled();
+    const { on } = parse(cameraInput, req.body);
+    const id = param(req, 'id');
+    const link = await prisma.printerLink.findFirst({ where: { id, workspaceId: req.workspaceId }, select: linkSelect });
+    if (!link) throw notFound('Printer');
+    const updated = await prisma.printerLink.update({ where: { id }, data: { cameraOn: on }, select: linkSelect });
+    setCamera(id, on);
+    describeActivity(`Switched the camera of ${link.machine.name} ${on ? 'on' : 'off'}`, { type: 'machine', id: link.machineId });
+    res.json(updated);
   });
 
   /**

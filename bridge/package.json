@@ -1,6 +1,6 @@
 {
   "name": "wrkbench-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Runs on the workshop's network, reads its printers and reports to Wrkbench. Read-only: it cannot command a printer.",

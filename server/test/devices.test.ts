@@ -381,7 +381,7 @@ describe('printer status for the display', () => {
     const offline = displayPrinter('X1C', { ...reading, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'bridge_offline', asOf: 1, endsAt: null, thumbnailRunId: null });
     expect(offline).toMatchObject({ state: 'Bridge offline', tone: 'off', progress: null });
     const fault = displayPrinter('X1C', {
-      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null,
+      ...reading, phase: 'printing', v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false,
       print: { name: 'part', kind: 'print', progress: 50, layer: null, totalLayers: null, remainingMinutes: 45 },
       errors: [{ kind: 'hms', code: '0700_8011', severity: 'error', message: 'AMS filament ran out.', url: null }],
     });

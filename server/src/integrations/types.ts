@@ -111,6 +111,8 @@ export interface PrinterState extends PrinterReading {
   endsAt: number | null;
   /** The print on the printer's screen, when the slicer's picture of it is held: see GET /printers/runs/:id/thumbnail. */
   thumbnailRunId: string | null;
+  /** Whether its camera is switched on for this workspace: see GET /printers/:id/camera. */
+  camera: boolean;
 }
 
 /** Everything the server needs to know about one make of printer. */

@@ -98,11 +98,40 @@ Open **Machines**. The printer's card now shows:
 
 Slots that say **Not linked to stock** hold a spool Wrkbench cannot yet tie to an item. Linking them is one tap each: see [AMS and spools](AMS-and-spools.md).
 
+## See the camera (optional)
+
+Wrkbench can show what a printer's own camera sees, with a new picture about every two seconds. It is **off until you switch it on in two places**, because a camera can also see people and the room.
+
+> **This is new and has not been tried on a real printer yet.** It was written from community descriptions of how the cameras work.
+
+1. **On the printer.** On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on its screen. Community guides say this does not need LAN Only Mode, so Bambu Handy should keep working. On an A1, check that video is switched on in the camera settings. A P1P may have no camera fitted.
+2. **On the bridge computer.** Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume:
+
+   ```
+   docker pull ghcr.io/hussxin5046/wrkbench-bridge:latest
+   docker rm -f wrkbench-bridge
+   docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
+     -v wrkbench-bridge:/data ghcr.io/hussxin5046/wrkbench-bridge:latest --camera
+   ```
+
+   Without Docker: `npm run bridge -- --camera`. For an X1, P2S, H2 or X2 that computer also needs **ffmpeg** installed; the Docker image includes it.
+3. **In Wrkbench.** Open **Settings**, **Printers** and press **Switch camera on** beside the printer.
+
+Then open the machine and press **Show camera**.
+
+- **Who can see it:** everyone in the workspace, viewers included, while it is switched on. Guest sessions and people outside the workspace cannot.
+- **When pictures are sent:** only while someone has the camera showing. Press **Hide camera**, or leave the page, and the bridge lets go of the camera a few seconds later.
+- **Nothing is stored.** Pictures pass through Wrkbench on the way to you and are not kept.
+- **Data:** roughly 180 MB an hour for a printer being watched, if its pictures are about 100 kB each. People watching the same printer share one feed from your workshop.
+- **At most four cameras at a time** are read by one bridge.
+
+To stop, press **Switch camera off**. To be sure no picture can leave your network, start the bridge without its camera option.
+
 ## What is stored where
 
 - **The access code** passes through Wrkbench once, on its way to the bridge. It is kept only in the bridge's own settings file on the bridge computer. Wrkbench never stores it.
 - **Wrkbench stores** the printer's serial number, model, firmware version, address on your network, and its last reported status.
-- **The bridge** only connects to addresses on a private network, and cannot send a printer anything except "send me your status". It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
+- **The bridge** only connects to addresses on a private network, and cannot send a printer anything except "send me your status". Its camera option adds pictures from the printer's camera, and no way to control anything. It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
 
 ## Changing things later
 

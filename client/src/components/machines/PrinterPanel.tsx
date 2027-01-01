@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge, Meter, Muted, Readout } from '@/components/ui/Display';
+import { CameraView } from '@/components/machines/CameraView';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
 import { PRINTER_CONNECTION, PRINTER_ERROR_TONE, PRINTER_PHASE } from '@/lib/status';
 import type { PrinterState, PrinterTemp } from '@/lib/types';
@@ -71,6 +72,8 @@ export function PrinterPanel({ state }: { state: PrinterState }) {
           </div>
         </div>
       )}
+
+      {state.camera && live && <CameraView printerId={state.printerLinkId} />}
 
       {!waiting && (state.extruders.length > 0 || state.bed) && (
         <dl className={styles.printerFacts}>

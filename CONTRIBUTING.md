@@ -162,6 +162,10 @@ Printers are read the way community tools do, not through an official Bambu Lab 
 
 To test without hardware, run the bridge with `--simulate`; see [Trying it without a printer](docs/wiki/Bridge-reference.md#trying-it-without-a-printer). To turn guesses into facts, `wrkbench-bridge record` saves what a real printer reports, with serial numbers and addresses replaced, ready to become test data. Recordings from models we have not seen are very welcome.
 
+### Cameras
+
+`bridge/src/camera.ts` reads a printer's camera and `rtsp.ts` the video some models send. They stand alone, so that `printer-mcp/` can use the same reader. Neither route is confirmed on hardware. The bridge connects to a camera only when started with `--camera`, and only while the server keeps asking; the server asks only while a member looks and the printer's camera is switched on, and stores nothing. Keep all of that true. The test of the video route needs `ffmpeg` and is skipped without it.
+
 ### Commanding printers
 
 The bridge must stay unable to command a printer: people install it on that promise. Anything that sends commands lives in `printer-mcp/`, and there:
