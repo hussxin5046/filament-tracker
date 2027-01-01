@@ -125,7 +125,7 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
             {printers.length > 0 && (
               <div className={styles.members}>
                 {printers.map((link) => (
-                  <div key={link.id} className={styles.member}>
+                  <div key={link.id} className={`${styles.member} ${styles.printer}`}>
                     <div className={styles.memberText}>
                       <strong>{link.machine.name}</strong>
                       <Muted>{[link.modelName, link.serial, link.host, link.firmware && `firmware ${link.firmware}`].filter(Boolean).join(' · ')}</Muted>
