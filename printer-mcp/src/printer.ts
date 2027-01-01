@@ -96,12 +96,24 @@ class BambuLink implements PrinterLink {
 
   async begin(): Promise<void> {
     const topic = `device/${this.printer.serial}`;
-    await this.client.subscribeAsync(`${topic}/report`, { qos: 0 });
-    // The version list says which model this is, so both are waited for.
-    const ready = this.watch(() => (this.complete && this.doc.info ? true : null), this.timing.statusMs);
-    await this.client.publishAsync(`${topic}/request`, JSON.stringify({ info: { sequence_id: '0', command: 'get_version' } }), { qos: 1 });
-    await this.client.publishAsync(`${topic}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } }), { qos: 1 });
-    if (!(await ready) && !this.complete) throw new Error('Something answers at that address but does not report as this printer. Check the serial number');
+    const ask = (body: Doc) => this.client.publish(`${topic}/request`, JSON.stringify(body), { qos: 1 });
+    // The version list says which model this is, so both are waited for. Nothing else is: the library never settles
+    // a request the printer hung up on, and this wait ends with the connection or after statusMs, whatever happens.
+    let refused = false;
+    const ready = this.watch(() => (refused || (this.complete && this.doc.info) ? true : null), this.timing.statusMs);
+    this.client.subscribe(`${topic}/report`, { qos: 0 }, (error) => {
+      if (error) {
+        refused = true;
+        for (const watcher of [...this.watchers]) watcher({});
+      }
+      if (error || this.down) return;
+      ask({ info: { sequence_id: '0', command: 'get_version' } });
+      ask({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } });
+    });
+    await ready;
+    if (this.down) throw new Error('The printer closed the connection');
+    if (refused) throw new Error('The printer would not let this program read its status');
+    if (!this.complete) throw new Error('Something answers at that address but does not report as this printer. Check the serial number');
   }
 
   async status(): Promise<Status> {
@@ -204,6 +216,18 @@ export class BambuPrinters implements Printers {
       const target = `/${remoteName}`;
       const size = () => ftp.size(target).catch(() => null);
       if ((await size()) === bytes.length) return 'already_there';
+      // The file goes over a second connection. It must be the same printer: either it carries on the first one's
+      // encryption, which nobody else can, or it shows the same certificate.
+      const known = (ftp.ftp.socket as tls.TLSSocket).getPeerCertificate().fingerprint256;
+      const open = ftp.prepareTransfer;
+      ftp.prepareTransfer = async (context) => {
+        const reply = await open(context);
+        const data = context.dataSocket as tls.TLSSocket;
+        data.once('secureConnect', () => {
+          if (!data.isSessionReused() && data.getPeerCertificate().fingerprint256 !== known) data.destroy(new Error(NOT_THE_PRINTER));
+        });
+        return reply;
+      };
       await ftp.uploadFrom(Readable.from(bytes, { objectMode: false }), target);
       const arrived = await size();
       if (arrived !== null && arrived !== bytes.length) throw new Error('only part of it arrived');
@@ -211,7 +235,7 @@ export class BambuPrinters implements Printers {
     } catch (cause) {
       if (cancel?.aborted) throw new Error('The copy was called off');
       const message = (cause as Error).message;
-      if (message === NOT_THE_PRINTER) throw cause;
+      if (message.includes(NOT_THE_PRINTER)) throw new Error(NOT_THE_PRINTER);
       throw new Error(`The file could not be put on ${printer.name}: ${message.slice(0, 200)}`);
     } finally {
       cancel?.removeEventListener('abort', stop);

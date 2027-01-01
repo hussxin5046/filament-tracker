@@ -26,6 +26,10 @@ const listen = async (server: tls.Server) => {
 interface Behaviour {
   /** What to answer a command with; null to stay silent. */
   reply?: (print: Record<string, unknown>) => Record<string, unknown> | null;
+  /** Hang up when first asked something, as a printer losing its Wi-Fi does. */
+  hangsUp?: boolean;
+  /** Another device answers on the connection the file goes over. */
+  swappedData?: boolean;
 }
 interface FakePrinter {
   received: Array<Record<string, Record<string, unknown>>>;
@@ -34,7 +38,7 @@ interface FakePrinter {
   ports: { mqttPort: number; ftpPort: number };
 }
 
-async function fakePrinter({ reply = () => ({ result: 'success' }) }: Behaviour = {}): Promise<FakePrinter> {
+async function fakePrinter({ reply = () => ({ result: 'success' }), hangsUp, swappedData }: Behaviour = {}): Promise<FakePrinter> {
   const fake: Omit<FakePrinter, 'ports'> = { received: [], passwords: [], files: new Map() };
   const document = simDocument(simFleet().find((candidate) => candidate.serial === printer.serial)!);
 
@@ -49,6 +53,7 @@ async function fakePrinter({ reply = () => ({ result: 'success' }) }: Behaviour 
         fake.passwords.push(String(packet.password));
         send({ cmd: 'connack', returnCode: String(packet.password) === printer.accessCode ? 0 : 5, sessionPresent: false });
       } else if (packet.cmd === 'subscribe') send({ cmd: 'suback', messageId: packet.messageId, granted: [0] });
+      else if (packet.cmd === 'publish' && hangsUp) socket.destroy();
       else if (packet.cmd === 'publish') {
         send({ cmd: 'puback', messageId: packet.messageId });
         const body = JSON.parse(String(packet.payload)) as Record<string, Record<string, unknown>>;
@@ -89,7 +94,7 @@ async function fakePrinter({ reply = () => ({ result: 'success' }) }: Behaviour 
       } else if (verb === 'FEAT') say('211 none');
       else if (verb === 'SIZE') say(fake.files.has(argument) ? `213 ${fake.files.get(argument)!.length}` : '550 no such file');
       else if (verb === 'EPSV') {
-        const server = tls.createServer(secure);
+        const server = tls.createServer(swappedData ? certificate('someone-else') : secure);
         const port = await listen(server);
         data = { server, socket: new Promise((resolve) => server.once('secureConnection', resolve)) };
         say(`229 Entering Extended Passive Mode (|||${port}|)`);
@@ -113,6 +118,12 @@ async function fakePrinter({ reply = () => ({ result: 'success' }) }: Behaviour 
   return { ...fake, ports: { mqttPort: await listen(mqttServer), ftpPort: await listen(ftpServer) } };
 }
 
+const certificate = (name: string) => {
+  const dir = temporaryFolder();
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', `/CN=${name}`, '-keyout', path.join(dir, 'key.pem'), '-out', path.join(dir, 'cert.pem')], { stdio: 'ignore' });
+  return { key: readFileSync(path.join(dir, 'key.pem')), cert: readFileSync(path.join(dir, 'cert.pem')) };
+};
+
 const talk = (fake: FakePrinter, accept: AcceptCertificate = () => true) => new BambuPrinters(accept, { ...fake.ports, statusMs: 3000, replyMs: 400 });
 
 let hasOpenssl = true;
@@ -124,9 +135,7 @@ try {
 
 describe.skipIf(!hasOpenssl)('talking to a printer', () => {
   beforeAll(() => {
-    const dir = temporaryFolder();
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=pretend', '-keyout', path.join(dir, 'key.pem'), '-out', path.join(dir, 'cert.pem')], { stdio: 'ignore' });
-    secure = { key: readFileSync(path.join(dir, 'key.pem')), cert: readFileSync(path.join(dir, 'cert.pem')) };
+    secure = certificate('pretend');
   });
   afterAll(() => servers.forEach((server) => server.close()));
 
@@ -149,6 +158,18 @@ describe.skipIf(!hasOpenssl)('talking to a printer', () => {
     const silent = await talk(await fakePrinter({ reply: () => null })).connect(printer);
     expect(await silent.send({ kind: 'light', on: true })).toEqual({ result: 'unknown' });
     silent.close();
+  });
+
+  it('REV-01: gives up at once when the printer hangs up as it is first asked something', async () => {
+    const started = Date.now();
+    await expect(talk(await fakePrinter({ hangsUp: true })).connect(printer)).rejects.toThrow('closed the connection');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('REV-05: sends no file when another device answers on the second connection', async () => {
+    const fake = await fakePrinter({ swappedData: true });
+    await expect(talk(fake).upload(printer, 'lid.gcode.3mf', Buffer.alloc(50_000, 1))).rejects.toThrow('A different device');
+    expect(fake.files.get('/lid.gcode.3mf')?.length ?? 0).toBe(0);
   });
 
   it('copies a file across once', async () => {

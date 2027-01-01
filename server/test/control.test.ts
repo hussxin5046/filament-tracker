@@ -34,8 +34,8 @@ async function workspaceWithPrinter(name: string, serial: string) {
   return { wid: workspace.id, printer: link.id };
 }
 
-async function connect(token: string, serials: string[], namespace = CONTROL_NAMESPACE): Promise<Socket> {
-  const socket = io(`${at}${namespace}`, { auth: { token, version: 'test', protocol: PROTOCOL_VERSION, instanceId: 'pretend-instance' }, transports: ['websocket'], forceNew: true, reconnection: false });
+async function connect(token: string, serials: string[], namespace = CONTROL_NAMESPACE, instanceId = 'pretend-instance'): Promise<Socket> {
+  const socket = io(`${at}${namespace}`, { auth: { token, version: 'test', protocol: PROTOCOL_VERSION, instanceId }, transports: ['websocket'], forceNew: true, reconnection: false });
   open.push(socket);
   socket.on('control.do', (request: unknown, ack: Ack) => {
     asked.push(request);
@@ -141,6 +141,15 @@ describe('pausing and switching the light', () => {
     answer = () => socket.disconnect();
     expect((await pause('admin')).body).toMatchObject({ result: 'unknown' });
     expect(asked).toHaveLength(2);
+  });
+
+  it('REV-06: turns a second copy away, and lets the first one reconnect', async () => {
+    const token = (await pair(await code())).body!.token as string;
+    const first = await connect(token, ['SERIAL0001']);
+    await expect(connect(token, ['SERIAL0001'], CONTROL_NAMESPACE, 'another-copy')).rejects.toThrow('duplicate');
+    expect(first.connected).toBe(true);
+    await connect(token, ['SERIAL0001']);
+    expect((await pause('admin')).body).toMatchObject({ result: 'accepted' });
   });
 
   it('drops the service at once when it is disconnected, and its token stops working', async () => {

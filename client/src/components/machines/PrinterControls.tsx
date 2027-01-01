@@ -14,45 +14,52 @@ const failed = (error: unknown): string =>
 
 /**
  * Pause and light, sent straight away through the workspace's printer control program. Both ways of switching the
- * light are offered because Wrkbench does not read whether it is on.
+ * light are offered because Wrkbench does not read whether it is on. Stays in place when the connection goes, without
+ * its buttons: that is when "not known" has to be readable.
  */
 export function PrinterControls({ state }: { state: PrinterState }) {
+  const ready = state.control && state.connection === 'live';
   const { wsPath } = useWorkspace();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState({ pause: false, light: false });
   // Anything but a plain yes stays on the card until the next press: it matters too much for a message that fades.
-  const [problem, setProblem] = useState('');
+  // One for each, so that switching the light never hides that a pause is not known.
+  const [problem, setProblem] = useState({ pause: '', light: '' });
 
+  const say = (what: 'pause' | 'light', text: string) => setProblem((now) => ({ ...now, [what]: text }));
   const send = async (what: 'pause' | 'light', body: object = {}) => {
-    setBusy(true);
-    setProblem('');
+    setBusy((now) => ({ ...now, [what]: true }));
+    say(what, '');
     try {
       const { result, message } = await api.put<ControlReply>(wsPath(`/printers/${state.printerLinkId}/${what}`)!, body);
       if (result === 'accepted') toast(message);
-      else setProblem(result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
+      else say(what, result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
     } catch (error) {
-      setProblem(failed(error));
+      say(what, failed(error));
     } finally {
-      setBusy(false);
+      setBusy((now) => ({ ...now, [what]: false }));
     }
   };
 
   return (
     <>
-      <div className={styles.controls} role="group" aria-label="Printer controls">
-        {(state.phase === 'printing' || state.phase === 'preparing') && (
-          <Button size="sm" icon={Pause} onClick={() => send('pause')} disabled={busy}>
-            Pause
+      {ready && (
+        <div className={styles.controls} role="group" aria-label="Printer controls">
+          {(state.phase === 'printing' || state.phase === 'preparing') && (
+            <Button size="sm" icon={Pause} onClick={() => send('pause')} disabled={busy.pause}>
+              {busy.pause ? 'Pausing…' : 'Pause'}
+            </Button>
+          )}
+          <Button size="sm" icon={Lightbulb} onClick={() => send('light', { on: true })} disabled={busy.light}>
+            Light on
           </Button>
-        )}
-        <Button size="sm" icon={Lightbulb} onClick={() => send('light', { on: true })} disabled={busy}>
-          Light on
-        </Button>
-        <Button size="sm" icon={LightbulbOff} onClick={() => send('light', { on: false })} disabled={busy}>
-          Light off
-        </Button>
-      </div>
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+          <Button size="sm" icon={LightbulbOff} onClick={() => send('light', { on: false })} disabled={busy.light}>
+            Light off
+          </Button>
+        </div>
+      )}
+      {problem.pause && <ErrorNote>{`Pause: ${problem.pause}`}</ErrorNote>}
+      {problem.light && <ErrorNote>{`Light: ${problem.light}`}</ErrorNote>}
     </>
   );
 }
