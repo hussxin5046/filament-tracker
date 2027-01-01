@@ -66,7 +66,7 @@ Open `.env` and choose a **password** of at least 14 characters that you use now
 
 ### 3. Add your printers
 
-**If you already use the program on a computer,** copy `config.json` and `certificates.json` from its settings folder into `data`. On Windows that folder is `%APPDATA%\wrkbench-printer-mcp`. The print folders in it are ignored here.
+**If you already use the program on a computer,** copy `config.json` and `certificates.json` from its settings folder into `data`. On Windows that folder is `%APPDATA%\wrkbench-printer-mcp`. The print folders in it are ignored here. The second file is how the program recognises your printers. Without it, the program trusts whatever answers at a printer's address the first time it connects, and sends it the access code.
 
 **If not,** start the program once as in the next step. It makes `data/config.json` and stops. Fill in your printers there as described in [Set it up](Controlling-printers.md#set-it-up), then start it again. On Linux you need `sudo` to edit it.
 

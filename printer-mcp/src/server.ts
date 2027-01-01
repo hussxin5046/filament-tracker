@@ -96,7 +96,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const starting = new Map<string, { title: string; sent: boolean; cancel: AbortController }>();
 
   /** What became of a start that was still going when start_print answered, by serial number. */
-  const carriedOn = new Map<string, { title: string; result: string }>();
+  const carriedOn = new Map<string, { title: string; result: string; at: string }>();
 
   /** Stops a start whose file is still being copied. Null when there is none. */
   const callOff = (printer: PrinterConfig): CallToolResult | null => {
@@ -321,7 +321,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         return result;
       }
       ctx.mcpReq.signal.removeEventListener('abort', letGo);
-      const told = (text: string) => carriedOn.set(printer.serial, { title: file.title, result: text });
+      const told = (text: string) => carriedOn.set(printer.serial, { title: file.title, result: text, at: new Date().toISOString() });
       told('Still copying the file, or waiting for the printer to begin');
       void running.then(
         (done) => told(((done as CallToolResult).content ?? []).map((part) => (part.type === 'text' ? part.text : '')).join('')),

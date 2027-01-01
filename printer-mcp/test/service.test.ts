@@ -192,6 +192,7 @@ describe('files and prints', () => {
     const folder = path.join(running.dir, 'files');
     expect((await add(running, cookie, 'lid.gcode.3mf', sliced(), 'https://evil.example')).status).toBe(403);
     for (const [name, body] of [['notes.txt', sliced()], ['bad.3mf', Buffer.from('no')], ['.hidden.3mf', sliced()]] as const) expect((await add(running, cookie, name, body)).status).toBe(422);
+    expect((await running.at('/files/%E0%A4%A.3mf', { method: 'PUT', body: 'x', headers: { cookie, origin: url } })).status).toBe(422);
     expect(readdirSync(folder)).toEqual([]);
     expect(await (await add(running, cookie, '../<b>lid.3mf', sliced())).json()).toEqual({ error: expect.any(String) });
     expect((await add(running, cookie, 'a/../<b>lid.3mf', sliced())).status).toBe(201);

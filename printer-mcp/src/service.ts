@@ -34,6 +34,8 @@ export interface ServiceSettings {
   dir: string;
 }
 
+/** The same in the Dockerfile's health check and the compose files. */
+const PORT = 8930;
 const COOKIE = '__Host-wrkbench';
 
 export function serviceSettings(env: NodeJS.ProcessEnv, dir: string): ServiceSettings {
@@ -45,9 +47,7 @@ export function serviceSettings(env: NodeJS.ProcessEnv, dir: string): ServiceSet
   }
   const password = env.WRKBENCH_CONTROL_PASSWORD ?? '';
   if (password.length < MIN_PASSWORD) throw new Error(`Set WRKBENCH_CONTROL_PASSWORD to a password of at least ${MIN_PASSWORD} characters`);
-  const port = Number(env.PORT ?? 8930);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT is not a port number');
-  return { url: url.origin, password, port, dir };
+  return { url: url.origin, password, port: PORT, dir };
 }
 
 function json(response: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): void {
@@ -204,8 +204,14 @@ export async function startService({ url, password, port, dir }: ServiceSettings
 ${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p>'}`, { script: UPLOAD_SCRIPT });
   }
 
-  async function addFile(request: IncomingMessage, response: ServerResponse, given: string): Promise<void> {
+  async function addFile(request: IncomingMessage, response: ServerResponse, encoded: string): Promise<void> {
     if (request.headers.origin !== url) return json(response, 403, { error: 'Open the files page again.' });
+    let given = '';
+    try {
+      given = decodeURIComponent(encoded);
+    } catch {
+      /* refused below, like any other name that will not do */
+    }
     const name = oneLine(given, 120).replace(/[\\/:*?<>|]/g, '_');
     if (!/^[^.].*\.3mf$/i.test(name)) return json(response, 422, { error: 'Only .3mf files can be added, with a name of up to 120 characters.' });
     const temporary = path.join(files, `.${randomUUID()}.part`);
@@ -252,7 +258,7 @@ ${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p
     const adding = request.method === 'PUT' ? /^\/files\/([^/]+)$/.exec(pathname)?.[1] : undefined;
     const question = /^\/approve\/([\w-]{43})$/.exec(pathname)?.[1];
     const shown = /^\/preview\/([0-9a-f]{16})$/.exec(pathname)?.[1];
-    if (adding !== undefined) return signedIn(request) ? addFile(request, response, decodeURIComponent(adding)) : json(response, 401, { error: 'Sign in first.' });
+    if (adding !== undefined) return signedIn(request) ? addFile(request, response, adding) : json(response, 401, { error: 'Sign in first.' });
     if (pathname === '/files/delete' && request.method === 'POST' && signedIn(request)) return deleteFile(request, response);
     if (pathname !== '/' && !question && !shown) return json(response, 404, { error: 'not_found' });
     if (!signedIn(request)) return signIn(request, response, pathname);
