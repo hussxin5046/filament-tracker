@@ -8,6 +8,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { simFleet } from '@filament-tracker/protocol/fixtures';
+import { BambuSession } from '../src/bambu';
 import { Bridge } from '../src/bridge';
 import { Camera, JpegSplitter, PictureSplitter, pictureSignIn } from '../src/camera';
 import { ConfigStore } from '../src/config';
@@ -158,6 +159,40 @@ describe('a bridge', () => {
   });
   it('asks no camera while the printer itself is not connected', async () => {
     await expect(ask(true, printing, 'wrong123')).rejects.toMatchObject({ code: 'no_camera' });
+  });
+});
+
+describe('a printer\'s access code', () => {
+  const store = () => new ConfigStore(mkdtempSync(path.join(dir, 'store-')));
+
+  it('REV-03: goes down the same connection whose certificate was checked', async () => {
+    let heard = Buffer.alloc(0);
+    let connections = 0;
+    const server = tls.createServer(secure, (socket) => {
+      socket.on('error', () => undefined);
+      socket.on('data', (data) => (heard = Buffer.concat([heard, data])));
+    });
+    server.on('connection', () => (connections += 1));
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(8883, '127.0.0.1', resolve));
+    const session = new BambuSession({ vendor: 'bambu', serial: 'SERIAL0001', host: '127.0.0.1', accessCode: CODE }, { onDoc: () => undefined, onStatus: () => undefined, onFingerprint: () => undefined });
+    session.start();
+    await vi.waitFor(() => expect(heard.includes(CODE)).toBe(true));
+    session.stop();
+    expect(connections).toBe(1);
+  });
+
+  it('REV-04: is dropped, not sent on, when the server moves a printer without a new code', () => {
+    const bridge = new Bridge(store(), new Simulator(), null, false, false);
+    const inside = bridge as unknown as { apply(config: object): void; store: ConfigStore };
+    const move = (host: string, accessCode?: string) => {
+      inside.apply({ telemetry: {}, printers: [{ printerId: 'p1', vendor: 'bambu', serial: simFleet()[0].serial, host, accessCode }] });
+      return inside.store.data.printers.p1.accessCode;
+    };
+    expect(move('192.168.50.11', SIM_ACCESS_CODE)).toBe(SIM_ACCESS_CODE);
+    expect(move('192.168.50.11')).toBe(SIM_ACCESS_CODE);
+    expect(move('192.168.50.66')).toBeUndefined();
+    bridge.stop();
   });
 });
 

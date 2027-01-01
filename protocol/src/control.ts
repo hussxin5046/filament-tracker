@@ -10,7 +10,10 @@ import { serial } from './messages';
  */
 export const CONTROL_NAMESPACE = '/control';
 
-export const controlAuth = z.object({ token: z.string().min(32).max(128), version: z.string().max(40) });
+export const controlAuth = z.object({ token: z.string().min(32).max(128), version: z.string().max(40),
+  /** New each time the program starts: tells a reconnect from a second copy. Absent from version 0.1.0. */
+  instanceId: z.string().min(8).max(64).optional(),
+});
 export type ControlAuth = z.output<typeof controlAuth>;
 
 /** The printers the service may command, sent each time it connects. */

@@ -184,6 +184,8 @@ Try it with `--simulate`.
 
 - The **README** is the front page: what Wrkbench is, the quick start, and links.
 - The **user guides** are in [`docs/wiki/`](docs/wiki/Home.md), one task per page. Write for someone who runs a workshop, not a developer: no file paths or code on user pages, bold for anything on screen, numbered steps when order matters. Add new terms to the [Glossary](docs/wiki/Glossary.md).
+- [Getting started](docs/wiki/Getting-started.md) is the one guide new users follow, in order. Add a new set-up step there in a few lines, with the detail on its own page.
+- Anything a user will notice gets a line in this week's entry in the [Patch notes](docs/wiki/Patch-notes.md), in the same pull request.
 - Link between wiki pages with relative links that include `.md`, for example `[Inventory](Inventory.md#tool-life)`. Link to files outside the wiki with a relative path such as `../../CONTRIBUTING.md`. Both work on GitHub and in the wiki.
 - Screenshots go in `docs/wiki/images/`. Take them from the example maker space (`npm run setup`), never from real workshop data.
 - If you add a page, add it to [`Home.md`](docs/wiki/Home.md), [`_Sidebar.md`](docs/wiki/_Sidebar.md) and, if it is a main guide, the README's Guides table.

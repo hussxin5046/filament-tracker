@@ -76,9 +76,9 @@ export function PrinterPanel({ state }: { state: PrinterState }) {
         </div>
       )}
 
-      {state.control && live && canOperate && <PrinterControls state={state} />}
+      {canOperate && <PrinterControls state={state} />}
 
-      {state.camera && live && <CameraView printerId={state.printerLinkId} />}
+      {state.camera && <CameraView printerId={state.printerLinkId} live={live} />}
 
       {!waiting && (state.extruders.length > 0 || state.bed) && (
         <dl className={styles.printerFacts}>

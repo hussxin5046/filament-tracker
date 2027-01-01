@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
@@ -25,7 +26,9 @@ export class WrkbenchLink {
   private data: z.output<typeof saved> | null = null;
   private socket: Socket<ServerToControlEvents, ControlToServerEvents> | null = null;
   private retry: NodeJS.Timeout | undefined;
-  private refused = false;
+  /** Why Wrkbench turned this program away, when it did. */
+  private refused: 'unauthorized' | 'duplicate' | null = null;
+  private readonly instanceId = randomBytes(12).toString('hex');
   /** Requests on their way to a printer, so that a second press does not send the same thing twice. */
   private readonly doing = new Set<string>();
 
@@ -40,7 +43,7 @@ export class WrkbenchLink {
     }
   }
 
-  get state(): { server: string; workspace: string; online: boolean; refused: boolean } | null {
+  get state(): { server: string; workspace: string; online: boolean; refused: 'unauthorized' | 'duplicate' | null } | null {
     return this.data && { server: this.data.server, workspace: this.data.workspace, online: this.socket?.connected ?? false, refused: this.refused };
   }
 
@@ -64,6 +67,13 @@ export class WrkbenchLink {
     this.data = { server, token: paired.data.token, workspace: paired.data.workspaceName };
     writePrivate(this.file, this.data);
     this.connect();
+    // So that the page can say at once how it went. It carries on by itself when this takes longer.
+    const { socket } = this;
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5000).unref();
+      socket?.once('connect', resolve);
+      socket?.once('connect_error', () => resolve());
+    });
   }
 
   forget(): void {
@@ -81,9 +91,9 @@ export class WrkbenchLink {
 
   private connect(): void {
     const { server, token } = this.data!;
-    this.refused = false;
+    this.refused = null;
     const socket: Socket<ServerToControlEvents, ControlToServerEvents> = io(`${server}${CONTROL_NAMESPACE}`, {
-      auth: { token, version: VERSION }, transports: ['websocket'], forceNew: true, reconnectionDelayMax: 30_000,
+      auth: { token, version: VERSION, instanceId: this.instanceId }, transports: ['websocket'], forceNew: true, reconnectionDelayMax: 30_000,
     });
     this.socket = socket;
     // When Wrkbench itself hangs up or says no, the library does not try again by itself.
@@ -93,13 +103,14 @@ export class WrkbenchLink {
       this.retry.unref();
     };
     socket.on('connect', () => {
-      this.refused = false;
+      this.refused = null;
       socket.emit('control.hello', { serials: this.serials });
     });
     socket.on('connect_error', (error) => {
       if (socket.active) return;
-      this.refused = error.message === 'unauthorized';
-      if (!this.refused) later();
+      this.refused = error.message === 'unauthorized' || error.message === 'duplicate' ? error.message : null;
+      // Nothing but a new code helps an unknown token. Another copy may stop, so that is tried again.
+      if (this.refused !== 'unauthorized') later();
     });
     socket.on('disconnect', (reason) => {
       if (reason === 'io server disconnect') later();

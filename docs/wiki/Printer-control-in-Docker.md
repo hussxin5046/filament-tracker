@@ -2,7 +2,7 @@
 
 Run the [printer control program](Controlling-printers.md) in Docker and Claude can use your printers from any device: the phone app, the website or the desktop app. Your own computer can be off. Only the machine running Docker has to stay on, on the same network as the printers.
 
-> **This is an early version.** The controls it sends are the same ones that have been tried on an X2D from a computer. The Docker version has only been tested with pretend printers, and not yet with a real Claude app. Stay beside the printer the first few times.
+> **This is an early version.** The controls it sends are the same ones that have been tried on an X2D from a computer. Through the Docker version, Claude has read a real X2D's status and had a light command accepted. Approving a start from the chat or from the link has not been tried on a real printer yet. Stay beside the printer the first few times.
 
 Everything in [Controlling printers with Claude](Controlling-printers.md) still applies: what it can do, what stops a print, and that the printer needs **LAN Only Mode** and **Developer Mode** on.
 
@@ -101,9 +101,9 @@ It is then in the phone app too, signed in to the same account. In a new chat, a
 
 Connect the same program to your workspace, and each printer's card in Wrkbench gets **Pause** and **Light on** / **Light off**. Claude is not needed for this.
 
-> **New, and only tried with pretend printers so far.** The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
+> **This is new.** It has been connected to a real workspace, but pausing a real print from the card has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
 
-You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number.
+You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number. Each printer needs **LAN Only Mode** and **Developer Mode** on, as for Claude.
 
 1. [Update the program](#look-after-it) if you set it up before this was added.
 2. In Wrkbench, open **Settings**, **Printers**. Under **Printer control**, press **Connect printer control**. It shows an address and a **set-up code** that works once, for 10 minutes.
@@ -158,4 +158,5 @@ Do this once the Docker version answers. Leaving both in place means two program
 | Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
 | Wrkbench has no **Pause** or light buttons | In **Settings**, **Printers**, check **Printer control** says **Connected**. The printer must be in the program's own settings with the same serial number, and your role must be operator or above |
 | **No longer accepted by** on the program's page | It was disconnected in Wrkbench, or another one took its place. Press **Disconnect**, then connect it with a new code |
+| **Not connected to**, and "Another copy of this program" | The program is running in two places with the same `data` folder. Stop the one you do not need |
 | "Could not reach" the printer | The machine running Docker must be on the printer's network. Check the printer's address has not changed |

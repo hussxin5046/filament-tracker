@@ -103,7 +103,7 @@ With email set up, a new account is also sent a link to confirm its address, and
 
 ### Passwords
 
-New passwords must have at least 12 characters and must not be common ones; members can read the rules under [Choosing a password](Getting-started.md#choosing-a-password). Passwords that members already have keep working.
+New passwords must have at least 12 characters and must not be common ones; members can read the rules under [Choosing a password](Signing-in.md#choosing-a-password). Passwords that members already have keep working.
 
 Each new password is also looked up among passwords known from data leaks, using the range lookup of [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Your server sends the first five characters of the password's SHA-1 hash to `api.pwnedpasswords.com` and compares the answers itself, so neither the password nor its full hash leaves your server, and nothing about the member is sent. If the service does not answer within three seconds, the password is accepted on the built-in rules alone, the log says the lookup was skipped, and it is not tried again for five minutes.
 
@@ -113,7 +113,7 @@ Each new password is also looked up among passwords known from data leaks, using
 
 ### Passkeys
 
-Members can add [passkeys](Getting-started.md#passkeys) to their own account and sign in with them instead of their password. There is nothing to switch on, but three things matter when you run the server:
+Members can add [passkeys](Signing-in.md#passkeys) to their own account and sign in with them instead of their password. There is nothing to switch on, but three things matter when you run the server:
 
 - **Passkeys need a secure, named address.** Browsers only offer them on an address that starts with `https://` and has a name (or on `localhost`). On a copy reached at a bare number such as `http://192.168.1.20:4000`, the passkey buttons do not appear and passwords work as always.
 - **A passkey is tied to the address it was made at**, taken from `APP_URL`, or `CLIENT_ORIGIN` without one. Set those before members start adding passkeys. If the site later moves to a different name, every passkey stops working and members have to sign in with their password and add new ones. A passkey made on a test copy never works on the live one, and the other way round.
@@ -129,7 +129,7 @@ Members can add [passkeys](Getting-started.md#passkeys) to their own account and
 
 ### Two-step sign-in
 
-Members can turn on [two-step sign-in](Getting-started.md#two-step-sign-in) for their own account. There is nothing to set up. Two things to know when you run the server:
+Members can turn on [two-step sign-in](Signing-in.md#two-step-sign-in) for their own account. There is nothing to set up. Two things to know when you run the server:
 
 - **A member who has lost their phone and their recovery codes** cannot get back in by themselves, and a password reset does not help them. Once you are sure it is them, turn it off for their account. Every device signed in to it is signed out and the account is emailed:
 
