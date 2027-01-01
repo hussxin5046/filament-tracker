@@ -80,7 +80,7 @@ This is an npm workspaces monorepo, all TypeScript, with five packages, plus the
 | `client/` | The web app: React, Vite, CSS Modules. Installable as a PWA |
 | `bridge/` | A separate command-line program that reads Bambu Lab printers on a workshop's network and reports to the server |
 | `printer-mcp/` | Draft. A separate program that lets Claude command Bambu Lab printers in Developer Mode (an MCP server). Kept apart so the bridge stays unable to command anything |
-| `protocol/` | The messages the server and the bridge exchange, shared by both |
+| `protocol/` | The messages the server exchanges with the bridge and with printer control, shared by all of them |
 | `firmware/` | Firmware for Wrkbench's own hardware: the CYD location display. Built with PlatformIO, not an npm workspace |
 
 Where to find things:
@@ -167,6 +167,8 @@ To test without hardware, run the bridge with `--simulate`; see [Trying it witho
 `bridge/src/camera.ts` reads a printer's camera and `rtsp.ts` the video some models send. They stand alone, so that `printer-mcp/` can use the same reader. Neither route is confirmed on hardware. The bridge connects to a camera only when started with `--camera`, and only while the server keeps asking; the server asks only while a member looks and the printer's camera is switched on, and stores nothing. Keep all of that true. The test of the video route needs `ffmpeg` and is skipped without it.
 
 ### Commanding printers
+
+Wrkbench can reach `printer-mcp/` in one way only: the service connects out to the `/control` namespace (`printer-mcp/src/link.ts`, `server/src/integrations/controlGateway.ts`) and carries out the requests listed in `protocol/src/control.ts`. Anything added to that list must be refused by the service itself when it is not safe; never rely on the server for that.
 
 The bridge must stay unable to command a printer: people install it on that promise. Anything that sends commands lives in `printer-mcp/`, and there:
 

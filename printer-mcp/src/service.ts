@@ -208,7 +208,7 @@ export async function startService({ url, password, port, dir }: ServiceSettings
 <p><label for="code">Set-up code</label><input id="code" class="text" name="code" autocomplete="off" required></p><div class="row"><button class="yes">Connect</button></div></form>`;
     }
     const now = state.online ? 'Connected to' : state.refused ? 'No longer accepted by' : 'Trying to reach';
-    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators and admins there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
+    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
 <form method="post" action="/wrkbench/forget"><div class="row"><button>Disconnect</button></div></form>`;
   }
 
