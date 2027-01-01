@@ -212,7 +212,7 @@ export async function syncFeeders(target: SyncTarget, reading: PrinterReading, e
           let boundSignature: string | null = previous?.boundSignature ?? null;
 
           if (tray.state === 'empty') {
-            if (slot.itemId && previous) {
+            if (slot.itemId) {
               const since = emptySince.get(settleKey) ?? now;
               emptySince.set(settleKey, since);
               const wait = EMPTY_SETTLE_MS - (now - since);

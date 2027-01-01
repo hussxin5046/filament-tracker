@@ -625,7 +625,7 @@ model JobUsage {
   @@index([itemId])
 }
 
-/// Audit trail of every stock change. reason: "initial" | "restock" | "adjust" | "job" | "maintenance" | "import" | "undo"
+/// Audit trail of every stock change. reason: "initial" | "restock" | "adjust" | "job" | "maintenance" | "import" | "undo" | "unit"
 model StockMovement {
   id           String   @id @default(cuid())
   workspaceId  String

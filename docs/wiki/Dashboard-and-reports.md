@@ -51,4 +51,6 @@ To stop it opening by itself, go to **Settings**, **Your account** and untick **
 
 Admins can press **Undo** on a stock change. The same **Undo** is offered for a few seconds on the message that appears right after an admin changes a stock level, wherever that was done. Wrkbench does not rewrite history: it adds a new change that reverses the old one. Later changes to the same item are kept.
 
+A change of unit, such as grams to kilograms, cannot be undone, and neither can any stock change made before it on that item: the old number would mean something else in the new unit. Set the amount by hand instead.
+
 Changes made by a connected printer (such as a spool loaded into a slot by itself) are recorded under the printer's name.

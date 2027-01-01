@@ -5,8 +5,9 @@ import { simDocument, simFleet, type SimPrinter } from '@filament-tracker/protoc
 import { prisma } from '@/db';
 import { syncFeeders } from '@/integrations/amsSync';
 import { bambuAdapter, readBambu } from '@/integrations/bambu/normalize';
-import { reconcileRun, thumbnailRunFor, type JobFileReader, type RunTarget } from '@/integrations/runs';
+import { correctRunCharge, reconcileRun, thumbnailRunFor, type JobFileReader, type RunTarget } from '@/integrations/runs';
 import { plateFor, readSliceInfo, SLICE_INFO } from '@/integrations/threemf';
+import { jobInclude, presentJob } from '@/services/jobs';
 import { removeWorkspaceUploads, storedPath } from '@/services/uploads';
 
 const SLICE = `<config>
@@ -271,6 +272,34 @@ describe('following a print', () => {
     done.print.gcode_state = 'FINISH';
     await reconcileRun(h2dTarget, readBambu(done as unknown as Doc), done as unknown as Doc, reader, new Date(T0 + 60.1 * HOUR));
     expect(await prisma.job.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ status: 'completed', durationHours: 0.1 });
+  });
+
+  it('charges a spool linked late, moves the charge when a link is corrected, and keeps what a member added', async () => {
+    await prisma.printerRun.updateMany({ where: { endedAt: null }, data: { endedAt: new Date(), outcome: 'unseen' } });
+    const { workspaceId } = target;
+    const { itemTypeId, unitId } = await prisma.item.findUniqueOrThrow({ where: { id: black.id } });
+    const item = (name: string) => prisma.item.create({ data: { workspaceId, itemTypeId, unitId, name, quantity: 500, unitCost: 0.02, fields: {} } });
+    const [right, glue] = [await item('PLA Black, the right one'), await item('Glue')];
+    const unit = await prisma.subUnit.findFirstOrThrow({ where: { workspaceId, externalId: `bambu:${printer.serial}:ams:0` } });
+    const link = (position: number, itemId: string | null) => prisma.slot.updateMany({ where: { subUnitId: unit.id, position }, data: { itemId } });
+    await link(2, null);
+    printer.state = 'RUNNING'; printer.job = { name: 'late', percent: 5, remainingMinutes: 60, layer: 5, totalLayers: 100 };
+    await step(file, T0 + 70 * HOUR);
+    const job = await prisma.job.findFirstOrThrow({ where: { name: 'late' }, include: jobInclude });
+    expect(presentJob(job)).toMatchObject({ printing: true, unlinked: [{ id: 3, grams: 9.2, trayKnown: true }] });
+
+    await prisma.jobUsage.create({ data: { jobId: job.id, itemId: glue.id, quantity: 3 } });
+    await link(1, right.id);
+    await correctRunCharge(prisma, () => bambuAdapter, { workspaceId, externalId: unit.externalId!, position: 1 }, black.id, right.id);
+    await link(2, white.id);
+    const before = { black: await stock(black.id), white: await stock(white.id) };
+    printer.state = 'FINISH';
+    await step(file, T0 + 71 * HOUR);
+    expect(await stock(black.id)).toBe(before.black);
+    expect(await stock(right.id)).toBeCloseTo(470.8);
+    expect(await stock(white.id)).toBeCloseTo(before.white - 9.2);
+    expect(await stock(glue.id)).toBe(497);
+    await link(1, black.id);
   });
 
   it('never opens a record for a finished print left on the screen', async () => {

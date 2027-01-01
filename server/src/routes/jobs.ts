@@ -12,6 +12,9 @@ const usageInput = z.object({
   hours: z.number().min(0).optional(),
 });
 
+/** Material added to a finished job, and which of its print's unlinked filaments it was, if it was one. */
+const usedInput = usageInput.extend({ filament: z.object({ runId: z.string().min(1), id: z.number().int() }).optional() });
+
 const jobInput = z.object({
   name: z.string().trim().min(1, 'Give the job a name').max(160),
   machineId: z.string().nullable().optional(),
@@ -106,8 +109,8 @@ export function registerJobRoutes(router: Router): void {
 
   /** Material a finished job used that was not recorded. Takes it from stock now and adds its cost to the job. */
   router.post('/jobs/:id/usages', async (req, res) => {
-    const { itemId, quantity = 0, hours = 0 } = parse(usageInput, req.body);
-    res.status(201).json(presentJob(await addUsageToFinishedJob(req.workspaceId, param(req, 'id'), { itemId, quantity, hours }, req.userId)));
+    const { itemId, quantity = 0, hours = 0, filament } = parse(usedInput, req.body);
+    res.status(201).json(presentJob(await addUsageToFinishedJob(req.workspaceId, param(req, 'id'), { itemId, quantity, hours, filament }, req.userId)));
   });
 
   router.post('/jobs/:id/cancel', async (req, res) => {

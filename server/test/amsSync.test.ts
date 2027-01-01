@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { simDocument, simFleet, type SimPrinter } from '@filament-tracker/protocol/fixtures';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/db';
 import { EMPTY_SETTLE_MS, syncFeeders, type SyncTarget } from '@/integrations/amsSync';
 import { bambuAdapter, readBambu } from '@/integrations/bambu/normalize';
@@ -100,6 +101,16 @@ describe('syncing feeders and spools', () => {
     expect((await slots())[0].slots[0].itemId).toBe(black.id);
     const second = await sync(1_000_000 + EMPTY_SETTLE_MS + 1);
     expect(second.retryInMs).toBeNull();
+    expect((await slots())[0].slots[0].itemId).toBeNull();
+  });
+
+  it('waits just the same when the very first report says a tray is empty', async () => {
+    const silk = await spool('PLA Silk', 'PLA', '#c0c0c0');
+    const slot = (await slots())[0].slots[0];
+    await prisma.slot.update({ where: { id: slot.id }, data: { itemId: silk.id, detected: Prisma.DbNull } });
+    await sync(2_000_000);
+    expect((await slots())[0].slots[0].itemId).toBe(silk.id);
+    await sync(2_000_000 + EMPTY_SETTLE_MS + 1);
     expect((await slots())[0].slots[0].itemId).toBeNull();
   });
 
