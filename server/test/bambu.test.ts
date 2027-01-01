@@ -192,6 +192,11 @@ describe('a real X2D (recorded, see test/fixtures/x2d.json)', () => {
   });
   const reading = readBambu(doc);
 
+  it('knows how it moves from its link when the printer leaves its model out', () => {
+    const { info: _info, ...silent } = doc;
+    expect(readBambu(silent, { serial: 'SN0000000000000', modelName: 'X2D' })).toMatchObject({ modelName: 'X2D', adjust: { vertical: 'bed', heats: { chamber: 60 } } });
+  });
+
   it('reads the model, state, both nozzles, bed and chamber', () => {
     expect(reading).toMatchObject({ modelName: 'X2D', phase: 'printing', bed: { current: 55, target: 55 }, chamber: { current: 25, target: null } });
     expect(reading.print).toMatchObject({ name: 'sample_print', totalLayers: 100, remainingMinutes: 30 });

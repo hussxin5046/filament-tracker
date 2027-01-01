@@ -247,12 +247,12 @@ function readExtruders(print: Doc): PrinterReading['extruders'] {
   return [{ label: 'Nozzle', temp: current === null ? null : { current, target: num(print.nozzle_target_temper) }, nozzle: { diameter, type }, active: true }];
 }
 
-export function readBambu(doc: Doc): PrinterReading {
+export function readBambu(doc: Doc, known?: { serial: string; modelName: string }): PrinterReading {
   const print = obj(doc.print);
   if (!print) return emptyReading();
   const info = obj(doc.info);
   const ota = list(info?.module).map(obj).find((entry) => text(entry?.name) === 'ota') ?? null;
-  const modelName = text(ota?.product_name, 40)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name, 40), text(ota?.sn, 40) ?? undefined) || null);
+  const modelName = text(ota?.product_name, 40)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name, 40), known?.serial ?? text(ota?.sn, 40) ?? undefined) || known?.modelName || null);
 
   const rawState = text(print.gcode_state, 20) ?? '';
   const phase = PHASES[rawState.toUpperCase()] ?? 'unknown';
