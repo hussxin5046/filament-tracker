@@ -1,5 +1,6 @@
 import type { Doc } from '@filament-tracker/protocol';
 import { readAdjust } from '@/integrations/bambu/adjust';
+import { readDryer } from '@/integrations/bambu/drying';
 import { readHms, readPrintError } from '@/integrations/bambu/hms';
 import { bambuModelName } from '@/integrations/bambu/models';
 import { emptyReading, type Feeder, type PrinterAdapter, type PrinterError, type PrinterPhase, type PrinterReading, type Temp, type Tray } from '@/integrations/types';
@@ -155,6 +156,7 @@ function readFeeders(print: Doc, info: Doc | null, modelName: string | null): Fe
       temperature: num(unit.temp),
       // Minutes left, counting down (seen on a real AMS HT: 716 with twelve hours set). The settings say what for.
       drying: dryMinutes && dryMinutes > 0 ? { remainingMinutes: dryMinutes, targetTemp: positive(drySetting?.dry_temperature), filament: text(drySetting?.dry_filament, 30) } : null,
+      dryer: readDryer(print, unit),
       trays: list(unit.tray).slice(0, 8).map((tray, index) => {
         const slot = int(obj(tray)?.id) ?? index;
         // A regular feeder's trays are numbered across feeders (feeder x 4 + tray); an HT unit is its own number.

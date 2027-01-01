@@ -16,6 +16,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.
 - **Print a job from the job itself**: choose its sliced file, press **Print**, and **Print again** for another. Only tried with pretend printers so far. [Print a job](Jobs-and-queue.md#print-a-job)
 - **Prints you start from Wrkbench, or through Claude, are taken from stock by themselves**, even in LAN Only Mode. Update the printer control program first. Only tried with pretend printers so far. [Good to know](Prints-and-filament-use.md#good-to-know)
+- **Dry filament in an AMS 2 Pro or AMS HT from Wrkbench, or by asking Claude.** It suggests a temperature and time for what is inside, and you can stop it at any moment. Update the printer control program first. Only tried with pretend printers so far. [Dry filament in an AMS](Printer-control-in-Docker.md#dry-filament-in-an-ams)
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
 - **Job costs without pricing every spool.** Set a **Default filament price** in **Settings**, and new spools take the last price you paid for that brand and material. **Update costs** in **History** fills in jobs that had no price. [What a job costs](Jobs-and-queue.md#finish-a-job)
 - **People are invited to a workspace** and choose whether to join, instead of being added without being asked. [Invite someone](Members-and-roles.md#invite-someone)
@@ -48,7 +49,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 **Running your own copy**
 
-- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.5.2 for these fixes, sliced files and all the printer controls.
+- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.6.0 for these fixes, sliced files and all the printer controls.
 - `JWT_SECRET` must be at least 32 characters and not the example value, or the server does not start. [Settings](Self-hosting.md#required)
 - Node.js 22.12 or newer is needed.
 - The camera needs bridge version 0.4.0. [Update the bridge](Bridge-reference.md#everyday-tasks)

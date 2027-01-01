@@ -229,6 +229,19 @@ describe('a real X2D (recorded, see test/fixtures/x2d.json)', () => {
     // The unit that is not drying sends zero and "not set".
     expect(feeders[0].drying).toBeNull();
     expect(statusNoteFor(feeders[0])).toBe('');
+    expect(feeders[1].dryer).toMatchObject({ kind: 'ams_ht', active: true });
+  });
+
+  it('never offers to dry an AMS the print is using, or one the printer has no power for', () => {
+    const printing = JSON.parse(JSON.stringify(doc)) as { print: { gcode_state: string; mapping?: number[]; ams: { ams: Array<Record<string, unknown>> } } };
+    printing.print.gcode_state = 'RUNNING';
+    const dryers = (print: object) => readBambu({ ...printing, print: { ...printing.print, ...print } } as unknown as Doc).feeders.map(({ dryer }) => dryer);
+    const blocked = (mapping?: number[]) => dryers({ mapping })[1]?.blocked;
+    expect(blocked([0xffff, 128 << 8])).toContain('in use');
+    expect(blocked([1])).toBeNull();
+    expect(blocked()).toContain('in use');
+    // The recording's own reason, once nothing is printing.
+    expect(dryers({ gcode_state: 'FINISH' })[0]).toEqual({ kind: 'ams_2_pro', active: false, blocked: expect.stringContaining('power adapter') });
   });
 
   it('gives its health messages in words', () => {

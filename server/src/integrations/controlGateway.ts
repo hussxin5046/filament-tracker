@@ -1,6 +1,6 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
-  CAN_ADJUST, CAN_APPROVE, CONTROL_NAMESPACE, controlApprovalReplies, controlAuth, controlFileReplies, controlHello, controlReply, controlStart,
+  CAN_ADJUST, CAN_APPROVE, CAN_DRY, CONTROL_NAMESPACE, controlApprovalReplies, controlAuth, controlFileReplies, controlHello, controlReply, controlStart,
   type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlStart, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
@@ -73,7 +73,7 @@ export function attachControlGateway(io: Server): void {
       if (!hello.success || sockets.get(workspaceId) !== socket) return;
       socket.data.serials = new Set(hello.data.serials.map((serial) => serial.toUpperCase()));
       socket.data.can = hello.data.can;
-      setControlled(workspaceId, { serials: socket.data.serials, canAdjust: hello.data.can.includes(CAN_ADJUST), canApprove: hello.data.can.includes(CAN_APPROVE) });
+      setControlled(workspaceId, { serials: socket.data.serials, canAdjust: hello.data.can.includes(CAN_ADJUST), canApprove: hello.data.can.includes(CAN_APPROVE), canDry: hello.data.can.includes(CAN_DRY) });
     });
     socket.on('control.start', (raw) => {
       const start = controlStart.safeParse(raw);
@@ -145,7 +145,7 @@ export async function askControl(workspaceId: string, request: ControlRequest): 
   if (!socket.data.serials.has(request.serial.toUpperCase())) {
     throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
   }
-  if (request.action !== 'pause' && request.action !== 'light' && !socket.data.can?.includes(CAN_ADJUST)) {
+  if (request.action !== 'pause' && request.action !== 'light' && !socket.data.can?.includes(request.action === 'stop_drying' ? CAN_DRY : CAN_ADJUST)) {
     throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
   }
   const reply = controlReply.safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.do', request)));
@@ -161,7 +161,8 @@ export async function askApproval<A extends ControlApproval['action']>(workspace
   if ('serial' in request && !socket.data.serials.has(request.serial.toUpperCase())) {
     throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
   }
-  if (!socket.data.can?.includes(CAN_APPROVE)) throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
+  const needed = 'task' in request && request.task.do === 'dry' ? CAN_DRY : CAN_APPROVE;
+  if (!socket.data.can?.includes(needed)) throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
   const reply = controlApprovalReplies[request.action].safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.approval', request)));
   if (!reply.success) {
     if (request.action === 'answer') return NOT_KNOWN as Exclude<ApprovalReply<A>, { ok: false }>;

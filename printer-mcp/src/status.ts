@@ -1,5 +1,6 @@
 import type { Doc } from '@filament-tracker/protocol';
 import { readAdjust, type Adjust } from '../../server/src/integrations/bambu/adjust';
+import { readDryer, type Dryer } from '../../server/src/integrations/bambu/drying';
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import { oneLine } from './text';
 
@@ -39,6 +40,8 @@ export interface Status {
   /** Every nozzle the printer has, also ones it reports nothing about. `id` is its own number for it. */
   nozzles: Array<{ id: number; name: string; now: number | null; target: number | null; diameter: number | null }>;
   trays: LoadedTray[];
+  /** Each AMS that can dry its filament. */
+  dryers: Array<Dryer & { unit: number; label: string; materials: string[]; minutesLeft: number }>;
   /** The trays whose filament is in a nozzle now. */
   loaded: string[];
   /** A unit that sends any slot to either nozzle is fitted between the AMSs and the printer. */
@@ -87,6 +90,17 @@ function readLoaded(print: Doc): { loaded: string[]; changing: boolean } {
   return { loaded, changing: changingFilament || (wanted !== 255 && wanted !== now) };
 }
 
+const unitName = (id: number) => (id >= 128 ? `AMS HT ${id - 127}` : `AMS ${id + 1}`);
+
+function readDryers(print: Doc): Status['dryers'] {
+  return list(obj(print.ams).ams).flatMap((unit) => {
+    const id = num(unit.id);
+    const dryer = id === null ? null : readDryer(print, unit);
+    if (id === null || !dryer) return [];
+    return [{ ...dryer, unit: id, label: unitName(id), materials: list(unit.tray).flatMap((tray) => text(tray.tray_type) ?? []), minutesLeft: num(unit.dry_time) ?? 0 }];
+  });
+}
+
 function readTrays(print: Doc, dual: boolean): LoadedTray[] {
   return list(obj(print.ams).ams).flatMap((unit) => {
     const id = num(unit.id);
@@ -96,7 +110,7 @@ function readTrays(print: Doc, dual: boolean): LoadedTray[] {
     const info = Number.parseInt(String(unit.info ?? ''), 16);
     const side = Number.isFinite(info) ? (info >> 8) & 0xf : null;
     const nozzle = !dual || side === null ? null : side === 0 ? 'right' : side === 1 ? 'left' : null;
-    const name = id >= 128 ? `AMS HT ${id - 127}` : `AMS ${id + 1}`;
+    const name = unitName(id);
     return list(unit.tray).map((tray, index): LoadedTray => {
       const position = num(tray.id) ?? index;
       const colour = /^[0-9a-f]{6}/i.exec(String(tray.tray_color ?? ''))?.[0];
@@ -190,6 +204,7 @@ export function readStatus(doc: Doc, serial: string): Status {
     bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
+    dryers: readDryers(print),
     ...readLoaded(print),
     trackSwitch: /^[0-9a-f]{1,16}$/i.test(String(print.aux ?? '')) && ((BigInt(`0x${String(print.aux)}`) >> 29n) & 1n) === 1n,
     adjust: readAdjust(print, model),

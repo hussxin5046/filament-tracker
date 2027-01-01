@@ -384,6 +384,20 @@
   background: var(--color-surface-sunken);
 }
 
+.dry {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.dryRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .heatName {
   flex: 1;
   font-size: var(--text-sm);

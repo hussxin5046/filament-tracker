@@ -1,4 +1,5 @@
 import type { Adjust } from '@/integrations/bambu/adjust';
+import type { Dryer } from '@/integrations/bambu/drying';
 import type { ControlStart, Doc, TelemetryConfig } from '@filament-tracker/protocol';
 
 /**
@@ -56,6 +57,8 @@ export interface Feeder {
   temperature: number | null;
   /** Set while a drying cycle runs: time left, and what it was set to (temperature in degrees C, material). */
   drying: { remainingMinutes: number | null; targetTemp: number | null; filament: string | null } | null;
+  /** Whether it can be told to dry its filament from here; null for a unit that cannot. Readings saved before it existed lack it. */
+  dryer?: Dryer | null;
   trays: Tray[];
 }
 
@@ -122,6 +125,8 @@ export interface PrinterState extends PrinterReading {
   canAdjust: boolean;
   /** Whether it takes what a passkey approves: starting, resuming, stopping, heating and changing filament. */
   canApprove: boolean;
+  /** Whether it can start and stop drying. */
+  canDry: boolean;
   /** A print on its way to the printer, or what came of one that was not started. Null otherwise. */
   start: ControlStart['start'];
 }

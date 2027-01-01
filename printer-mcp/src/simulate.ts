@@ -77,6 +77,12 @@ export class SimPrinters implements Printers {
         printer.loaded = Object.assign([...(printer.loaded ?? [])], { [side]: command.load ? (feeder << 8) | tray : undefined });
       }
     }
+    if (command.kind === 'dry' || command.kind === 'stop_drying') {
+      const feeder = printer.feeders.find(({ id }) => id === command.unit);
+      if (!feeder) return { result: 'refused', reason: 'no such AMS' };
+      feeder.dryMinutes = command.kind === 'dry' ? command.hours * 60 : 0;
+      feeder.drySetting = command.kind === 'dry' ? { dry_filament: command.filament, dry_temperature: command.celsius, dry_duration: command.hours } : undefined;
+    }
     if (command.kind === 'print') {
       this.heat.delete(printer.serial);
       if (!this.files.has(`${printer.serial}/${command.remoteName}`)) return { result: 'refused', reason: 'no such file' };

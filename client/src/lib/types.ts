@@ -727,6 +727,7 @@ export type ControlTask =
   | { do: 'resume' | 'stop' }
   | { do: 'heat'; heater: PrinterHeater; celsius: number }
   | { do: 'load' | 'unload'; slot: string }
+  | { do: 'dry'; unit: number; celsius: number; hours: number }
   | { do: 'print'; file: string; plate: number; slots: Record<string, string> };
 
 /** Printer control's own question before it does one of them. */
@@ -761,6 +762,8 @@ export interface PrinterFeeder {
   humidityLevel: number | null;
   temperature: number | null;
   drying: { remainingMinutes: number | null; targetTemp?: number | null; filament?: string | null } | null;
+  /** Whether it can be told to dry from here, and why not now. */
+  dryer?: { kind: 'ams_2_pro' | 'ams_ht'; active: boolean; blocked: string | null } | null;
   trays: PrinterTray[];
 }
 
@@ -788,6 +791,7 @@ export interface PrinterState {
   canAdjust?: boolean;
   /** Whether it takes what a passkey approves: starting, stopping, heating and changing filament. */
   canApprove?: boolean;
+  canDry?: boolean;
   /** A print on its way to the printer (`going`), or why one was not started. */
   start?: { title: string; going: boolean; message: string } | null;
   /** Null when the printer has told us nothing; missing on readings saved by older versions. */

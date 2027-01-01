@@ -14,7 +14,7 @@ import { privateHost } from '../../bridge/src/safety';
  * the same person, including commands Claude runs for them.
  */
 
-export const VERSION = '0.5.2';
+export const VERSION = '0.6.0';
 
 const printer = z.object({
   name: z.string().trim().min(1).max(60),

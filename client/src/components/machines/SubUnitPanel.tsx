@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Settings2 } from 'lucide-react';
 import { IconButton } from '@/components/ui/Button';
 import { UnitPicture, colourOf, slotViews } from '@/components/machines/UnitPicture';
@@ -46,6 +47,8 @@ export function SlotSummary({ item, catalog }: { item: Item | undefined; catalog
 export interface SlotPicking {
   picked: string | null;
   onPick: (slot: string) => void;
+  /** What goes under an AMS that can dry. */
+  drying: (feeder: PrinterFeeder) => ReactNode;
 }
 
 interface SubUnitPanelProps {
@@ -103,6 +106,7 @@ export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = ca
           {note && <Muted>{note}</Muted>}
         </div>
       )}
+      {picking && feeder?.dryer && picking.drying(feeder)}
       {subUnit.slots.length > 0 && (
         <UnitPicture
           subUnit={subUnit}

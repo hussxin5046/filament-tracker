@@ -16,7 +16,7 @@ import { hashSecret, newControlToken, newPairingCode, normalizePairingCode } fro
 /**
  * Pausing a print, a printer's light, speed, fans and movement, and adding sliced files, through the workspace's own
  * printer control service. Operators may do all of it (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
- * Starting, resuming, stopping, heating and changing filament need the person's passkey as well. The service checks
+ * Starting, resuming, stopping, heating, drying and changing filament need the person's passkey as well. The service checks
  * that itself, against passkeys trusted on its own page, so nothing here can approve anything.
  */
 
@@ -25,6 +25,7 @@ const speedInput = z.object({ speed: z.enum(SPEEDS) });
 const fanInput = z.object({ fan: z.enum(FANS), percent: z.number().int().min(0).max(100).multipleOf(10) });
 const moveInput = z.object({ direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) });
 const coolInput = z.object({ heater: z.enum(HEATERS) });
+const dryInput = z.object({ unit: z.number().int().min(0).max(255) });
 /** Questions waiting for an answer, by the service's id for them. It has its own, shorter, time limit. */
 const asked = new Map<string, { userId: string; linkId: string; machineId: string; title: string; until: number; print?: { title: string; jobId: string | null; filaments: NonNullable<ControlQuestion['filaments']> } }>();
 const ASKED_MS = 5 * 60_000;
@@ -124,6 +125,12 @@ export function registerControlRoutes(router: Router): void {
     const { heater } = parse(coolInput, req.body);
     const part = heater === 'left' || heater === 'right' ? `${heater} nozzle` : heater;
     res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'cool', serial, heater }), (name) => `Turned off the ${part} heater of ${name}`, (name) => `Asked ${name} to turn off its ${part} heater`));
+  });
+
+  router.put('/printers/:id/stop-drying', async (req, res) => {
+    const { unit } = parse(dryInput, req.body);
+    const ams = unit >= 128 ? `AMS HT ${unit - 127}` : `AMS ${unit + 1}`;
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'stop_drying', serial, unit }), (name) => `Stopped drying in ${ams} of ${name}`, (name) => `Asked ${name} to stop drying in ${ams}`));
   });
 
   // ---- With a passkey: first the service's question, then the person's signed answer ----
