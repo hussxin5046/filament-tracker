@@ -84,7 +84,8 @@ export class WrkbenchLink {
 
   /** Tells the app how an approved start is getting on. */
   readonly onStart = (serial: string, start: ControlStart['start']): void => {
-    this.starts.set(serial, start);
+    if (start) this.starts.set(serial, start);
+    else this.starts.delete(serial);
     if (this.socket?.connected) this.socket.emit('control.start', { serial, start });
     if (start && !start.going) setTimeout(() => this.starts.get(serial) === start && this.onStart(serial, null), FAILED_MS).unref();
   };

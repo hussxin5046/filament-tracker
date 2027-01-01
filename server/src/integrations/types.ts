@@ -1,5 +1,5 @@
 import type { Adjust } from '@/integrations/bambu/adjust';
-import type { Doc, TelemetryConfig } from '@filament-tracker/protocol';
+import type { ControlStart, Doc, TelemetryConfig } from '@filament-tracker/protocol';
 
 /**
  * What the app knows about a connected printer right now, whatever make it is.
@@ -120,6 +120,10 @@ export interface PrinterState extends PrinterReading {
   control: boolean;
   /** Whether that service is new enough to change what `adjust` shows. */
   canAdjust: boolean;
+  /** Whether it takes what a passkey approves: starting, resuming, stopping, heating and changing filament. */
+  canApprove: boolean;
+  /** A print on its way to the printer, or what came of one that was not started. Null otherwise. */
+  start: ControlStart['start'];
 }
 
 /** Everything the server needs to know about one make of printer. */

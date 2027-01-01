@@ -1,4 +1,4 @@
-import { applyMergePatch, deepEqual, type CodeState, type Doc, type LinkStatus, type PrinterReport, type PrinterStatus, type ReportAck } from '@filament-tracker/protocol';
+import { applyMergePatch, deepEqual, type CodeState, type ControlStart, type Doc, type LinkStatus, type PrinterReport, type PrinterStatus, type ReportAck } from '@filament-tracker/protocol';
 import { prisma, type Json } from '@/db';
 import { syncFeeders, type PendingOutcome } from '@/integrations/amsSync';
 import { reconcileRun, thumbnailRunFor, type JobFileReader } from '@/integrations/runs';
@@ -100,14 +100,27 @@ function connectionOf(entry: Entry): PrinterConnection {
   return entry.reading ? 'printer_unreachable' : entry.link === 'connecting' || entry.link === null ? 'never_seen' : 'printer_unreachable';
 }
 
-/** The serial numbers each workspace's printer control service may command, while it is connected. */
-const controlled = new Map<string, { serials: Set<string>; canAdjust: boolean }>();
+interface Controlled {
+  serials: Set<string>;
+  canAdjust: boolean;
+  canApprove: boolean;
+}
+/** The serial numbers each workspace's printer control service may command, while it is connected, and the prints it is starting. */
+const controlled = new Map<string, Controlled & { starts: Map<string, ControlStart['start']> }>();
 
 /** The service connected, or went away (null): the buttons appear or go for everyone looking. */
-export function setControlled(workspaceId: string, service: { serials: Set<string>; canAdjust: boolean } | null): void {
-  if (service) controlled.set(workspaceId, service);
+export function setControlled(workspaceId: string, service: Controlled | null): void {
+  if (service) controlled.set(workspaceId, { ...service, starts: new Map() });
   else controlled.delete(workspaceId);
   for (const entry of entries.values()) if (entry.workspaceId === workspaceId) emitSoon(entry);
+}
+
+/** How an approved start is getting on. The service tells it all again each time it connects. */
+export function setStart(workspaceId: string, { serial, start }: ControlStart): void {
+  const service = controlled.get(workspaceId);
+  if (!service?.serials.has(serial.toUpperCase())) return;
+  service.starts.set(serial.toUpperCase(), start);
+  for (const entry of entries.values()) if (entry.workspaceId === workspaceId && entry.serial.toUpperCase() === serial.toUpperCase()) emitSoon(entry);
 }
 
 function stateOf(entry: Entry): PrinterState {
@@ -125,6 +138,8 @@ function stateOf(entry: Entry): PrinterState {
     camera: entry.cameraOn,
     control,
     canAdjust: control && service!.canAdjust,
+    canApprove: control && service!.canApprove,
+    start: (control && service!.starts.get(entry.serial.toUpperCase())) || null,
   };
 }
 

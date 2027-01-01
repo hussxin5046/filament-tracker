@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -239,5 +240,43 @@ describe('sliced files', () => {
     await connectFiles(null);
     expect((await begin('operator')).status).toBe(409);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('asking for what needs a passkey', () => {
+  it('passes on only a person\'s own answer to their own question, and their own passkeys', async () => {
+    const userOf = async (who: string) => (await prisma.user.findUniqueOrThrow({ where: { email: `${who}@example.com` } })).id;
+    for (const who of ['operator', 'admin']) {
+      await prisma.passkey.create({ data: { userId: await userOf(who), credentialId: `key-${who}`, publicKey: Buffer.from('pub'), counter: 0, name: 'Phone', site: 'localhost' } });
+    }
+    // Not through a set-up code: only so many of those may be tried.
+    const token = `wbc_${'z'.repeat(40)}`;
+    const waiting = { tokenHash: hashSecret(token) };
+    await prisma.printerControl.upsert({ where: { workspaceId: wid }, create: { workspaceId: wid, ...waiting }, update: waiting });
+    const socket = await connect(token, ['SERIAL0001']);
+    const id = randomUUID();
+    const question = { title: 'Cancel the print on X?', lines: [], checks: [], problems: [] };
+    socket.on('control.approval', (request: { action: string }, ack: Ack) => {
+      asked.push(request);
+      ack(request.action === 'ask' ? { ok: true, question, page: 'https://p.example', approve: { id, challenge: 'abc', site: 'localhost', passkeys: ['key-operator'] } } : request.action === 'answer' ? { result: 'accepted', message: 'Done.' } : { ok: true });
+    });
+    const put = (who: string, what: string, body: object) => app.call('PUT', `/workspaces/${wid}/${what}`, tokens[who], body);
+    const ask = (who: string) => put(who, `printers/${printer}/ask`, { task: { do: 'stop' } });
+    const approve = (who: string, key: string) => put(who, `printers/${printer}/approve`, { id, passkey: { id: key, rawId: key, type: 'public-key', response: { clientDataJSON: 'a', authenticatorData: 'a', signature: 'a' } } });
+    expect((await ask('operator')).status).toBe(422);
+    socket.emit('control.hello', { serials: ['SERIAL0001'], can: ['files', 'adjust', 'approve'] });
+    await expect.poll(async () => (await ask('operator')).status).toBe(200);
+    for (const who of ['viewer', 'guest']) expect((await ask(who)).status).toBe(403);
+    expect(asked.at(-1)).toEqual({ action: 'ask', serial: 'SERIAL0001', task: { do: 'stop' }, passkeys: ['key-operator'] });
+    asked = [];
+    expect((await approve('admin', 'key-admin')).status).toBe(409);
+    expect((await approve('operator', 'key-admin')).status).toBe(409);
+    expect(asked).toEqual([]);
+    expect((await approve('operator', 'key-operator')).body).toMatchObject({ result: 'accepted' });
+    expect((await approve('operator', 'key-operator')).status).toBe(409);
+    asked = [];
+    expect((await put('operator', 'printer-control/passkeys', {})).status).toBe(204);
+    expect(asked).toEqual([expect.objectContaining({ action: 'offer', id: 'key-operator', site: 'localhost' })]);
+    await expect.poll(async () => (await prisma.activityLog.findMany({ where: { workspaceId: wid } })).map(({ summary }) => summary)).toContain('Approved with a passkey: Cancel the print on X');
   });
 });
