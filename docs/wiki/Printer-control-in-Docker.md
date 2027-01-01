@@ -103,7 +103,7 @@ Connect the same program to your workspace, and each printer's card in Wrkbench 
 
 > **New, and only tried with pretend printers so far.** The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
 
-You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number.
+You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number. Each printer needs **LAN Only Mode** and **Developer Mode** on, as for Claude.
 
 1. [Update the program](#look-after-it) if you set it up before this was added.
 2. In Wrkbench, open **Settings**, **Printers**. Under **Printer control**, press **Connect printer control**. It shows an address and a **set-up code** that works once, for 10 minutes.
@@ -158,4 +158,5 @@ Do this once the Docker version answers. Leaving both in place means two program
 | Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
 | Wrkbench has no **Pause** or light buttons | In **Settings**, **Printers**, check **Printer control** says **Connected**. The printer must be in the program's own settings with the same serial number, and your role must be operator or above |
 | **No longer accepted by** on the program's page | It was disconnected in Wrkbench, or another one took its place. Press **Disconnect**, then connect it with a new code |
+| **Not connected to**, and "Another copy of this program" | The program is running in two places with the same `data` folder. Stop the one you do not need |
 | "Could not reach" the printer | The machine running Docker must be on the printer's network. Check the printer's address has not changed |

@@ -19,6 +19,7 @@ import { hashSecret } from '@/services/tokens';
 interface ControlData {
   workspaceId: string;
   tokenHash: string;
+  instanceId?: string;
   serials: Set<string>;
 }
 type ControlSocket = Socket<ControlToServerEvents, ServerToControlEvents, Record<string, never>, ControlData>;
@@ -41,8 +42,12 @@ export function attachControlGateway(io: Server): void {
       const tokenHash = hashSecret(auth.data.token);
       const control = await prisma.printerControl.findUnique({ where: { tokenHash }, select: { workspaceId: true } });
       if (!control) return next(new Error('unauthorized'));
+      // Two copies with the same settings would otherwise take turns knocking each other off for ever.
+      const { instanceId } = auth.data;
+      const live = sockets.get(control.workspaceId);
+      if (live?.connected && live.data.tokenHash === tokenHash && live.data.instanceId !== instanceId) return next(new Error('duplicate'));
       await prisma.printerControl.updateMany({ where: { tokenHash }, data: { version: auth.data.version, lastSeenAt: new Date() } });
-      socket.data = { workspaceId: control.workspaceId, tokenHash, serials: new Set() };
+      socket.data = { workspaceId: control.workspaceId, tokenHash, instanceId, serials: new Set() };
       next();
     } catch (cause) {
       console.error('Printer control sign-in failed', cause);
