@@ -88,9 +88,11 @@ The full documentation is in the [wiki](docs/wiki/Home.md), also available under
 | [Job requests](docs/wiki/Job-requests.md) | | |
 | [Dashboard and reports](docs/wiki/Dashboard-and-reports.md) | | |
 | [Members and roles](docs/wiki/Members-and-roles.md) | | |
+| [Signing in and account security](docs/wiki/Signing-in.md) | | |
 | [Catalogue and settings](docs/wiki/Catalogue-and-settings.md) | | |
 | [Backups, import and export](docs/wiki/Backups-and-data.md) | | |
 | [Glossary](docs/wiki/Glossary.md) | | |
+| [Patch notes](docs/wiki/Patch-notes.md) | | |
 
 ## Host it for your workshop
 

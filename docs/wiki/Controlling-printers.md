@@ -75,7 +75,7 @@ Bambu Lab printers only take commands like these with **LAN Only Mode** and **De
 - **Bambu Handy and Bambu's cloud stop working** for that printer.
 - **Anything on your network that has the access code can control the printer**, not only this program. Use a network you trust.
 - **The first connection to each printer is taken on trust.** The program remembers the printer's certificate then, and refuses any other device afterwards. It cannot tell whether the very first device to answer is really your printer, and that device is given the access code. Do the first check at home, on a network with nobody on it you do not know.
-- **Filament is not taken from stock by itself.** The bridge still follows prints as jobs, but in LAN mode it cannot read what they use, so enter the material by hand. See [Prints and filament use](Prints-and-filament-use.md#good-to-know).
+- **Filament is not taken from stock by itself.** The bridge still follows prints as jobs, but in LAN mode it cannot read what they use, so press **Add material used** on each finished job. See [Prints and filament use](Prints-and-filament-use.md#good-to-know).
 
 You can turn both off again to go back.
 
@@ -139,7 +139,6 @@ To let it read your stock and queue, give it its own Wrkbench account that can o
 2. Sign out, and create an account with that address. If Wrkbench asks you to confirm the address, open the link it emails you.
 3. Press **Accept** on the notice at the top of the page. Do not make a workspace with this account.
 4. Put the account in the settings file:
-
 
 ```
 "wrkbench": { "server": "https://your-wrkbench-address", "email": "...", "password": "..." }

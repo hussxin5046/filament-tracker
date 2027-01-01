@@ -2,7 +2,7 @@
 
 Wrkbench can read Bambu Lab printers: every AMS and what is in each slot, how much filament is left on tagged spools, humidity and drying, nozzle, print progress and error codes.
 
-It only reads. Nothing here can start, stop or change a print, and the printer stays set up exactly as it is now: cloud mode, Bambu Studio and Bambu Handy all keep working. You do not need LAN-only mode or Developer Mode.
+The bridge only reads. It cannot start, stop or change a print, and the printer stays set up exactly as it is now: cloud mode, Bambu Studio and Bambu Handy all keep working. You do not need LAN-only mode or Developer Mode.
 
 New to the words used here (bridge, AMS, access code)? See the [Glossary](Glossary.md).
 
@@ -35,9 +35,9 @@ The bridge now appears as **Not set up**, with a command to copy. The command co
 
 ## Step 2: run the command on the bridge computer
 
-Pick whichever fits the computer. Docker on a Mac or Windows PC cannot find printers by itself: leave out `--network host` and add them by address (step 3, "by hand"), or use the second option.
+Pick whichever fits the computer. Docker on a Mac or Windows PC cannot find printers by itself: leave out `--network host` and add them by address (step 4, "by hand"), or use the second option.
 
-**With Docker (recommended).** Paste the first command into a terminal on the bridge computer. It looks like this (always copy the one Wrkbench shows, which has your own address, code and image):
+**With Docker (recommended).** Paste the first command into a terminal on the bridge computer. Always copy the one Wrkbench shows, which has your own address, code and image, all on one line. On a Mac or Windows PC, delete `--network host` from it before you press Enter. It looks like this, split over three lines here to fit:
 
 ```
 docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
@@ -46,7 +46,7 @@ docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
 ```
 
 - `--restart unless-stopped` starts it again after a reboot.
-- `--network host` lets it hear printers announce themselves. Without it, add printers by address (step 3, "by hand").
+- `--network host` lets it hear printers announce themselves. Without it, add printers by address (step 4, "by hand").
 - `-v wrkbench-bridge:/data` keeps its settings through updates. Do not leave it out.
 
 If the image has not been published yet, build it once from a copy of the repository: `docker build -f bridge/Dockerfile -t wrkbench-bridge .` and use `wrkbench-bridge` as the image name in the command.
@@ -105,7 +105,7 @@ Wrkbench can show what a printer's own camera sees, with a new picture about eve
 > **This is new.** It has shown pictures from a real X2D. Other models have not been tried yet, and their steps below come from community descriptions.
 
 1. **On the printer.** On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on its screen. Community guides say this does not need LAN Only Mode, so Bambu Handy should keep working. On an A1, check that video is switched on in the camera settings. A P1P may have no camera fitted.
-2. **On the bridge computer.** Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume. On a Mac or Windows PC leave out `--network host`, or the bridge may not reach the printers:
+2. **On the bridge computer.** This needs bridge version 0.4.0 or newer. Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume. On a Mac or Windows PC leave out `--network host`, or the bridge may not reach the printers:
 
    ```
    docker pull ghcr.io/hussxin5046/wrkbench-bridge:latest
@@ -149,4 +149,4 @@ The bridge only reads. To get **Pause** and light buttons on a printer's card, c
 
 - This reads the printer the same way community tools do, not through an official Bambu Lab interface. A printer firmware update can change or break it.
 - The reading was written from public notes on how the printers report, and has since been checked against recordings from a real X2D (with an AMS 2 Pro, an AMS HT and two outside spool holders) and a real H2D with a 40 W laser. Other models, and automatic discovery, are not yet confirmed on real hardware. If something on screen does not match the printer, the [record command](Bridge-reference.md#recording-what-a-printer-reports) captures what is needed to fix it.
-- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench and the bridge only read printers. A separate program for sending prints is being drafted: see [Controlling printers with Claude](Controlling-printers.md).
+- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench and the bridge only read printers. A separate program can pause a print, switch the light, and let Claude start prints: see [step 9 of Getting started](Getting-started.md#9-pause-lights-and-claude-optional) for what it needs and what you give up.
