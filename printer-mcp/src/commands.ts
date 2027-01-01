@@ -1,4 +1,4 @@
-import { SPEEDS, type Direction, type Doc, type Fan, type Speed } from '@filament-tracker/protocol';
+import { SPEEDS, type Direction, type Doc, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
 import { FAN_IDS } from '../../server/src/integrations/bambu/adjust';
 
 /**
@@ -6,8 +6,9 @@ import { FAN_IDS } from '../../server/src/integrations/bambu/adjust';
  * of G-code used are built here from checked numbers.
  *
  * MOSTLY UNCONFIRMED ON HARDWARE. On a real X2D (1 January 2027) the light, pause, resume and one single-colour print
- * start worked, with the right spool and nozzle. Stop, heat, speed, fans and moving have not been tried, nor anything
- * on an H2D. Fans and moving send what Bambu Studio's own source sends (see bambu/adjust.ts).
+ * start worked, with the right spool and nozzle. Stop, heat, filament, speed, fans and moving have not been tried, nor
+ * anything on an H2D. Fans, moving, temperatures and filament send what Bambu Studio's own source sends (see
+ * bambu/adjust.ts, and DeviceManager.cpp, DevChamberCtrl.cpp and StatusPanel.cpp there).
  * Written from public notes on how community tools talk to these printers (the
  * bambu-printer-manager protocol reference, OpenBambuAPI). Bambu Lab publishes no specification.
  */
@@ -18,6 +19,18 @@ import { FAN_IDS } from '../../server/src/integrations/bambu/adjust';
  */
 export const HEAT_LIMITS = { nozzle: 300, bed: 110 } as const;
 export type Heater = keyof typeof HEAT_LIMITS;
+
+/** Cooler beds, and the models whose chamber can be set, from the printer files in Bambu Studio's source (resources/printers). */
+const BED_LIMITS: Record<string, number> = { 'A1 mini': 80, A1: 100, P1P: 100, P1S: 100 };
+const CHAMBER_MODELS: readonly string[] = ['X2D', 'H2D', 'H2D Pro', 'H2S', 'X1E'];
+/** From here up the chamber heater comes on, by the same files. Bambu Studio lets nobody ask for more than 60. */
+export const CHAMBER_HEATS_FROM = 40;
+
+/** The most this will set a heater to on this model; null when it cannot be set at all. */
+export function heatLimit(heater: HeaterName, model: string | null): number | null {
+  if (heater === 'chamber') return model !== null && CHAMBER_MODELS.includes(model) ? 60 : null;
+  return heater === 'bed' ? (BED_LIMITS[model ?? ''] ?? HEAT_LIMITS.bed) : HEAT_LIMITS.nozzle;
+}
 
 /**
  * The models a print may be started on. The start message below is written for these only: other models are reported
@@ -63,6 +76,10 @@ export type Command =
   | { kind: 'move'; direction: Direction; mm: 1 | 10; vertical: 'bed' | 'nozzle'; structured: boolean }
   /** `tools`: every nozzle of a printer with more than one, to turn them all off. 0 is right and 1 is left. */
   | { kind: 'heat'; heater: Heater; celsius: number; tools?: number[] }
+  /** One nozzle of a printer with two, the bed, or the chamber, as messages of their own. `extruder`: 0 is right and 1 is left. */
+  | { kind: 'temperature'; heater: 'nozzle' | 'bed' | 'chamber'; celsius: number; extruder?: 0 | 1; structured: boolean }
+  /** `slot` is the tray to load, or the one to take back. Temperatures are the middle of each filament's own range, -1 when not known. */
+  | { kind: 'filament'; load: boolean; slot: TraySlot; from: number; to: number }
   | ({ kind: 'print' } & PrintStart);
 
 /** The printer's own number for a tray: counted across four-tray feeders; an AMS HT unit is its own number. */
@@ -110,6 +127,24 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
       }
       // With no tool number, M104 sets the nozzle in use.
       return { print: { sequence_id: sequenceId, command: 'gcode_line', param: `${heater === 'bed' ? 'M140' : 'M104'} S${celsius}\n` } };
+    }
+    case 'temperature': {
+      const { heater, celsius, extruder, structured } = command;
+      if (!Number.isInteger(celsius) || celsius < 0 || celsius > HEAT_LIMITS.nozzle) throw new Error('That is not a temperature this can set');
+      if (heater === 'chamber') return { print: { sequence_id: sequenceId, command: 'set_ctt', ctt_val: celsius } };
+      if (heater === 'nozzle' && extruder !== undefined) return { print: { sequence_id: sequenceId, command: 'set_nozzle_temp', extruder_index: extruder, target_temp: celsius } };
+      if (heater === 'bed' && structured) return { print: { sequence_id: sequenceId, command: 'set_bed_temp', temp: celsius } };
+      return { print: { sequence_id: sequenceId, command: 'gcode_line', param: `${heater === 'bed' ? 'M140' : 'M104'} S${celsius}\n` } };
+    }
+    case 'filament': {
+      const { load, slot, from, to } = command;
+      return {
+        print: {
+          sequence_id: sequenceId, command: 'ams_change_filament', curr_temp: from, tar_temp: to, ams_id: slot.feeder,
+          // 255 is how an unload is marked.
+          target: load ? trayNumber(slot) : 255, slot_id: load ? slot.tray : 255,
+        },
+      };
     }
     case 'print': {
       const refusal = cannotStart(command.model);

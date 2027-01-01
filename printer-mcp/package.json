@@ -19,6 +19,7 @@
   "dependencies": {
     "@filament-tracker/protocol": "1.0.0",
     "@modelcontextprotocol/server": "^2.6.0",
+    "@simplewebauthn/server": "^14.2.1",
     "basic-ftp": "^6.2.8",
     "fflate": "^0.8.4",
     "mqtt": "^5.18.1",
@@ -26,11 +27,11 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
-    "socket.io": "^4.8.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",
     "mqtt-packet": "^9.0.0",
+    "socket.io": "^4.8.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.0",
     "vitest": "^5.1.1"

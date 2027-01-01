@@ -31,6 +31,7 @@ interface Upload {
 }
 type Listed = ReturnType<typeof listFiles>[number];
 
+const keyOf = ({ path: file, bytes, modified }: Listed) => createHash('sha256').update(JSON.stringify([path.basename(file), bytes, modified])).digest('hex').slice(0, 16);
 const no = (message: string): FileRefusal => ({ ok: false, message });
 
 export class Library {
@@ -62,6 +63,13 @@ export class Library {
     }
   };
 
+  /** Where the file with this key is. It is made from the name, size and time, so a file changed since has another. */
+  readonly pathOf = (key: string): string => {
+    const found = listFiles([this.files]).find((file) => keyOf(file) === key);
+    if (!found) throw new Error('That file is no longer there. Look at the list again');
+    return found.path;
+  };
+
   private readonly at = (key: string, kind: 'json' | 'png') => path.join(this.summaries, `${key}.${kind}`);
 
   private list(): SlicedFileSummary[] {
@@ -73,9 +81,10 @@ export class Library {
   }
 
   /** What is inside a file, written beside it the first time, so that it is read once and not for every list. */
-  private summary({ path: file, modified, bytes }: Listed, mayRead: boolean): SlicedFileSummary {
+  private summary(listed: Listed, mayRead: boolean): SlicedFileSummary {
+    const { path: file, modified, bytes } = listed;
     const name = path.basename(file);
-    const key = createHash('sha256').update(JSON.stringify([name, bytes, modified])).digest('hex').slice(0, 16);
+    const key = keyOf(listed);
     try {
       return slicedFileSummary.parse(JSON.parse(readFileSync(this.at(key, 'json'), 'utf8')));
     } catch {

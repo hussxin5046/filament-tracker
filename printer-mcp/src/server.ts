@@ -1,16 +1,16 @@
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { SPEEDS, type ControlReply, type ControlRequest, type Direction, type Fan, type Speed } from '@filament-tracker/protocol';
+import { SPEEDS, type ControlQuestion, type ControlReply, type ControlRequest, type ControlStart, type ControlTask, type Direction, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
 import { BrowserApprovals } from './approve';
-import { HEAT_LIMITS, type Command, type Heater } from './commands';
+import { CHAMBER_HEATS_FROM, HEAT_LIMITS, heatLimit, type Command, type Heater } from './commands';
 import { VERSION, type Config, type PrinterConfig } from './config';
 import { ASKED_ON_PAGE, Confirmations, TTL_MS, say } from './confirm';
 import { allowedFile, listFiles, readPlateDetails, readSlicedFile } from './files';
-import { planPrint, type PlannedPrint } from './plan';
+import { parseSlot, planPrint, type PlannedPrint } from './plan';
 import { previewData, previewPath, writePreview } from './preview';
 import type { Outcome, PrinterLink, Printers } from './printer';
-import { errorWarning, type Status } from './status';
+import { errorWarning, type LoadedTray, type Status } from './status';
 import type { Wrkbench } from './wrkbench';
 
 /**
@@ -63,12 +63,18 @@ function explain(outcome: Outcome, done: string): string {
 }
 const describe = (outcome: Outcome, done: string): CallToolResult => say(explain(outcome, done), outcome.result !== 'accepted');
 
+const heaterName = (heater: HeaterName) => (heater === 'left' || heater === 'right' ? `${heater} nozzle` : heater);
+
 export interface Hosted {
   approvals: BrowserApprovals;
   /** Where a signed-in person can open a preview page. */
   previewLink: (file: string) => string;
   /** Where a signed-in person adds sliced files. */
   filesPage: string;
+  /** The sliced file Wrkbench knows by this key. Fails when there is none. */
+  fileOf: (key: string) => string;
+  /** An approved start is being copied, or came to nothing. Null once it is printing. */
+  onStart: (serial: string, start: ControlStart['start']) => void;
   /** How long start_print may keep the app waiting before it carries on by itself. */
   replyWithinMs: number;
 }
@@ -91,9 +97,17 @@ export interface Parts {
 
 /** Makes a server for one connection. The confirmations and locks are shared by all of them, and by the Wrkbench app. */
 export type ServerFactory = (() => McpServer) & {
-  /** What the Wrkbench app may ask for (see link.ts): pausing, the light, speed, fans and moving, and nothing else. */
+  /** What the Wrkbench app may ask for (see link.ts) without an approval: pausing, the light, speed, fans, moving and heaters off. */
   fromWrkbench: (request: ControlRequest) => Promise<ControlReply>;
+  /** What it may ask for with one (see passkeys.ts). Nothing is sent until the answer's `carryOut` is called. */
+  forApproval: (serial: string, task: ControlTask) => Promise<Proposal>;
 };
+
+export interface Proposal {
+  question: ControlQuestion;
+  /** Looks at the printer again, and only goes on when everything asked about is still the same. */
+  carryOut: () => Promise<ControlReply>;
+}
 
 export function serverFactory({ config, printers, wrkbench, previewFolder, openPreview, openApproval, hosted, approvalWaitMs }: Parts): ServerFactory {
   const confirmations = new Confirmations(hosted?.approvals ?? new BrowserApprovals(openApproval, TTL_MS), approvalWaitMs);
@@ -182,20 +196,23 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       return found.adjustable ? { kind: 'fan', fan, percent, structured: structured.fan } : 'the printer is running that fan by itself';
     }, `The printer accepted ${percent} % for the fan.`);
 
-  /** Nothing moves by hand during a print, nor while one is on its way to the printer. */
-  const moving = async (printer: PrinterConfig, decide: (status: Status) => Command | string, done: string): Promise<ControlReply> => {
+  /** As `decided`, but never beside another command, nor while a print is on its way to the printer. */
+  const decidedAlone = async (printer: PrinterConfig, decide: (status: Status) => Command | string, done: string): Promise<ControlReply> => {
     if (commanding.has(printer.serial)) return { result: 'refused', message: 'Nothing was sent: another command is on its way to this printer.' };
     commanding.add(printer.serial);
     try {
-      return await decided(printer, (status) => {
-        if (!status.free) return 'the printer is busy. It can only be moved by hand between prints';
-        if (status.toolFitted) return 'a laser or cutting tool is fitted. Move it from the printer\'s own screen';
-        return decide(status);
-      }, done);
+      return await decided(printer, decide, done);
     } finally {
       commanding.delete(printer.serial);
     }
   };
+  /** Nothing moves by hand during a print. */
+  const moving = (printer: PrinterConfig, decide: (status: Status) => Command | string, done: string): Promise<ControlReply> =>
+    decidedAlone(printer, (status) => {
+      if (!status.free) return 'the printer is busy. It can only be moved by hand between prints';
+      if (status.toolFitted) return 'a laser or cutting tool is fitted. Move it from the printer\'s own screen';
+      return decide(status);
+    }, done);
   const home = (printer: PrinterConfig) => moving(printer, ({ structured }) => ({ kind: 'home', structured: structured.home }), 'The printer accepted going home.');
   const move = (printer: PrinterConfig, direction: Direction, mm: 1 | 10) =>
     moving(printer, ({ adjust: { vertical, homed }, structured }) => {
@@ -203,6 +220,19 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const axis = direction === 'up' || direction === 'down' ? 'z' : direction === 'left' || direction === 'right' ? 'x' : 'y';
       return homed[axis] ? { kind: 'move', direction, mm, vertical, structured: structured.move } : 'the printer does not know where it is yet. Press Home first';
     }, `The printer accepted moving ${direction} ${mm} mm.`);
+  /** The command for a heater, or why there is none. */
+  const temperature = (heater: HeaterName, celsius: number, { model, nozzles, structured }: Status): Command | string => {
+    const limit = heatLimit(heater, model);
+    if (limit === null) return 'the chamber of this model cannot be set';
+    if (celsius > limit) return `${limit} °C is the most this will set the ${heater} to`;
+    if (heater === 'bed' || heater === 'chamber') return { kind: 'temperature', heater, celsius, structured: structured.bed };
+    if (heater === 'nozzle') return nozzles.length === 1 ? { kind: 'temperature', heater: 'nozzle', celsius, structured: false } : 'this printer has two nozzles. Say which one';
+    const nozzle = nozzles.find(({ name }) => name === heater);
+    return nozzle ? { kind: 'temperature', heater: 'nozzle', celsius, extruder: nozzle.id === 0 ? 0 : 1, structured: true } : `this printer has no ${heater} nozzle`;
+  };
+  const cool = (printer: PrinterConfig, heater: HeaterName) =>
+    decidedAlone(printer, (status) => (status.free ? temperature(heater, 0, status) : 'the printer is busy, and turning a heater off would spoil the print'),
+      `The printer accepted turning the ${heaterName(heater)} off. It stays hot until it has cooled.`);
   const toTool = async (reply: Promise<ControlReply>): Promise<CallToolResult> => {
     const { result, message } = await reply;
     return say(message, result !== 'accepted');
@@ -224,7 +254,199 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         return home(printer);
       case 'move':
         return move(printer, request.direction, request.mm);
+      case 'cool':
+        return cool(printer, request.heater);
     }
+  };
+
+  // ---- Once a person has approved, for Claude and for the Wrkbench app -------------------
+
+  const printChoice = z.object({
+    printer: z.string().describe('The printer\'s name, from list_printers'),
+    file: z.string().describe('A path from list_print_files'),
+    plate: z.number().int().min(1).max(99).default(1),
+    slots: z.record(z.string().regex(/^\d{1,2}$/), z.string().regex(/^\d{1,3}:\d$/)).default({})
+      .describe('Leave this out to match each filament to a loaded spool by material and colour. To choose yourself, give the AMS slot for each filament number, such as {"1": "0:2"}, with slots from printer_status. A filament number is its place in the slicer\'s list, NOT an AMS slot, and any slot can feed any number, so a file never needs slicing again only because a spool is in another slot of the same side'),
+  });
+
+  /** Everything about a print that can be checked before it starts. `plan` looks at the printer again each time. */
+  const prepare = (args: z.infer<typeof printChoice>) => {
+    const printer = find(args.printer);
+    const file = readSlicedFile(allowedFile(args.file, config.printFolders));
+    const known = file.plates.some((plate) => plate.index === args.plate);
+    const details = known ? readPlateDetails(file, args.plate) : { layers: null, layersMissing: 'there is no such plate', picture: null, settings: {}, partInfills: { here: [], unplaced: [], unchecked: [] } };
+    return {
+      printer,
+      file,
+      picture: details.picture,
+      plan: async (link: PrinterLink) => planPrint(file, args.plate, args.slots, await link.status(), details, config.neverInfill),
+      show: (plan: PlannedPrint): string => {
+        const page = previewPath(previewFolder, printer.name, file, plan);
+        writePreview(page, previewData(printer.name, file, plan, details));
+        openPreview(page);
+        return page;
+      },
+      page: (plan: PlannedPrint) => previewPath(previewFolder, printer.name, file, plan),
+    };
+  };
+  type Prepared = ReturnType<typeof prepare>;
+
+  /** Copies an approved print to its printer and starts it, unless anything about it has changed by then. */
+  const startPlanned = ({ printer, file, plan: lookAgain }: Prepared, plan: PlannedPrint, app?: AbortSignal): Promise<Result> =>
+    alone(printer, async () => {
+      const start = { title: file.title, sent: false, cancel: new AbortController() };
+      const tell = (going: boolean, message: string) => hosted?.onStart(printer.serial, { title: file.title.slice(0, 200), going, message: message.slice(0, 500) });
+      // Called off by the app (cancelled or closed), or by stop_print or pause_print.
+      const cancel = app ? AbortSignal.any([app, start.cancel.signal]) : start.cancel.signal;
+      const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
+      starting.set(printer.serial, start);
+      const run = async (): Promise<CallToolResult> => {
+        if (cancel.aborted) return calledOff();
+        try {
+          await printers.upload(printer, file.remoteName, file.bytes, cancel);
+        } catch (cause) {
+          if (cancel.aborted) return calledOff();
+          throw cause;
+        }
+        // The copy can take minutes. Ask the printer for everything again, on a new connection, and only go on if
+        // the whole plan, warnings included, is still the one that was approved.
+        return withPrinter(printer, async (link) => {
+          const again = await lookAgain(link);
+          if (cancel.aborted) return calledOff();
+          if (!isDeepStrictEqual(again, plan)) return say(`Nothing was started, because the printer is no longer as it was when you approved the print. Now:\n- ${[...again.problems, ...again.warnings, ...again.summary].join('\n- ')}\nAsk to start it again to check and approve it as it is now.`, true);
+          // Nothing may be awaited between the last look at `cancel` and sending.
+          start.sent = true;
+          tell(true, 'Sent. Waiting for the printer to begin.');
+          const outcome = await link.send({ kind: 'print', ...plan.start });
+          if (outcome.result === 'refused') return describe(outcome, '');
+          const after = await link.waitFor((status) => !status.free, 30_000);
+          if (after.free) {
+            return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
+          }
+          return say(`${printer.name} has started "${file.title}" (it says ${after.state}).`);
+        });
+      };
+      tell(true, 'Copying the file to the printer. It starts by itself once it is there.');
+      try {
+        const result = await run();
+        if (result.isError) tell(false, plainly(result).message);
+        else hosted?.onStart(printer.serial, null);
+        return result;
+      } catch (cause) {
+        tell(false, `Nothing is known to have started: ${(cause as Error).message}`);
+        throw cause;
+      } finally {
+        starting.delete(printer.serial);
+      }
+    });
+
+  const ONCE_APPROVED = {
+    resume: {
+      refuse: (status: Status) => (status.toolFitted ? 'a laser or cutting tool is fitted, and this only handles 3D prints. Resume it at the printer itself' : status.paused ? null : 'the printer is not paused'),
+      asks: 'Resume', tick: 'Nothing is in the way of the printer moving and heating', done: 'The printer accepted the resume.',
+    },
+    stop: {
+      refuse: (status: Status, printer: PrinterConfig) => (status.free ? nothingPrinting(printer) : null),
+      asks: 'Cancel', tick: 'Cancel it. It cannot be carried on afterwards', done: 'The printer accepted the cancel.',
+    },
+  };
+
+  const plainly = (result: Result): ControlReply => ({
+    result: (result as CallToolResult).isError ? 'refused' : 'accepted',
+    message: ((result as CallToolResult).content ?? []).map((part) => (part.type === 'text' ? part.text : '')).join(''),
+  });
+
+  const proposePrint = async (printer: PrinterConfig, { file: key, plate, slots }: Extract<ControlTask, { do: 'print' }>): Promise<Proposal> => {
+    const print = prepare({ printer: printer.name, file: hosted!.fileOf(key), plate, slots });
+    const { plan, trays } = await withPrinter(printer, async (link) => ({ plan: await print.plan(link), trays: (await link.status()).trays }));
+    return {
+      question: {
+        title: `Print "${print.file.title}" on ${printer.name}?`,
+        lines: [...(print.file.plates.length > 1 ? [`Plate ${plate}`] : []), ...plan.summary],
+        checks: [...plan.warnings, 'Wrkbench cannot see the plate. Go and look, or check the camera: it must be empty, clean and the right type.'],
+        problems: plan.problems,
+        filaments: plan.filaments.map(({ id, material, colour, grams, slot }) => ({ id, material, colour, grams, slot })),
+        trays: trays.filter(({ material }) => material).map(({ slot, label, material, colour }) => ({ slot, label, material, colour })),
+      },
+      carryOut: async () => {
+        if (commanding.has(printer.serial)) return { result: 'refused', message: 'Nothing was sent: another command is on its way to this printer.' };
+        // The copy can take minutes, so what came of it is told through onStart.
+        void startPlanned(print, plan).catch((cause: unknown) => console.error(cause));
+        return { result: 'accepted', message: `Approved. "${print.file.title}" is being copied to ${printer.name}, and starts once it is there if nothing has changed.` };
+      },
+    };
+  };
+
+  const trayText = ({ label, material, colour }: LoadedTray) => `${label} holds ${material ?? 'an unknown material'}${colour ? ` ${colour}` : ''}`;
+
+  /** What each of the quick ones asks, sends, and must find unchanged. A plain sentence when it cannot be done. */
+  const quick = (printer: PrinterConfig, task: Exclude<ControlTask, { do: 'print' }>, status: Status): string | { title: string; lines: string[]; command: Command; done: string } => {
+    const busyFilament = !status.free ? 'the printer is busy. Filament can only be changed from here between prints' : status.toolFitted ? 'a laser or cutting tool is fitted' : status.changing ? 'the printer is changing filament already' : null;
+    switch (task.do) {
+      case 'resume':
+      case 'stop': {
+        const { refuse, asks, tick, done } = ONCE_APPROVED[task.do];
+        const refused = refuse(status, printer);
+        return refused ?? { title: `${asks} the print on ${printer.name}?`, lines: [`Job name: "${status.job?.name ?? 'not given'}"`, `${tick}.`], command: { kind: task.do }, done };
+      }
+      case 'heat': {
+        const name = heaterName(task.heater);
+        if (status.toolFitted) return 'a laser or cutting tool is fitted';
+        const command = temperature(task.heater, task.celsius, status);
+        if (typeof command === 'string') return command;
+        return {
+          title: `Set the ${name} of ${printer.name} to ${task.celsius} °C?`, command, done: `The printer accepted ${task.celsius} °C for the ${name}.`,
+          lines: [
+            status.free ? 'It stays hot until it is turned off. Make sure it is safe to heat.' : 'Something is printing. Changing a temperature can spoil it, and the print may set it back.',
+            ...(task.heater === 'chamber' && task.celsius >= CHAMBER_HEATS_FROM ? [`From ${CHAMBER_HEATS_FROM} °C the printer switches to heating its chamber.`] : []),
+          ],
+        };
+      }
+      case 'load': {
+        if (busyFilament) return busyFilament;
+        const tray = status.trays.find(({ slot }) => slot === task.slot);
+        if (!tray || parseSlot(task.slot).feeder >= 254) return 'only a slot of an AMS can be loaded from here. Load the outside spool at the printer';
+        if (!tray.material) return `${tray.label} is empty, or the printer does not know what is in it`;
+        if (status.loaded.includes(task.slot)) return `${tray.label} is loaded already`;
+        // As Bambu Studio does it: both temperatures, or neither.
+        const before = status.trays.find(({ slot }) => status.loaded.includes(slot) && (status.nozzles.length < 2 || status.trays.find((other) => other.slot === slot)?.nozzle === tray.nozzle));
+        const known = before?.nozzleHeat != null && tray.nozzleHeat !== null;
+        return {
+          title: `Load ${tray.label} on ${printer.name}?`, lines: [`${trayText(tray)}.`, ...(before ? [`${before.label} is taken back first.`] : []), 'The nozzle heats up and the print head moves. Check that nothing is in the way.'],
+          command: { kind: 'filament', load: true, slot: parseSlot(task.slot), from: known ? before.nozzleHeat! : -1, to: known ? tray.nozzleHeat! : -1 }, done: `The printer accepted loading ${tray.label}. It takes a minute or two.`,
+        };
+      }
+      case 'unload': {
+        if (busyFilament) return busyFilament;
+        const tray = status.trays.find(({ slot }) => slot === task.slot);
+        if (!tray || !status.loaded.includes(task.slot)) return 'that slot is not loaded in a nozzle';
+        return {
+          title: `Unload ${tray.label} on ${printer.name}?`, lines: [`${trayText(tray)}.`, 'The nozzle heats up and the print head moves. Check that nothing is in the way.'],
+          // 210 both times is what Bambu Studio sends.
+          command: { kind: 'filament', load: false, slot: parseSlot(task.slot), from: 210, to: 210 }, done: `The printer accepted unloading ${tray.label}. It takes a minute or two.`,
+        };
+      }
+    }
+  };
+
+  const forApproval = async (serial: string, task: ControlTask): Promise<Proposal> => {
+    const printer = config.printers.find((candidate) => candidate.serial.toUpperCase() === serial.toUpperCase());
+    if (!printer) throw new Error('This printer is not in the settings of printer control');
+    if (task.do === 'print') return proposePrint(printer, task);
+    const look = (status: Status) => ({ print: printNumber(printer.serial, status), job: status.job?.name ?? null, wanted: quick(printer, task, status) });
+    const status = await withPrinter(printer, (link) => link.status());
+    const before = look(status);
+    const { wanted } = before;
+    const showing = errorWarning(status);
+    if (typeof wanted === 'string') return { question: { title: 'This cannot be done now', lines: [], checks: [], problems: [wanted] }, carryOut: async () => ({ result: 'refused', message: `Nothing was sent: ${wanted}.` }) };
+    return {
+      question: { title: wanted.title, lines: wanted.lines, checks: showing ? [showing] : [], problems: [] },
+      carryOut: () => decidedAlone(printer, (now) => {
+        const after = look(now);
+        if (typeof after.wanted === 'string') return after.wanted;
+        return isDeepStrictEqual(after, before) ? after.wanted.command : 'the printer is no longer as it was when you were asked. Look at it, then ask again';
+      }, wanted.done),
+    };
   };
 
   return Object.assign(() => {
@@ -272,35 +494,6 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const { title, plates } = readSlicedFile(allowedFile(file, config.printFolders));
       return json({ title, plates });
     }));
-
-    const printChoice = z.object({
-      printer: printerName,
-      file: z.string().describe('A path from list_print_files'),
-      plate: z.number().int().min(1).max(99).default(1),
-      slots: z.record(z.string().regex(/^\d{1,2}$/), z.string().regex(/^\d{1,3}:\d$/)).default({})
-        .describe('Leave this out to match each filament to a loaded spool by material and colour. To choose yourself, give the AMS slot for each filament number, such as {"1": "0:2"}, with slots from printer_status. A filament number is its place in the slicer\'s list, NOT an AMS slot, and any slot can feed any number, so a file never needs slicing again only because a spool is in another slot of the same side'),
-    });
-
-    /** Everything about a print that can be checked before it starts. `plan` looks at the printer again each time. */
-    const prepare = (args: z.infer<typeof printChoice>) => {
-      const printer = find(args.printer);
-      const file = readSlicedFile(allowedFile(args.file, config.printFolders));
-      const known = file.plates.some((plate) => plate.index === args.plate);
-      const details = known ? readPlateDetails(file, args.plate) : { layers: null, layersMissing: 'there is no such plate', picture: null, settings: {}, partInfills: { here: [], unplaced: [], unchecked: [] } };
-      return {
-        printer,
-        file,
-        picture: details.picture,
-        plan: async (link: PrinterLink) => planPrint(file, args.plate, args.slots, await link.status(), details, config.neverInfill),
-        show: (plan: PlannedPrint): string => {
-          const page = previewPath(previewFolder, printer.name, file, plan);
-          writePreview(page, previewData(printer.name, file, plan, details));
-          openPreview(page);
-          return page;
-        },
-        page: (plan: PlannedPrint) => previewPath(previewFolder, printer.name, file, plan),
-      };
-    };
 
     server.registerTool('preview_print', {
       description: `${hosted ? 'Show a print before it runs: the slicer\'s picture, and a link to a page with' : 'Open a page on this computer that shows a print before it runs:'} every layer as the printer will draw it, which AMS slot feeds each filament and whether it matches, the settings in the file, and anything wrong. Starts nothing.`,
@@ -363,40 +556,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const letGo = () => app.abort();
       if (ctx.mcpReq.signal.aborted) letGo();
       ctx.mcpReq.signal.addEventListener('abort', letGo);
-      const running = alone(printer, async () => {
-        const start = { title: file.title, sent: false, cancel: new AbortController() };
-        // Called off by the app (cancelled or closed), or by stop_print or pause_print.
-        const cancel = AbortSignal.any([app.signal, start.cancel.signal]);
-        const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
-        starting.set(printer.serial, start);
-        try {
-          if (cancel.aborted) return calledOff();
-          try {
-            await printers.upload(printer, file.remoteName, file.bytes, cancel);
-          } catch (cause) {
-            if (cancel.aborted) return calledOff();
-            throw cause;
-          }
-          // The copy can take minutes. Ask the printer for everything again, on a new connection, and only go on if
-          // the whole plan, warnings included, is still the one that was approved.
-          return await withPrinter(printer, async (link) => {
-            const again = await print.plan(link);
-            if (cancel.aborted) return calledOff();
-            if (!isDeepStrictEqual(again, plan)) return say(`Nothing was started, because the printer is no longer as it was when you approved the print. Now:\n- ${[...again.problems, ...again.warnings, ...again.summary].join('\n- ')}\nAsk to start it again to check and approve it as it is now.`, true);
-            // Nothing may be awaited between the last look at `cancel` and sending.
-            start.sent = true;
-            const outcome = await link.send({ kind: 'print', ...plan.start });
-            if (outcome.result === 'refused') return describe(outcome, '');
-            const after = await link.waitFor((status) => !status.free, 30_000);
-            if (after.free) {
-              return say(`The start was sent${outcome.result === 'accepted' ? ' and accepted' : ''}, but the printer still says ${after.state}, so it is not known whether the print will begin. Look at its screen before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.`, true);
-            }
-            return say(`${printer.name} has started "${file.title}" (it says ${after.state}).`);
-          });
-        } finally {
-          starting.delete(printer.serial);
-        }
-      });
+      const running = startPlanned(print, plan, app.signal);
       if (!hosted) return running;
       let timer: NodeJS.Timeout | undefined;
       const slow = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), hosted.replyWithinMs)));
@@ -409,13 +569,15 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const told = (text: string) => carriedOn.set(printer.serial, { title: file.title, result: text, at: new Date().toISOString() });
       told('Still copying the file, or waiting for the printer to begin');
       void running.then(
-        (done) => told(((done as CallToolResult).content ?? []).map((part) => (part.type === 'text' ? part.text : '')).join('')),
+        (done) => told(plainly(done).message),
         (cause: unknown) => told(`Nothing is known to have started: ${(cause as Error).message}`),
       );
       return say(`Approved. "${file.title}" is still being copied to ${printer.name}, and starts by itself once it is there if nothing has changed. It has not started yet. Look at "start" in printer_status in a minute or two. stop_print or pause_print calls it off until the copy is done.`);
     }));
 
-    const confirmed = (name: string, description: string, command: Command, refuse: (status: Status, printer: PrinterConfig) => string | null, question: string, tick: string, done: string, first: (printer: PrinterConfig) => CallToolResult | null = () => null) =>
+    const confirmed = (name: string, description: string, kind: keyof typeof ONCE_APPROVED, first: (printer: PrinterConfig) => CallToolResult | null = () => null) => {
+      const { refuse, asks, tick, done } = ONCE_APPROVED[kind];
+      const command: Command = { kind };
       server.registerTool(name, { description, annotations: risky, inputSchema: z.object({ printer: printerName }) }, guarded(async (args, ctx) => {
         const printer = find(args.printer);
         const handled = first(printer);
@@ -427,15 +589,15 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
           if (reason) return say(`Nothing was sent: ${reason}.`, true);
           const job = status.job?.name ?? 'not given';
           const showing = errorWarning(status);
-          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job, print], [`${question} the print on ${printer.name}?`, `Job name: "${job}"`, ...(showing ? [`CHECK: ${showing}`] : [])].join('\n'), tick);
+          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job, print], [`${asks} the print on ${printer.name}?`, `Job name: "${job}"`, ...(showing ? [`CHECK: ${showing}`] : [])].join('\n'), tick);
           return wait ?? alone(printer, async () => describe(await link.send(command), done));
         });
       }));
+    };
 
-    confirmed('resume_print', 'Carry on with a paused print. Asks the person to confirm.', { kind: 'resume' },
-      (status) => (status.toolFitted ? 'a laser or cutting tool is fitted, and this only handles 3D prints. Resume it at the printer itself' : status.paused ? null : 'the printer is not paused'), 'Resume', 'Nothing is in the way of the printer moving and heating', 'The printer accepted the resume.');
-    confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm, unless its file is still being copied: then it is simply called off. To stop movement straight away, use pause_print.', { kind: 'stop' },
-      (status, printer) => (status.free ? nothingPrinting(printer) : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.', (printer) => {
+    confirmed('resume_print', 'Carry on with a paused print. Asks the person to confirm.', 'resume');
+    confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm, unless its file is still being copied: then it is simply called off. To stop movement straight away, use pause_print.', 'stop',
+      (printer) => {
         const calledOff = callOff(printer);
         return calledOff === null ? null : say(calledOff);
       });
@@ -481,5 +643,5 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         guarded(async () => json(await wrkbench.queue())));
     }
     return server;
-  }, { fromWrkbench });
+  }, { fromWrkbench, forApproval });
 }

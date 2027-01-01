@@ -62,6 +62,21 @@ export class SimPrinters implements Printers {
       else for (const tool of command.tools ?? [0]) set.nozzles[tool] = command.celsius;
       this.heat.set(printer.serial, set);
     }
+    if (command.kind === 'temperature' && command.heater !== 'chamber') {
+      const set = this.heat.get(printer.serial) ?? { nozzles: [] };
+      if (command.heater === 'bed') set.bed = command.celsius;
+      else set.nozzles[command.extruder ?? 0] = command.celsius;
+      this.heat.set(printer.serial, set);
+    }
+    if (command.kind === 'filament') {
+      const { feeder, tray } = command.slot;
+      if (printer.nozzles.length < 2) printer.trayNow = command.load ? feeder * 4 + tray : 255;
+      else {
+        // Every feeder serves the side its own status names.
+        const side = readStatus(simDocument(printer), printer.serial).trays.find(({ slot }) => slot === `${feeder}:${tray}`)?.nozzle === 'left' ? 1 : 0;
+        printer.loaded = Object.assign([...(printer.loaded ?? [])], { [side]: command.load ? (feeder << 8) | tray : undefined });
+      }
+    }
     if (command.kind === 'print') {
       this.heat.delete(printer.serial);
       if (!this.files.has(`${printer.serial}/${command.remoteName}`)) return { result: 'refused', reason: 'no such file' };

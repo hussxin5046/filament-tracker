@@ -13,6 +13,7 @@ import { TTL_MS } from './confirm';
 import { MAX_BYTES, NAME_REFUSED, allowedFile, keptName, listFiles, readPlateDetails, readSlicedFile } from './files';
 import { Library } from './library';
 import { WrkbenchLink } from './link';
+import { Passkeys } from './passkeys';
 import { previewData, withoutPrinter, writePreview } from './preview';
 import { BambuPrinters } from './printer';
 import { serverFactory, type Parts } from './server';
@@ -106,14 +107,20 @@ export async function startService({ url, password, port, dir }: ServiceSettings
   const signIns = new SignIns(dir, password);
   const approvals = new BrowserApprovals(() => undefined, TTL_MS, (token) => `${url}/approve/${token}`);
   const resource = `${url}/mcp`;
+  // Made below, because each needs the other. Nothing is asked of either before then.
+  let link: WrkbenchLink;
   const factory = serverFactory({
     ...parts,
     previewFolder: previews, openPreview: () => undefined, openApproval: () => undefined,
-    hosted: { approvals, filesPage: url, previewLink: (file) => `${url}/preview/${path.basename(file, '.html').slice('preview-'.length)}`, replyWithinMs },
+    hosted: {
+      fileOf: library.pathOf, onStart: (serial, start) => link.onStart(serial.toUpperCase(), start),
+      approvals, filesPage: url, previewLink: (file) => `${url}/preview/${path.basename(file, '.html').slice('preview-'.length)}`, replyWithinMs,
+    },
     // Nobody has the link until Claude passes it on, so there is nothing to wait for.
     approvalWaitMs: 0,
   });
-  const link = new WrkbenchLink(dir, parts.config.printers.map((printer) => printer.serial.toUpperCase()), factory.fromWrkbench, library.answer);
+  const passkeys = new Passkeys(dir, url, factory.forApproval);
+  link = new WrkbenchLink(dir, parts.config.printers.map((printer) => printer.serial.toUpperCase()), factory.fromWrkbench, library.answer, passkeys.answer);
   const mcp = createMcpHandler(factory, { onerror: (error) => console.error(error.message) });
 
   async function callTools(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -205,13 +212,31 @@ export async function startService({ url, password, port, dir }: ServiceSettings
     const said = problem && `<p class="check" role="alert">${escape(problem)}</p>`;
     const { state } = link;
     if (!state) {
-      return `<h2>Wrkbench</h2>${said}<p>Connect Wrkbench to pause a print, switch the light and add sliced files from the app. In Wrkbench, open <strong>Settings</strong>, <strong>Printers</strong> and press <strong>Connect printer control</strong>, then type what it shows here.</p>
+      return `<h2>Wrkbench</h2>${said}<p>Connect Wrkbench to control your printers and add sliced files from the app. In Wrkbench, open <strong>Settings</strong>, <strong>Printers</strong> and press <strong>Connect printer control</strong>, then type what it shows here.</p>
 <form method="post" action="/wrkbench"><p><label for="server">Wrkbench address</label><input id="server" class="text" type="url" name="server" placeholder="https://" required></p>
 <p><label for="code">Set-up code</label><input id="code" class="text" name="code" autocomplete="off" required></p><div class="row"><button class="yes">Connect</button></div></form>`;
     }
     const now = state.online ? 'Connected to' : state.refused === 'unauthorized' ? 'No longer accepted by' : state.refused ? 'Not connected to' : 'Trying to reach';
-    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused === 'duplicate' ? ' Another copy of this program, with the same settings, is connected already. Stop the one you do not need.' : state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print, switch the light and add sliced files here. They cannot start, resume, cancel or heat anything, or delete a file.</p>
+    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused === 'duplicate' ? ' Another copy of this program, with the same settings, is connected already. Stop the one you do not need.' : state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators, admins and owners there can pause a print, use the light, speed, fans and moving, and add sliced files. Starting, resuming, stopping, heating and changing filament also need a passkey that you trust here.</p>
+${passkeyPart()}
 <form method="post" action="/wrkbench/forget"><div class="row"><button>Disconnect</button></div></form>`;
+  }
+
+  /** What the names say comes from Wrkbench, so the person is told to trust only what they have just sent themselves. */
+  function passkeyPart(): string {
+    const button = (id: string, action: 'trust' | 'remove', label: string, name: string) =>
+      `<form method="post" action="/passkeys/${action}"><input type="hidden" name="id" value="${escape(id)}"><button${action === 'trust' ? ' class="yes"' : ''} aria-label="${label} ${escape(name)}">${label}</button></form>`;
+    const rows = passkeys.list.map(({ id, name, person, site, trusted }) => `<li><span>${escape(name)} <small>${escape(person)}, at ${escape(site)}. ${trusted ? 'Trusted' : 'Waiting for you'}</small></span>${trusted ? '' : button(id, 'trust', 'Trust', name)}${button(id, 'remove', trusted ? 'Remove' : 'Refuse', name)}</li>`);
+    const waiting = passkeys.list.some(({ trusted }) => !trusted);
+    return `<h3>Passkeys that can approve</h3>${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>None yet. In Wrkbench, open a printer\'s controls and press something that needs approving. It offers to send your passkey here.</p>'}
+${waiting ? '<p class="check">Only trust a passkey that you, or someone you have asked, sent from Wrkbench just now. Whoever holds it can start and heat your printers.</p>' : ''}`;
+  }
+
+  async function changePasskey(request: IncomingMessage, response: ServerResponse, change: (id: string) => void): Promise<void> {
+    const form = await postedForm(request);
+    if (!form) return sendPage(response, 403, note('Nothing was done', 'Open the page again.'));
+    change(form.get('id') ?? '');
+    response.writeHead(303, { location: '/' }).end();
   }
 
   async function connectWrkbench(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -228,6 +253,7 @@ export async function startService({ url, password, port, dir }: ServiceSettings
   async function forgetWrkbench(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!(await postedForm(request))) return sendPage(response, 403, note('Nothing was done', 'Open the page again.'));
     link.forget();
+    passkeys.clear();
     response.writeHead(303, { location: '/' }).end();
   }
 
@@ -315,6 +341,8 @@ ${wrkbenchPart(problem)}`, { script: UPLOAD_SCRIPT });
     if (pathname === '/files/delete' && request.method === 'POST' && signedIn(request)) return deleteFile(request, response);
     if (pathname === '/wrkbench' && request.method === 'POST' && signedIn(request)) return connectWrkbench(request, response);
     if (pathname === '/wrkbench/forget' && request.method === 'POST' && signedIn(request)) return forgetWrkbench(request, response);
+    if (pathname === '/passkeys/trust' && request.method === 'POST' && signedIn(request)) return changePasskey(request, response, (id) => passkeys.trust(id));
+    if (pathname === '/passkeys/remove' && request.method === 'POST' && signedIn(request)) return changePasskey(request, response, (id) => passkeys.remove(id));
     const looked = /^\/look\/([^/]+)$/.exec(pathname)?.[1];
     if (pathname !== '/' && !question && !shown && !looked) return json(response, 404, { error: 'not_found' });
     if (!signedIn(request)) return signIn(request, response, pathname);

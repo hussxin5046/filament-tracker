@@ -50,6 +50,8 @@ export interface SimPrinter {
   hms?: Array<{ attr: number; code: number }>;
   /** Global tray index feeding now; 255 for none. */
   trayNow?: number;
+  /** With two nozzles: the tray in each, as feeder * 256 + tray. */
+  loaded?: Array<number | undefined>;
 }
 
 const NO_TAG = '0'.repeat(16);
@@ -119,7 +121,7 @@ export function simDocument(printer: SimPrinter): Doc {
     print.device = {
       extruder: {
         state: printer.nozzles.length,
-        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: 0xffff })),
+        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: printer.loaded?.[index] ?? 0xffff, info: printer.loaded?.[index] === undefined ? 0 : 2 })),
       },
       nozzle: { info: printer.nozzles.map((nozzle, index) => ({ id: index, diameter: nozzle.diameter, type: nozzle.type })) },
     };

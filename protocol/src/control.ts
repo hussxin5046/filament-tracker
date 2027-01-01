@@ -6,7 +6,8 @@ import { JOB_IMAGE_MAX_BYTES, isPng, serial } from './messages';
  *
  * This is kept apart from the bridge's messages on purpose: a bridge has no way to command a printer, and nothing
  * here is ever sent to one. The service is the one that decides. It knows only the requests below, whatever the
- * server sends, and there is none that starts, resumes, cancels or heats anything.
+ * server sends. Starting, resuming, stopping, heating and changing filament need a person's passkey, and it is the
+ * service that checks it: see controlApproval.
  */
 export const CONTROL_NAMESPACE = '/control';
 
@@ -20,6 +21,14 @@ export const DIRECTIONS = ['left', 'right', 'back', 'front', 'up', 'down'] as co
 export type Direction = (typeof DIRECTIONS)[number];
 /** What a service says it `can` do when it knows every request but the first two. */
 export const CAN_ADJUST = 'adjust';
+
+/** What a service says it `can` do when it takes requests that a passkey approves, and switching heaters off. */
+export const CAN_APPROVE = 'approve';
+/** `nozzle` is the only one a printer has. 0 to 320 covers every model; the service has its own limits. */
+export const HEATERS = ['nozzle', 'left', 'right', 'bed', 'chamber'] as const;
+export type HeaterName = (typeof HEATERS)[number];
+/** A tray as the printer counts it: "1:0" is the second AMS, first slot. */
+const trayAt = z.string().regex(/^\d{1,3}:\d$/);
 
 export const controlAuth = z.object({ token: z.string().min(32).max(128), version: z.string().max(40),
   /** New each time the program starts: tells a reconnect from a second copy. Absent from version 0.1.0. */
@@ -42,6 +51,8 @@ export const controlRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('fan'), serial, fan: z.enum(FANS), percent: z.number().int().min(0).max(100).multipleOf(10) }),
   z.object({ action: z.literal('home'), serial }),
   z.object({ action: z.literal('move'), serial, direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) }),
+  /** Heaters off. Only between prints, and the one change to a temperature that needs no approval. */
+  z.object({ action: z.literal('cool'), serial, heater: z.enum(HEATERS) }),
 ]);
 export type ControlRequest = z.output<typeof controlRequest>;
 
@@ -49,13 +60,76 @@ export type ControlRequest = z.output<typeof controlRequest>;
 export const controlReply = z.object({ result: z.enum(['accepted', 'refused', 'unknown']), message: z.string().max(500) });
 export type ControlReply = z.output<typeof controlReply>;
 
+/**
+ * What needs a person's passkey. First the service is asked: it looks at the printer and answers with the question in
+ * its own words and a one-time value for the passkey to sign. Then the signed answer is sent. The service checks it
+ * against a passkey its owner has trusted on the service's own page, looks at the printer again, and only acts when
+ * nothing has changed. Wrkbench passes both on and can approve nothing by itself.
+ */
+export const controlTask = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('resume') }),
+  z.object({ do: z.literal('stop') }),
+  z.object({ do: z.literal('heat'), heater: z.enum(HEATERS), celsius: z.number().int().min(1).max(320) }),
+  z.object({ do: z.literal('load'), slot: trayAt }),
+  z.object({ do: z.literal('unload'), slot: trayAt }),
+  /** `slots` gives the tray for a filament number. One left out is matched by material and colour. */
+  z.object({ do: z.literal('print'), file: z.string().regex(/^[0-9a-f]{16}$/), plate: z.number().int().min(1).max(99), slots: z.record(z.string().regex(/^\d{1,2}$/), trayAt).default({}) }),
+]);
+export type ControlTask = z.output<typeof controlTask>;
+
+const base64url = (max: number) => z.string().regex(/^[\w-]+$/).max(max);
+/** The device's answer. The library that checks it reads the rest; here it only has to be a sane shape and size. */
+export const passkeyAnswer = z.object({
+  id: base64url(1400), rawId: base64url(1400), type: z.literal('public-key'), clientExtensionResults: z.object({}).default({}),
+  response: z.object({ clientDataJSON: base64url(4000), authenticatorData: base64url(4000), signature: base64url(4000), userHandle: base64url(200).optional() }),
+});
+export type PasskeyAnswer = z.output<typeof passkeyAnswer>;
+
+export const controlApproval = z.discriminatedUnion('action', [
+  /** `passkeys` are the ids of the ones the person asking has. */
+  z.object({ action: z.literal('ask'), serial, task: controlTask, passkeys: z.array(base64url(1400)).max(20) }),
+  z.object({ action: z.literal('answer'), id: z.uuid(), passkey: passkeyAnswer }),
+  /** Asks the service's owner to trust a passkey. It counts for nothing until they have, on the service's page. */
+  z.object({ action: z.literal('offer'), id: base64url(1400), publicKey: base64url(4000), site: z.string().min(1).max(253), origins: z.array(z.url().max(300)).min(1).max(4), name: z.string().max(60), person: z.string().max(100) }),
+]);
+export type ControlApproval = z.output<typeof controlApproval>;
+
+export const controlQuestion = z.object({
+  title: z.string().max(200),
+  lines: z.array(z.string().max(400)).max(40),
+  /** What to look at first. */
+  checks: z.array(z.string().max(400)).max(60),
+  /** Reasons it cannot be done as asked. With any, there is nothing to approve. */
+  problems: z.array(z.string().max(400)).max(60),
+  /** For a print: where each filament comes from, and what else is loaded. */
+  filaments: z.array(z.object({ id: z.number().int(), material: z.string().max(80).nullable(), colour: z.string().max(9).nullable(), grams: z.number(), slot: z.string().max(5).nullable() })).max(64).default([]),
+  trays: z.array(z.object({ slot: z.string().max(5), label: z.string().max(60), material: z.string().max(80).nullable(), colour: z.string().max(9).nullable() })).max(64).default([]),
+});
+export type ControlQuestion = z.input<typeof controlQuestion>;
+
+const no = z.object({ ok: z.literal(false), message: z.string().max(500) });
+export const controlApprovalReplies = {
+  /** `approve` is missing when there are problems, or when none of the person's passkeys is trusted yet. */
+  ask: z.union([z.object({ ok: z.literal(true), question: controlQuestion, page: z.url({ protocol: /^https?$/ }).max(300), approve: z.object({ id: z.uuid(), challenge: base64url(100), site: z.string().max(253), passkeys: z.array(base64url(1400)).min(1).max(20) }).nullable() }), no]),
+  answer: controlReply,
+  offer: z.union([z.object({ ok: z.literal(true) }), no]),
+};
+export type ApprovalAction = ControlApproval['action'];
+export type ApprovalReply<A extends ApprovalAction = ApprovalAction> = z.output<(typeof controlApprovalReplies)[A]>;
+
+/** A start that has been approved and is not on the printer yet, or what came of it. Null once it is printing. */
+export const controlStart = z.object({ serial, start: z.object({ title: z.string().max(200), going: z.boolean(), message: z.string().max(500) }).nullable() });
+export type ControlStart = z.output<typeof controlStart>;
+
 export const controlPairResponse = z.object({ token: z.string(), workspaceName: z.string() });
 
 export interface ControlToServerEvents {
   'control.hello': (payload: ControlHello) => void;
+  'control.start': (payload: ControlStart) => void;
 }
 export interface ServerToControlEvents {
   'control.do': (payload: ControlRequest, ack: (reply: ControlReply) => void) => void;
+  'control.approval': (payload: ControlApproval, ack: (reply: ApprovalReply) => void) => void;
   'control.files': (payload: ControlFileRequest, ack: (reply: FileReply) => void) => void;
 }
 
