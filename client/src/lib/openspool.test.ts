@@ -56,7 +56,7 @@ describe('reading an OpenSpool record', () => {
 
   it('fills in a new spool, with a material the workspace does not list becoming "Other"', () => {
     expect(newSpoolFrom(fromOpenSpool({ ...record, brand: 'Polymaker' })!, catalog)).toMatchObject({
-      itemTypeId: 't1', name: 'Polymaker PLA Light red', capacity: 1000, quantity: 1000,
+      itemTypeId: 't1', name: 'Polymaker PLA Light red', capacity: 1000,
       fields: { material: 'PLA', colour: '#ffaabb', brand: 'Polymaker', nozzle_temp: '220-240' },
     });
     expect(newSpoolFrom(fromOpenSpool({ ...record, type: 'PVA' })!, catalog).fields).toMatchObject({ material: 'Other' });

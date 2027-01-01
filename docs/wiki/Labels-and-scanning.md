@@ -73,7 +73,7 @@ A handheld barcode scanner, or a mobile computer with a scanner built in (Zebra 
 
 What a scan does:
 
-- **A Wrkbench label, or a code only one item has**: the item opens with the cursor in **Set the exact amount**, ready for what you used or what the scale says. Scan the next item and it opens in its place.
+- **A Wrkbench label, or a code only one item has**: the item opens with the cursor in the box for the exact amount (**How much is left?** on a spool), ready for what you used or what the scale says. Scan the next item and it opens in its place.
 - **A maker's barcode that several items share** (every spool of one product carries the same barcode): the inventory lists those items, and you pick the one in your hand. To go straight to one spool, print it a Wrkbench label.
 - **A location's label**: the location opens.
 - **A code nothing has**: Wrkbench says so and offers **Add item**, with the code filled in as the new item's **SKU / barcode**.

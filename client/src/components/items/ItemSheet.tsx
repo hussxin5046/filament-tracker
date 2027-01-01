@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LocateFixed, Minus, Nfc, PackageOpen, Pencil, PlugZap, Plus, QrCode, Scissors, Trash2 } from 'lucide-react';
 import { FindNote, useFind } from '@/components/items/Find';
+import { SetAmount } from '@/components/items/AmountLeft';
 import { StockMeter } from '@/components/items/StockMeter';
 import { LabelPrintDialog } from '@/components/labels/LabelPrintDialog';
 import { useScanHandler, useScanner } from '@/components/scan/ScannerProvider';
@@ -8,7 +9,6 @@ import { LoadIntoDialog } from '@/components/tags/LoadIntoDialog';
 import { TagDialog } from '@/components/tags/TagDialog';
 import { Button } from '@/components/ui/Button';
 import { Badge, Figure, Loading, Meter, Muted, SectionTitle, Swatch, TypeIcon } from '@/components/ui/Display';
-import { NumberField } from '@/components/ui/Form';
 import { Modal } from '@/components/ui/Modal';
 import { useOptimisticAction } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
@@ -16,7 +16,7 @@ import { useItems, type Catalog } from '@/hooks/useCatalog';
 import { useItemDelete, useStockChange } from '@/hooks/useUndo';
 import { api } from '@/lib/api';
 import { itemLabel } from '@/lib/labels';
-import { formatDateTime, formatFieldValue, formatHours, formatNumber, formatQuantity, isLow, isWorn, itemPlace, parseNumber } from '@/lib/format';
+import { formatDateTime, formatFieldValue, formatHours, formatNumber, formatQuantity, isLow, isWorn, itemPlace } from '@/lib/format';
 import { isStickerTag, spoolFacts } from '@/lib/spoolMatch';
 import { MOVEMENT_REASON } from '@/lib/status';
 import { patchCached } from '@/lib/store';
@@ -49,7 +49,6 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
   const deleteItem = useItemDelete();
   const busy = stock.busy;
   const { data: movements } = useWsQuery<Movement[]>(`/items/${item.id}/movements`);
-  const [exact, setExact] = useState('');
   const [labelling, setLabelling] = useState(false);
   const [tagging, setTagging] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -59,7 +58,7 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
   // Scanning the next item while this one is open goes straight to it, unless a dialog of this sheet is in the way.
   const scanner = useScanner();
   useScanHandler(labelling || tagging || loading ? null : scanner.openRaw);
-  const exactForm = useRef<HTMLFormElement>(null);
+  const exactForm = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focusAmount) exactForm.current?.querySelector('input')?.focus();
   }, [focusAmount]);
@@ -76,11 +75,6 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
   const hasSize = type?.fields.some((f) => f.isSizeDimension) ?? false;
 
   const adjust = (delta: number) => stock.change(item.id, { mode: 'delta', value: delta }, `${delta < 0 ? 'Used' : 'Added'} ${formatQuantity(Math.abs(delta), unit)}`);
-  const setTo = async () => {
-    const value = parseNumber(exact);
-    if (value === null || value < 0) return;
-    if (await stock.change(item.id, { mode: 'set', value, note: 'Counted / weighed' }, 'Stock level set')) setExact('');
-  };
   // No "are you sure": the item goes at once and the toast offers Undo.
   const remove = () => {
     onClose();
@@ -202,27 +196,9 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
                 </Button>
               ))}
             </div>
-            <form
-              ref={exactForm}
-              className={styles.exact}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void setTo();
-              }}
-            >
-              <NumberField
-                label="Counted or weighed? Set the exact amount"
-                value={exact}
-                onChange={setExact}
-                suffix={unit?.symbol}
-                placeholder={String(item.quantity)}
-                data-scan="capture"
-                hint={canEdit ? undefined : 'Operators can only lower the amount. Ask an admin to add stock.'}
-              />
-              <Button type="submit" variant="primary" disabled={busy || parseNumber(exact) === null}>
-                Set
-              </Button>
-            </form>
+            <div ref={exactForm}>
+              <SetAmount item={item} catalog={catalog} />
+            </div>
           </>
         )}
       </div>

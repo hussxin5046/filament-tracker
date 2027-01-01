@@ -39,8 +39,10 @@ A slot that says **Link to stock** holds a spool Wrkbench has not been told abou
 2. The dialog shows what the printer reports.
 3. Choose one:
    - **Choose from stock**: pick the item this spool is. The list puts the best matches first (same material and a close colour are marked "matches what the printer reports").
-   - **Pick from catalogue** (admins): opens the built-in filament catalogue, already narrowed to the printer's material. Choose the product (brand and line); the colour closest to what the printer reports is chosen for you, and you can change it. Adding it creates the item with the catalogue's details (brand, spool size, density, temperatures) and puts it in the slot. The printer cannot tell the brand of a spool without a tag, so choosing the product is yours; prices are not in the catalogue.
-   - **Add as a new spool** (admins): opens the usual item form already filled in from what the printer reads: name, material (the nearest one the category offers, so PETG HF becomes PETG), colour and its name, filament diameter, nozzle temperature range, and the printer ticked under **Fits these machines**. Tagged spools also bring brand, size and how much is left; a spool without a tag is assumed to be a full 1 kg spool. Check it, add a price or location if you like, and save. It is placed in the slot for you.
+   - **Pick from catalogue** (admins): opens the built-in filament catalogue, already narrowed to the printer's material. Choose the product (brand and line); the colour closest to what the printer reports is chosen for you, and you can change it. Adding it creates the item, in your filament category, with the catalogue's details (brand, spool size, density, temperatures) and puts it in the slot. The printer cannot tell the brand of a spool without a tag, so choosing the product is yours; prices are not in the catalogue.
+   - **Add as a new spool** (admins): a short form with the material (the nearest one the category offers, so PETG HF becomes PETG), colour and brand filled in from what the printer reads. Say how much is left and save. The name, temperatures and the printer under **Fits these machines** are filled in too, under **More details**. It is placed in the slot for you.
+
+After **Choose from stock** or **Pick from catalogue**, Wrkbench asks [how much is left](Inventory.md#how-much-is-left) on the spool, starting from the printer's figure when it has one. Press **Keep … g** if the figure is already right.
 
 ![The slot dialog: what the printer reports, then link or add](images/slot-dialog.png)
 
@@ -77,9 +79,9 @@ Each automatic load or unload is written to **Activity** with the printer's name
 
 For tagged spools the printer reports a percentage, in whole percent (about 10 g steps on a 1 kg spool). Wrkbench shows it but does not change your stock figure by itself.
 
-When the printer's figure and your stock disagree, the slot dialog offers **Set stock to N g**. It is an ordinary stock adjustment: it shows in the item's history and in Activity, and an admin can undo it. Operators are offered it only when it lowers the figure, as with any stock change they make.
+When the printer's figure and your stock disagree, tap the slot, press **Printer says … g** and then **Set**. It is an ordinary stock adjustment: it shows in the item's history and in Activity, and an admin can undo it. Operators are offered it only when it lowers the figure, as with any stock change they make.
 
-Prints take the filament they use from stock by themselves: see [Prints and filament use](Prints-and-filament-use.md). This button is for when the two figures have drifted apart.
+Prints take the filament they use from stock by themselves: see [Prints and filament use](Prints-and-filament-use.md). This is for when the two figures have drifted apart.
 
 ## When the printer is not reporting
 
