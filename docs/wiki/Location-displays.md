@@ -74,7 +74,7 @@ When no display can light up, Wrkbench still says where the spool is: its locati
 
 ## The printer beside it
 
-When a display has a **Printer beside it** (see below), a line under the top bar shows that printer: a dot, its state and, while it prints, how far along it is and the time left, with a thin progress line. The dot is blue while it works, green when idle or finished, orange when paused or warning, red when it has stopped or reports a fault, and grey when it is not reporting (the line then says why, such as "Bridge offline"). Updates come every 10 seconds.
+When a display has a **Printer beside it** (see below), a line under the top bar shows that printer: a dot, its state and, while it prints, how far along it is and the time left, with a thin progress line. The dot is blue while it works, green when idle or finished, orange when paused or warning, red when a print failed, may be spaghetti, or the printer reports a fault, and grey when it is not reporting (the line then says why, such as "Bridge offline"). Updates come every 10 seconds.
 
 Tap that line for the printer's own screen: progress and time left, the job's name and layer, a dial each for the nozzle and bed temperatures (blue while heating, green at the set temperature, orange while still hot with the heater off), the printer's worst error in red, and up to eight spools along the bottom (A1 is AMS 1 slot 1) with the one feeding now outlined. Tap the top bar to go back; it also goes back by itself after two minutes. On a printer with two nozzles (H2D, X2D), the nozzle dial shows the one printing now.
 
@@ -263,9 +263,11 @@ Between taps the lights show how the reader is doing:
 
 ### The status light and the printer
 
-While the reader is ready, the status light shows the **Printer beside it** in the colours a display uses for its dot: blue while it works, green when idle or finished, orange when paused or warning, red when it has stopped or reports a fault. It is a dim white when the printer is not reporting or no printer is chosen. It follows the printer within about 10 seconds.
+While the reader is ready, the status light shows the **Printer beside it** in the colours a display uses for its dot: blue while it works, green when idle or finished, orange when paused or warning, red when a print failed, may be spaghetti, or the printer reports a fault. A print you cancel shows green. It is a dim white when the printer is not reporting or no printer is chosen. It follows the printer within about 10 seconds.
 
 ### The status light and the workshop
+
+This needs display firmware 0.6.0 or newer.
 
 While the reader is ready, yellow on the status light means something in the workshop needs you. It counts the whole workspace, not only the reader's location:
 
@@ -276,14 +278,14 @@ While the reader is ready, yellow on the status light means something in the wor
 | Neither | No yellow: the whole stick shows the printer | No yellow |
 
 - When both are true, it shows the overdue maintenance.
-- When the printer has stopped or reports a fault, the whole stick is red and the yellow waits until that is cleared.
-- Low stock means below the item's minimum, as in the reorder list. Archived items and offcuts are not counted.
+- When the printer needs you (a failed print, spaghetti or a fault), the whole stick is red and the yellow waits until that is cleared.
+- Low stock means below the item's **Minimum stock level**. An item with no minimum never turns the light yellow: for a spool, set one under **More details**. Archived items, offcuts and worn tools are not counted.
 - It can take a little over a minute to change after you restock or log the maintenance.
 - **The firmware is made for a stick of eight.** A single light is the first of the eight, so it shows the printer and never the yellow. The column for one or two lights is for firmware you build yourself with that number set: see [firmware/README.md](../../firmware/README.md).
 
 ### A status light without a tag reader
 
-The board works as a status light on its own. Leave the tag reader out, wire the stick, then flash it and set it up in the same way, choosing **Tag reader with no screen (ESP32 dev board)**. Choose a **Printer beside it** to see that printer's colours; the yellow needs nothing chosen.
+With display firmware 0.6.0 or newer, the board works as a status light on its own. Leave the tag reader out, wire the stick, then flash it and set it up in the same way, choosing **Tag reader with no screen (ESP32 dev board)**. Choose a **Printer beside it** to see that printer's colours; the yellow needs nothing chosen.
 
 - With no tag reader it goes straight to the ready colours. **Where is it?** still makes it flicker for a spool kept in its location, but there is no reader to tap the spool on.
 - It keeps looking for a tag reader every five seconds, so you can add one later without setting it up again.

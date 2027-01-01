@@ -1,6 +1,6 @@
 import type { AlertKind } from '@/services/push';
 import type { PrinterError, PrinterReading } from '@/integrations/types';
-import { SPAGHETTI_CODES } from '@/integrations/bambu/hms';
+import { CANCELLED_CODES, SPAGHETTI_CODES } from '@/integrations/bambu/hms';
 
 /** What people are told when a printer needs them, worked out from two readings a few seconds apart. */
 export interface PrinterAlert {
@@ -14,7 +14,6 @@ export interface PrinterAlert {
 const SERIOUS: Array<PrinterError['severity']> = ['error', 'fatal'];
 /** The printer's own word for a pause someone pressed. */
 const PAUSED_BY_A_PERSON = '0300_8001';
-const CANCELLED = ['0300_400C', '0500_400E'];
 const busy = ({ phase }: PrinterReading) => phase === 'preparing' || phase === 'printing' || phase === 'paused';
 
 /**
@@ -30,7 +29,7 @@ export function alertFor(before: PrinterReading, now: PrinterReading, { machine,
   const spaghetti = fresh.find(({ code }) => SPAGHETTI_CODES.has(code));
   const fault = fresh.find(({ severity }) => SERIOUS.includes(severity));
   const paused = now.phase === 'paused' && before.phase !== 'paused' && !asked && !now.errors.some(({ code }) => code === PAUSED_BY_A_PERSON);
-  const stopped = now.phase === 'failed' && before.phase !== 'failed' && !now.errors.some(({ code }) => CANCELLED.includes(code));
+  const stopped = now.phase === 'failed' && before.phase !== 'failed' && !now.errors.some(({ code }) => CANCELLED_CODES.has(code));
   const codes = fresh.map(({ code }) => code);
   const because = (error: PrinterError | undefined) => (error ? ` ${error.message ?? `The printer shows ${error.code}.`}` : '');
 

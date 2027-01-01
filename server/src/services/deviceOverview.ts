@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
+import { CANCELLED_CODES, SPAGHETTI_CODES } from '@/integrations/bambu/hms';
 import type { PrinterState } from '@/integrations/types';
 import type { Db } from '@/db';
 import type { Attention } from '@/services/attention';
@@ -217,10 +218,13 @@ const temp = (label: string, t: { current: number | null; target: number | null 
 export function displayPrinter(name: string, state: PrinterState | null): DisplayPrinter {
   const base = { name: forDisplay(name, 32), progress: null, left: null, job: null, layer: null, temps: null, error: null, trays: [] };
   if (!state) return { ...base, state: 'Not connected', tone: 'off' };
-  const [phaseWord, phaseTone] = PHASE_WORDS[state.phase] ?? PHASE_WORDS.unknown;
+  const [phaseWord, usualTone] = PHASE_WORDS[state.phase] ?? PHASE_WORDS.unknown;
+  // A print someone cancelled is no fault, and spaghetti is one even where the printer only calls it a warning.
+  const phaseTone = state.phase === 'failed' && state.errors.some(({ code }) => CANCELLED_CODES.has(code)) ? 'ok' : usualTone;
+  const spaghetti = state.errors.some(({ code }) => SPAGHETTI_CODES.has(code));
   const live = state.connection === 'live';
   const worst = [...state.errors].sort((a, b) => SEVERITY[b.severity] - SEVERITY[a.severity])[0];
-  const tone: PrinterTone = !live ? 'off' : worst && SEVERITY[worst.severity] >= 2 ? 'error' : worst?.severity === 'warning' && phaseTone !== 'error' ? 'warn' : phaseTone;
+  const tone: PrinterTone = !live ? 'off' : spaghetti || (worst && SEVERITY[worst.severity] >= 2) ? 'error' : worst?.severity === 'warning' && phaseTone !== 'error' ? 'warn' : phaseTone;
   const running = state.phase === 'printing' || state.phase === 'preparing' || state.phase === 'paused';
   const print = running ? state.print : null;
   const feederLetter = (index: number) => String.fromCharCode(65 + index);
