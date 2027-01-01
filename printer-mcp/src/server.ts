@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { SPEEDS, type ControlQuestion, type ControlReply, type ControlRequest, type ControlStart, type ControlTask, type Direction, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
+import { SPEEDS, type ControlQuestion, type ControlReply, type ControlRequest, type ControlStart, type ControlTask, type Direction, type Fan, type HeaterName, type Speed, type StartDetails } from '@filament-tracker/protocol';
 import { BrowserApprovals } from './approve';
 import { CHAMBER_HEATS_FROM, HEAT_LIMITS, heatLimit, type Command, type Heater } from './commands';
 import { VERSION, type Config, type PrinterConfig } from './config';
@@ -61,6 +62,7 @@ function explain(outcome: Outcome, done: string): string {
       return 'The command was sent, but the printer gave no answer, so it is not known whether it worked. Look at the printer before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.';
   }
 }
+const usedBy = (plan: PlannedPrint) => plan.filaments.map(({ id, material, colour, grams, slot }) => ({ id, material, colour, grams, slot }));
 const describe = (outcome: Outcome, done: string): CallToolResult => say(explain(outcome, done), outcome.result !== 'accepted');
 
 const heaterName = (heater: HeaterName) => (heater === 'left' || heater === 'right' ? `${heater} nozzle` : heater);
@@ -73,8 +75,8 @@ export interface Hosted {
   filesPage: string;
   /** The sliced file Wrkbench knows by this key. Fails when there is none. */
   fileOf: (key: string) => string;
-  /** An approved start is being copied, or came to nothing. Null once it is printing. `notStarted` as in the protocol. */
-  onStart: (serial: string, start: ControlStart['start'], notStarted?: string) => void;
+  /** An approved start is being copied, or came to nothing. Null once it is printing. */
+  onStart: (serial: string, start: ControlStart['start'], details?: StartDetails) => void;
   /** How long start_print may keep the app waiting before it carries on by itself. */
   replyWithinMs: number;
 }
@@ -297,7 +299,11 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const start = { title: file.title, sent: false, cancel: new AbortController() };
       // True from the moment the printer may have been told to start, unless it says no.
       let mayHaveStarted = false;
-      const tell = (going: boolean, message: string) => hosted?.onStart(printer.serial, { title: file.title.slice(0, 200), going, message: message.slice(0, 500) }, going || mayHaveStarted ? undefined : approval);
+      // Wrkbench has already saved one that was approved there. It learns of any other from here.
+      const id = approval ?? randomUUID();
+      const print = approval ? undefined : { id, filaments: usedBy(plan) };
+      const came = () => (mayHaveStarted ? {} : { notStarted: id });
+      const tell = (going: boolean, message: string) => hosted?.onStart(printer.serial, { title: file.title.slice(0, 200), going, message: message.slice(0, 500) }, going ? { print } : came());
       // Called off by the app (cancelled or closed), or by stop_print or pause_print.
       const cancel = app ? AbortSignal.any([app, start.cancel.signal]) : start.cancel.signal;
       const calledOff = () => say('Nothing was started: it was called off while the file was being copied.', true);
@@ -337,7 +343,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         const result = await run();
         // Whoever called it off has been told.
         if (result.isError && !start.cancel.signal.aborted) tell(false, plainly(result).message);
-        else hosted?.onStart(printer.serial, null, mayHaveStarted ? undefined : approval);
+        else hosted?.onStart(printer.serial, null, came());
         return result;
       } catch (cause) {
         tell(false, `${start.sent ? 'It is not known whether the print has started. Look at the printer' : 'Nothing was started'}. ${(cause as Error).message}`);
@@ -373,7 +379,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         lines: [...(print.file.plates.length > 1 ? [`Plate ${plate}`] : []), ...plan.summary],
         checks: [...plan.warnings, 'Wrkbench cannot see the plate. Go and look, or check the camera: it must be empty, clean and the right type.'],
         problems: plan.problems,
-        filaments: plan.filaments.map(({ id, material, colour, grams, slot }) => ({ id, material, colour, grams, slot })),
+        filaments: usedBy(plan),
         trays: trays.filter(({ material }) => material).map(({ slot, label, material, colour }) => ({ slot, label, material, colour })),
       },
       carryOut: async (approval) => {

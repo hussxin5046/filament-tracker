@@ -34,10 +34,25 @@ Open a job from the queue:
 - **Finish** marks it as completed.
 - **Failed** marks it as failed.
 - **Edit** changes the quantities if the job used more or less than planned.
+- **Choose file**, then **Print**, prints the job from here. See [Print a job](#print-a-job).
 - **Cancel job** drops a job that will not be run. Nothing is taken from stock, and it moves to **History** as cancelled. If a connected printer is still printing it, Wrkbench asks first: cancelling here does not stop the printer.
 - **Delete** (admins) removes the job altogether. Deleting a job that already finished does not put back the stock it used.
 
 Starting a job on a machine that is **Ready** marks the machine **In use**; finishing, failing or cancelling the job makes it **Ready** again.
+
+## Print a job
+
+With [printer control](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional) connected, an open job has a **Sliced file** part.
+
+1. Open the job and press **Choose file**. Pick a plate from the [sliced files](Printer-control-in-Docker.md#sliced-files-from-wrkbench). **Add a file** takes you to where new ones are added.
+2. The job shows the picture, the time and the weight. If the job had no run time, it takes the file's.
+3. Press **Print**, check which spool feeds each filament, and approve with [your passkey](Printer-control-in-Docker.md#approve-with-a-passkey).
+
+Before you approve, Wrkbench says what will come off stock when the print ends: the file's weight, from the stock linked to the slots you chose, or **only what you entered on the job**, if you entered any materials yourself.
+
+The job starts by itself when the printer begins. Until then it says when you approved it. If the printer never begins, look at the printer: Wrkbench does not try again by itself.
+
+One job is one print. For another, press **Print again**: it makes a new job with the same file, and nothing prints until you approve that one too.
 
 ## Finish a job
 

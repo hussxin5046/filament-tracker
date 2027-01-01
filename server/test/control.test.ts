@@ -284,7 +284,7 @@ describe('asking for what needs a passkey', () => {
   it('saves an approved print before passing it on, drops it when nothing starts, and still knows it after a restart', async () => {
     const socket = open.at(-1)!;
     const { machineId } = await prisma.printerLink.findUniqueOrThrow({ where: { id: printer } });
-    const job = await prisma.job.create({ data: { workspaceId: wid, machineId, name: 'Two clips' } });
+    const job = await prisma.job.create({ data: { workspaceId: wid, name: 'Two clips', fileKey: 'f'.repeat(16) } });
     const waiting = async () => (await prisma.printStart.findMany({ where: { printerLinkId: printer, runId: null } })).map(({ id }) => id);
     let result = 'refused';
     let savedFirst: string[] = [];
@@ -315,8 +315,16 @@ describe('asking for what needs a passkey', () => {
     socket.emit('control.start', { serial: 'SERIAL0001', start: null, notStarted: failed });
     await expect.poll(waiting).toEqual([]);
     await print();
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: job.id } })).machineId).toBe(machineId);
     const last = await print();
     expect(await waiting()).toEqual([last]);
+    // One approved through Claude is told by the service, more than once after a break, and takes its place the same way.
+    const told = { serial: 'SERIAL0001', start: { title: 'clip', going: true, message: '' }, print: { id: randomUUID(), filaments: [] } };
+    for (const _ of [1, 2]) socket.emit('control.start', told);
+    await expect.poll(waiting).toEqual([told.print.id]);
+    socket.emit('control.start', { ...told, start: null, print: undefined, notStarted: told.print.id });
+    await expect.poll(waiting).toEqual([]);
+    await print();
 
     // As after a restart: nothing that was held in memory is left.
     vi.resetModules();

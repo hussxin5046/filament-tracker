@@ -18,11 +18,13 @@ interface PrintDialogProps {
   file: string;
   plate: number;
   printers: Printer[];
+  /** The job it is for, and what will be taken from stock for it. */
+  job?: { id: string; charged: (grams: number) => string };
   onClose: () => void;
 }
 
 /** Printing one plate: which printer, which spool feeds each filament, a look at the plate, then the passkey. */
-export function PrintDialog({ file, plate, printers, onClose }: PrintDialogProps) {
+export function PrintDialog({ file, plate, printers, job, onClose }: PrintDialogProps) {
   const navigate = useNavigate();
   const [chosen, setChosen] = useState(printers.length === 1 ? printers[0] : null);
   const [slots, setSlots] = useState<Record<string, string>>({});
@@ -40,7 +42,7 @@ export function PrintDialog({ file, plate, printers, onClose }: PrintDialogProps
   }
   return (
     <ApproveDialog
-      printerId={chosen.state.printerLinkId} task={{ do: 'print', file, plate, slots }} yes="Print" no="Cancel" onClose={onClose}
+      printerId={chosen.state.printerLinkId} jobId={job?.id} task={{ do: 'print', file, plate, slots }} yes="Print" no="Cancel" onClose={onClose}
       // The copy and the start are followed there.
       onDone={() => navigate('/machines')}
     >
@@ -61,6 +63,7 @@ export function PrintDialog({ file, plate, printers, onClose }: PrintDialogProps
               ))}
             </div>
           )}
+          {job && <p className={styles.said}>{job.charged(filaments.reduce((sum, { grams }) => sum + grams, 0))}</p>}
           {chosen.state.camera && <CameraView printerId={chosen.state.printerLinkId} />}
         </>
       )}

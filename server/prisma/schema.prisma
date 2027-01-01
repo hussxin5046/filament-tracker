@@ -508,6 +508,10 @@ model Job {
   failureReason String    @default("")
   /// The project this job is part of, if any.
   projectId     String?
+  /// The sliced file to print: its key and name with printer control, and the plate. Key "" when none is chosen.
+  fileKey       String    @default("")
+  fileName      String    @default("")
+  plate         Int       @default(1)
 
   workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   machine   Machine?   @relation(fields: [machineId], references: [id], onDelete: SetNull)

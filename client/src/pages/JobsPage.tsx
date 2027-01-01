@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Ban, Check, ClipboardList, FolderKanban, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { AddUsedMaterial } from '@/components/jobs/AddUsedMaterial';
 import { JobForm } from '@/components/jobs/JobForm';
+import { JobPrint } from '@/components/jobs/JobPrint';
 import { PrintQueue } from '@/components/jobs/PrintQueue';
 import { ProjectBoard } from '@/components/jobs/ProjectBoard';
 import { ProjectForm } from '@/components/jobs/ProjectForm';
@@ -257,6 +258,8 @@ export function JobsPage() {
             <Muted>Wrkbench could not tell what this print uses (the sliced file was not readable). Add materials with Edit if you want them taken from stock when it ends.</Muted>
           )}
           {viewing.notes && <p className={styles.notes}>{viewing.notes}</p>}
+
+          <JobPrint key={viewing.id} job={viewing} catalog={catalog} onOpen={setViewId} />
 
           {viewing.request && (
             <div>

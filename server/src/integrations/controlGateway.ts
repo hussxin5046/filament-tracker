@@ -1,7 +1,7 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
   CAN_ADJUST, CAN_APPROVE, CONTROL_NAMESPACE, controlApprovalReplies, controlAuth, controlFileReplies, controlHello, controlReply, controlStart,
-  type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
+  type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlStart, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { env } from '@/env';
@@ -78,8 +78,7 @@ export function attachControlGateway(io: Server): void {
     socket.on('control.start', (raw) => {
       const start = controlStart.safeParse(raw);
       if (start.success && sockets.get(workspaceId) === socket) setStart(workspaceId, start.data);
-      const notStarted = start.data?.notStarted;
-      if (notStarted) void prisma.printStart.deleteMany({ where: { id: notStarted, runId: null, printerLink: { workspaceId } } }).catch((cause: unknown) => console.error('Could not remove a start that came to nothing', cause));
+      if (start.success && sockets.get(workspaceId) === socket) void recordStart(workspaceId, start.data).catch((cause: unknown) => console.error('Could not save how a start went', cause));
     });
     socket.on('disconnect', () => {
       if (sockets.get(workspaceId) !== socket) return;
@@ -89,6 +88,18 @@ export function attachControlGateway(io: Server): void {
       notifyWorkspaceSoon(workspaceId);
     });
   });
+}
+
+/** Keeps a print approved outside Wrkbench as one approved in it is kept, and drops one that came to nothing. Told again after a break. */
+async function recordStart(workspaceId: string, { serial, start, print, notStarted }: ControlStart): Promise<void> {
+  if (notStarted) await prisma.printStart.deleteMany({ where: { id: notStarted, runId: null, printerLink: { workspaceId } } });
+  if (!print || !start || (await prisma.printStart.count({ where: { id: print.id } }))) return;
+  const link = await prisma.printerLink.findFirst({ where: { workspaceId, serial: serial.toUpperCase() }, select: { id: true } });
+  if (!link) return;
+  await prisma.$transaction([
+    prisma.printStart.deleteMany({ where: { printerLinkId: link.id, runId: null } }),
+    prisma.printStart.create({ data: { ...print, printerLinkId: link.id, title: start.title } }),
+  ]);
 }
 
 export const controlOnline = (workspaceId: string): boolean => sockets.get(workspaceId)?.connected ?? false;

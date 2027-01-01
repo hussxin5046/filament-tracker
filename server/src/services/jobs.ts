@@ -24,6 +24,8 @@ export const jobInclude = {
   project: { select: { id: true, name: true } },
   // The prints it was run as, for what they used from trays with no spool linked.
   runs: { select: { id: true, endedAt: true, outcome: true, progress: true, filaments: true } },
+  // Approved, and not seen on the printer yet.
+  starts: { where: { runId: null }, select: { createdAt: true } },
   // Jobs approved from an outside request carry the requester and their files.
   request: { select: { id: true, requesterName: true, requesterEmail: true, files: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, size: true } } } },
   usages: { include: { item: { select: { id: true, name: true, unitCost: true, lifeHours: true, quantity: true, unitId: true, itemTypeId: true, unit: { select: { symbol: true } }, fields: true } } } },
@@ -110,8 +112,8 @@ const canPrice = (usage: { cost: number; estimated: boolean }, today: ReturnType
 
 /** Finished jobs keep the costs snapshotted at completion; open jobs show a live estimate. */
 export const presentJob = (row: JobRow) => {
-  const { runs, workspace: _workspace, ...job } = row;
-  return { ...job, usages: row.usages.map((usage) => presentUsage(row, usage)), ...(isOpen(row.status) ? costJob(row) : {}), printing: runs.some((run) => !run.endedAt), unlinked: unlinkedFilament(row) };
+  const { runs, starts, workspace: _workspace, ...job } = row;
+  return { ...job, usages: row.usages.map((usage) => presentUsage(row, usage)), ...(isOpen(row.status) ? costJob(row) : {}), printing: runs.some((run) => !run.endedAt), printed: runs.length > 0, approvedAt: starts.at(-1)?.createdAt ?? null, unlinked: unlinkedFilament(row) };
 };
 
 /**
