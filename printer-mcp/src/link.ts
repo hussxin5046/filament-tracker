@@ -113,7 +113,7 @@ export class WrkbenchLink {
     const request = controlRequest.safeParse(raw);
     if (!request.success) return { result: 'refused', message: 'Nothing was sent: this version of printer control does not do that.' };
     const key = `${request.data.action}:${request.data.serial}`;
-    if (this.doing.has(key)) return { result: 'refused', message: 'Nothing more was sent: the same request is already on its way to this printer.' };
+    if (this.doing.has(key)) return { result: 'refused', message: `Nothing was sent: another ${request.data.action === 'pause' ? 'pause' : 'light switch'} is already on its way to this printer.` };
     this.doing.add(key);
     try {
       const reply = await this.run(request.data);
