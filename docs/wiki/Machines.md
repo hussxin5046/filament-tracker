@@ -27,6 +27,7 @@ Useful fields:
 
 Give it **slots** if it holds material or tooling: a 4-spool feeder has 4 slots, an 8-tool changer has 8. Each slot can have one item from your inventory **loaded** in it.
 
+- Slots are drawn as they look on the bench: a box with its spools standing in it, in their own colours. The filament on a spool gets thinner as it is used, a dashed outline is an empty slot, and anything that is not a spool shows its category's icon. The name and amount are underneath, in red when it is low.
 - Tap a slot to load an item, change it, or unload it.
 - Unloading frees the slot, and the spool is then **On the move** until you put it away. It never changes how much is in stock.
 - One item can only be in one slot at a time. Loading it somewhere else moves it.

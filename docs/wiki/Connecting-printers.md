@@ -96,7 +96,7 @@ Open **Machines**. The printer's card now shows:
 
 ![A connected printer's card: live status, then each AMS and its slots](images/machine-card.png)
 
-Slots that say **Not linked to stock** hold a spool Wrkbench cannot yet tie to an item. Linking them is one tap each: see [AMS and spools](AMS-and-spools.md).
+Slots that say **Link to stock** hold a spool Wrkbench cannot yet tie to an item. Linking them is one tap each: see [AMS and spools](AMS-and-spools.md).
 
 ## See the camera (optional)
 

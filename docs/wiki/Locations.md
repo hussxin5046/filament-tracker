@@ -8,7 +8,7 @@
 
 **Locations** in the main menu shows every location as a tree, with how many items are in each (counting everything inside it). Underneath, **On the move** lists what was taken out of a location or a machine and not put away again, and **Not put away** lists items that never had a location.
 
-A spool loaded in an AMS (or any other unit on a machine) is kept there, not on the shelf it came from, so the shelf does not count it. Each AMS with a spool in it shows under **In machines**, with how many spools it holds and how many are not linked to stock. Open one to see the spools in it in the inventory.
+A spool loaded in an AMS (or any other unit on a machine) is kept there, not on the shelf it came from, so the shelf does not count it. Each AMS with a spool in it is drawn under **In machines**, grouped by printer, with its spools in their slots and how many are not linked to stock. Open one to see the spools in it in the inventory.
 
 Open a location to see:
 
