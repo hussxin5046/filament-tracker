@@ -16,7 +16,8 @@ const EXTENSION = /\.3mf$/i;
 export interface Plate extends SlicedPlate {
   /** The printer the plate was sliced for, as the slicer's code ("O1D"). */
   printerCode: string | null;
-  nozzleDiameters: number[];
+  /** One per nozzle, left first on a two-nozzle printer; null where the file leaves it out. */
+  nozzleDiameters: Array<number | null>;
   /** For each filament number from 1, the nozzle it was sliced for on a two-nozzle printer. */
   nozzleOf: Array<'left' | 'right' | null>;
 }
@@ -74,8 +75,9 @@ function plateExtras(xml: string): Array<Pick<Plate, 'printerCode' | 'nozzleDiam
     const numbers = (value: string) => value.split(/[\s,;]+/).filter(Boolean).map(Number);
     return {
       printerCode: /^[A-Za-z0-9-]{1,12}$/.exec(meta('printer_model_id'))?.[0] ?? null,
-      nozzleDiameters: numbers(meta('nozzle_diameters')).filter((n) => n > 0),
-      // 1 left, 2 right in Bambu Studio's files. Not confirmed on our own files, so it only ever warns.
+      nozzleDiameters: numbers(meta('nozzle_diameters')).map((n) => (n > 0 ? n : null)),
+      // The place of each filament's nozzle in the list above, from 1: 1 left, 2 right. This is how Bambu Studio's source
+      // writes it (bbs_3mf.cpp); not yet confirmed on a file of our own.
       nozzleOf: numbers(meta('filament_maps')).map((n) => (n === 1 ? 'left' : n === 2 ? 'right' : null)),
     };
   });

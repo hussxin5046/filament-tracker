@@ -53,7 +53,7 @@ G1 X340 Y0 E5
 `;
 
 /** A made-up sliced file, with the few entries this program reads. */
-export function writeSliced(folder: string, name: string, { printerCode = 'O1D', nozzles = '0.4,0.6', maps = '1 1', filaments = [{ id: 1, type: 'PLA', color: '#000000' }], gcode = true, infill, partInfill }: MadeUpFile = {}): string {
+export function writeSliced(folder: string, name: string, { printerCode = 'O1D', nozzles = '0.6,0.4', maps = '2 2', filaments = [{ id: 1, type: 'PLA', color: '#000000' }], gcode = true, infill, partInfill }: MadeUpFile = {}): string {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <config><plate>
  <metadata key="index" value="1"/><metadata key="printer_model_id" value="${printerCode}"/><metadata key="nozzle_diameters" value="${nozzles}"/>

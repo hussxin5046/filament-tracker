@@ -51,6 +51,28 @@ export function coloursDiffer(a: string, b: string): boolean {
   return Math.hypot(...[1, 3, 5].map((at) => part(a, at) - part(b, at))) > 90;
 }
 
+/** Whether the nozzle a filament was sliced for is the size fitted in that place. Never silent when it cannot tell. */
+function checkNozzle(sizes: Array<number | null>, side: 'left' | 'right' | null, nozzles: Status['nozzles']): { problem?: string; warning?: string } {
+  const unreported = (which: string) => ({ warning: `The printer does not report its ${which}nozzle size, so it could not be checked` });
+  if (nozzles.length < 2) {
+    const [need, fitted] = [sizes[0] ?? null, nozzles[0]?.diameter ?? null];
+    if (need === null) return { warning: 'The file does not say which nozzle size it was sliced for, so it could not be checked' };
+    if (fitted === null) return unreported('');
+    return need === fitted ? {} : { problem: `was sliced for a ${need} mm nozzle, and the printer reports ${fitted} mm` };
+  }
+  if (side === null) {
+    const [wanted, fitted] = [sizes, nozzles.map((nozzle) => nozzle.diameter)].map((list) => list.filter((size) => size !== null));
+    if (wanted.length && fitted.length === nozzles.length && !wanted.some((size) => fitted.includes(size))) return { problem: `was sliced for a ${wanted[0]} mm nozzle, and the printer reports ${fitted.join(' and ')} mm` };
+    return { warning: 'The file does not say which nozzle it was sliced for, so the size could not be checked' };
+  }
+  // A file that lists one size was sliced with the same one everywhere.
+  const need = (sizes.length === 1 ? sizes[0] : sizes[side === 'left' ? 0 : 1]) ?? null;
+  const fitted = nozzles.find((nozzle) => nozzle.name === side)?.diameter ?? null;
+  if (need === null) return { warning: 'The file does not say which nozzle size it was sliced for, so it could not be checked' };
+  if (fitted === null) return unreported(`${side} `);
+  return need === fitted ? {} : { problem: `was sliced for a ${need} mm ${side} nozzle, and the printer reports ${fitted} mm there` };
+}
+
 /** @param slots which tray feeds each filament number, e.g. { "1": "0:2" } */
 export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<string, string>, status: Status, details: PlateDetails, neverInfill: string[] = []): PlannedPrint {
   const problems: string[] = [];
@@ -74,10 +96,6 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
     if (known && status.model && !same(slicedFor, status.model)) problems.push(`The file was sliced for a ${slicedFor}, and this printer is a ${status.model}`);
     else if (!known || !status.model) warnings.push(`Could not check which printer the file was sliced for${slicedFor ? ` (it says ${slicedFor})` : ''}`);
 
-    const fitted = status.nozzles.map((nozzle) => nozzle.diameter).filter((size): size is number => size !== null);
-    const missing = plate.nozzleDiameters.filter((size) => !fitted.includes(size));
-    if (fitted.length && missing.length) problems.push(`The file needs a ${missing[0]} mm nozzle, and the printer reports ${fitted.join(' and ')} mm`);
-
     if (plate.filaments.length === 0) problems.push('The file does not say which filaments it uses');
     /** Grams wanted from each slot, since two filaments may share one. */
     const wanted = new Map<string, number>();
@@ -92,6 +110,14 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
       const tray = status.trays.find((candidate) => candidate.slot === slot) ?? null;
       const entry: PlannedFilament = { id, material, colour, grams, nozzle: plate.nozzleOf[id - 1] ?? null, slot, tray, problem: null, warnings: [] };
       filaments.push(entry);
+
+      const nozzle = checkNozzle(plate.nozzleDiameters, entry.nozzle, status.nozzles);
+      if (nozzle.problem) {
+        entry.problem = nozzle.problem;
+        problems.push(`${need} ${nozzle.problem}`);
+        continue;
+      }
+      if (nozzle.warning) entry.warnings.push(nozzle.warning);
 
       if (!slot) entry.problem = 'has no AMS slot chosen';
       else if (!tray) entry.problem = `the printer has no AMS slot "${slot}"`;

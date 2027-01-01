@@ -85,7 +85,7 @@ describe('checking a print', () => {
   });
   it('refuses the wrong printer, nozzle, material, slot, plate or a printer in use', () => {
     expect(plan({ printerCode: 'C12' }, { 1: '0:0' }).problems[0]).toMatch(/sliced for a P1S, and this printer is a H2D/);
-    expect(plan({ nozzles: '0.8' }, { 1: '0:0' }).problems[0]).toMatch(/0.8 mm nozzle/);
+    expect(plan({ nozzles: '0.8' }, { 1: '0:0' }).problems[0]).toMatch(/0.8 mm right nozzle/);
     expect(plan({}, { 1: '0:1' }).problems[0]).toMatch(/holds ABS/);
     expect(plan({}, { 1: '0:2' }).problems[0]).toMatch(/is empty/);
     expect(plan({}, { 1: '9:0' }).problems[0]).toMatch(/no AMS slot "9:0"/);
