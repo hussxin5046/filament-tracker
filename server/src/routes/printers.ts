@@ -26,7 +26,7 @@ import { removeStored, storedPath } from '@/services/uploads';
  * A printer's access code passes through on its way to the bridge and is never stored, logged or sent back.
  */
 
-const PAIRING_MINUTES = 10;
+export const PAIRING_MINUTES = 10;
 
 const bridgeInput = z.object({ name: z.string().trim().min(1, 'Give the bridge a name').max(80) });
 
@@ -49,7 +49,7 @@ const privateHost = (value: string): boolean => {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 };
 
-function requireEnabled(): void {
+export function requireEnabled(): void {
   if (!env.PRINTERS_ENABLED) throw new HttpError(404, 'Connected printers are switched off on this server');
 }
 

@@ -113,6 +113,8 @@ export interface PrinterState extends PrinterReading {
   thumbnailRunId: string | null;
   /** Whether its camera is switched on for this workspace: see GET /printers/:id/camera. */
   camera: boolean;
+  /** Whether the printer control service is connected and may command this printer: see routes/control.ts. */
+  control: boolean;
 }
 
 /** Everything the server needs to know about one make of printer. */
