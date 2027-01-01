@@ -32,8 +32,8 @@
     "esbuild": "^0.28.2",
     "mqtt-packet": "^9.0.0",
     "socket.io": "^4.8.1",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typescript": "^5.9.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
