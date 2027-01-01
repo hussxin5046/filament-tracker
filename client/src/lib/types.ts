@@ -563,6 +563,20 @@ export interface Pairing {
   source: string;
 }
 
+/** GET /printer-control: the program that may pause a print or switch a light, one per workspace. */
+export interface PrinterControlStatus {
+  paired: boolean;
+  online: boolean;
+  version: string;
+  lastSeenAt: string | null;
+}
+
+/** What became of a request to a printer. `unknown` must never be shown as success. */
+export interface ControlReply {
+  result: 'accepted' | 'refused' | 'unknown';
+  message: string;
+}
+
 export interface Bridge {
   id: string;
   name: string;
@@ -699,6 +713,8 @@ export interface PrinterState {
   thumbnailRunId?: string | null;
   /** Whether its camera is switched on for the workspace. Absent from older servers. */
   camera?: boolean;
+  /** Whether printer control is connected and may command it. Absent from older servers. */
+  control?: boolean;
   phase: PrinterPhase;
   rawState: string;
   print: { name: string | null; kind?: 'print' | 'laser'; progress: number | null; layer: number | null; totalLayers: number | null; remainingMinutes: number | null } | null;

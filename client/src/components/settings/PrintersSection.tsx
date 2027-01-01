@@ -6,6 +6,7 @@ import { FormGrid, SelectField, TextField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction, useToast } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
+import { PrinterControlSection } from '@/components/settings/PrinterControlSection';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -88,7 +89,7 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
       <Muted>
         Wrkbench can read your Bambu Lab printers: what is in each AMS slot, how much is left, nozzle, progress and error codes. A small program,
         the bridge, runs on a computer that is always on and on the same network as the printers (a Raspberry Pi, a mini PC, a NAS). It only
-        reads, and shows a printer's camera only if you switch that on. It cannot start, stop or change a print, and the printers stay exactly as they are set up now, Bambu Handy included.
+        reads, and shows a printer's camera only if you switch that on. The bridge cannot start, stop or change a print, and the printers stay exactly as they are set up now, Bambu Handy included.
       </Muted>
 
       {bridges.data.length === 0 && (
@@ -171,6 +172,8 @@ export function PrintersSection({ catalog }: { catalog: Catalog }) {
         The printer's access code goes straight to the bridge and is kept only there, never on this server. Find it on the printer's screen
         under Settings, then Network (or LAN Only Mode).
       </Muted>
+
+      <PrinterControlSection />
 
       {dialog?.kind === 'bridge' && <BridgeForm onClose={() => setDialog(null)} onCreated={remember} />}
       {dialog?.kind === 'printer' && <PrinterSetup bridge={dialog.bridge} catalog={catalog} linked={links.data} onClose={() => setDialog(null)} />}

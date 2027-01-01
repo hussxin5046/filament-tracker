@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Badge, Meter, Muted, Readout } from '@/components/ui/Display';
 import { CameraView } from '@/components/machines/CameraView';
+import { PrinterControls } from '@/components/machines/PrinterControls';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
 import { PRINTER_CONNECTION, PRINTER_ERROR_TONE, PRINTER_PHASE } from '@/lib/status';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import type { PrinterState, PrinterTemp } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
@@ -31,6 +33,7 @@ function age(asOf: number | null, now: number): string {
  * error codes. Read from the printer; nothing here can be edited. What is loaded shows in the hardware below.
  */
 export function PrinterPanel({ state }: { state: PrinterState }) {
+  const { canOperate } = useWorkspace();
   // The time left counts down here between reports, so the server need not send one every minute.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -72,6 +75,8 @@ export function PrinterPanel({ state }: { state: PrinterState }) {
           </div>
         </div>
       )}
+
+      {state.control && live && canOperate && <PrinterControls state={state} />}
 
       {state.camera && live && <CameraView printerId={state.printerLinkId} />}
 
