@@ -34,8 +34,8 @@ export interface Status {
   bed: { now: number; target: number } | null;
   nozzles: Array<{ name: string; now: number; target: number; diameter: number | null }>;
   trays: LoadedTray[];
-  /** The printer is showing an error about the current or last print. */
-  hasError: boolean;
+  /** The codes of the errors the printer is showing, written as on its screen. Information-only notices are left out. */
+  errors: string[];
 }
 
 const obj = (value: unknown): Doc => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Doc) : {});
@@ -92,6 +92,22 @@ function readNozzles(print: Doc): Status['nozzles'] {
   return now === null ? [] : [{ name: 'nozzle', now, target: num(print.nozzle_target_temper) ?? 0, diameter: num(print.nozzle_diameter) }];
 }
 
+const group = (value: number) => (value & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+
+function readErrors(print: Doc): string[] {
+  const current = num(print.print_error) ?? 0;
+  const standing = list(print.hms).flatMap((entry) => {
+    const [attr, code] = [num(entry.attr) ?? 0, num(entry.code) ?? 0];
+    // The high half of the code is how serious it is: 1 fatal, 2 serious, 3 common, 4 information.
+    return (attr || code) && code >>> 16 !== 4 ? [`${group(attr >>> 16)}_${group(attr)}_${group(code >>> 16)}_${group(code)}`] : [];
+  });
+  return [...(current ? [`${group(current >>> 16)}_${group(current)}`] : []), ...standing];
+}
+
+/** One line for the person, or null when the printer shows no error. */
+export const errorWarning = ({ errors }: Status): string | null =>
+  errors.length ? `the printer is showing an error (${errors.slice(0, 5).join(', ')}${errors.length > 5 ? ` and ${errors.length - 5} more` : ''}). Look at its screen first` : null;
+
 export function readStatus(doc: Doc, serial: string): Status {
   const print = obj(doc.print);
   const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
@@ -108,10 +124,11 @@ export function readStatus(doc: Doc, serial: string): Status {
     printing: state === 'RUNNING',
     paused: state === 'PAUSE',
     job: name && !free ? { name, percent: num(print.mc_percent), layer: num(print.layer_num), layers: num(print.total_layer_num), minutesLeft: num(print.mc_remaining_time) } : null,
-    toolFitted: num(obj(obj(print.device).ext_tool).mount) === 1,
+    // 0 is none, and our H2D recording with its laser says 1. Any other number is taken to be a tool too.
+    toolFitted: (num(obj(obj(print.device).ext_tool).mount) ?? 0) !== 0,
     bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) ?? 0 },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
-    hasError: (num(print.print_error) ?? 0) !== 0,
+    errors: readErrors(print),
   };
 }

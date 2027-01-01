@@ -5,8 +5,10 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport, type McpServer, type ServerContext } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { Confirmations } from '../src/confirm';
+import { simDocument } from '@filament-tracker/protocol/fixtures';
 import { serverFactory } from '../src/server';
 import { SimPrinters } from '../src/simulate';
+import { readStatus } from '../src/status';
 import { temporaryFolder, writeSliced } from './helpers';
 
 type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string | number | boolean | string[]> };
@@ -206,6 +208,39 @@ describe('a start whose printer changes while the file is copied', () => {
     copy.release();
     expect((await started).isError).toBe(true);
     expect(session.printers.sent).toEqual([]);
+  });
+});
+
+describe('resuming a paused job', () => {
+  /** A paused H2D whose real status document has been changed by `edit`. */
+  const paused = async (edit: (print: Record<string, unknown>) => void) => {
+    const session = await join('newer', () => yes);
+    session.h2d.state = 'PAUSE';
+    session.h2d.job!.name = 'sign';
+    const connect = session.printers.connect.bind(session.printers);
+    session.printers.connect = async (printer) => {
+      const document = simDocument(session.h2d) as { print: Record<string, unknown> };
+      edit(document.print);
+      return { ...(await connect(printer)), status: async () => readStatus(document, printer.serial) };
+    };
+    return { ...session, result: await session.call('resume_print', { printer: 'H2D Sim' }) };
+  };
+  const device = (print: Record<string, unknown>, ext_tool: unknown) => Object.assign(print.device as object, { ext_tool });
+
+  it.each([['a laser, as our H2D recording reports one', { mount: 1, type: 'LB01' }], ['a tool it does not know', { mount: 2, type: 'XX99' }]])('is refused with %s fitted', async (_what, tool) => {
+    const { result, questions, printers } = await paused((print) => device(print, tool));
+    expect(result).toEqual({ isError: true, text: expect.stringMatching(/^Nothing was sent: a laser or cutting tool is fitted.*printer itself/) });
+    expect([questions, printers.sent]).toEqual([[], []]);
+  });
+  it('shows the errors the printer is reporting in the form', async () => {
+    const { questions, printers } = await paused((print) => Object.assign(print, { print_error: 0x0300400c, hms: [{ attr: 0x07002000, code: 0x00020002 }, { attr: 0x05000200, code: 0x00040001 }] }));
+    // The second one is information only.
+    expect(questions).toEqual(['Resume the print on H2D Sim?\nJob name: "sign"\nCHECK: the printer is showing an error (0300_400C, 0700_2000_0002_0002). Look at its screen first']);
+    expect(printers.sent.map(({ command }) => command.kind)).toEqual(['resume']);
+  });
+  it('says nothing about errors when there are none', async () => {
+    const { questions } = await paused((print) => device(print, { mount: 0, type: '' }));
+    expect(questions).toEqual(['Resume the print on H2D Sim?\nJob name: "sign"']);
   });
 });
 

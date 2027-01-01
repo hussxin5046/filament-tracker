@@ -8,7 +8,7 @@ import { allowedFile, listFiles, readPlateDetails, readSlicedFile } from './file
 import { planPrint, type PlannedPrint } from './plan';
 import { previewData, previewPath, writePreview } from './preview';
 import type { Outcome, PrinterLink, Printers } from './printer';
-import type { Status } from './status';
+import { errorWarning, type Status } from './status';
 import type { Wrkbench } from './wrkbench';
 
 /**
@@ -267,13 +267,14 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
           const reason = refuse(status, printer);
           if (reason) return say(`Nothing was sent: ${reason}.`, true);
           const job = status.job?.name ?? 'not given';
-          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], `${question} the print on ${printer.name}?\nJob name: "${job}"`, tick);
+          const showing = errorWarning(status);
+          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], [`${question} the print on ${printer.name}?`, `Job name: "${job}"`, ...(showing ? [`CHECK: ${showing}`] : [])].join('\n'), tick);
           return wait ?? alone(printer, async () => describe(await link.send(command), done));
         });
       }));
 
     confirmed('resume_print', 'Carry on with a paused print. Asks the person to confirm.', { kind: 'resume' },
-      (status) => (status.paused ? null : 'the printer is not paused'), 'Resume', 'Nothing is in the way of the printer moving and heating', 'The printer accepted the resume.');
+      (status) => (status.toolFitted ? 'a laser or cutting tool is fitted, and this only handles 3D prints. Resume it at the printer itself' : status.paused ? null : 'the printer is not paused'), 'Resume', 'Nothing is in the way of the printer moving and heating', 'The printer accepted the resume.');
     confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm, unless its file is still being copied: then it is simply called off. To stop movement straight away, use pause_print.', { kind: 'stop' },
       (status, printer) => (status.free ? nothingPrinting(printer) : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.', callOff);
 

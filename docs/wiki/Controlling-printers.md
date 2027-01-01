@@ -19,6 +19,8 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 
 Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
 
+If the printer is showing an error, the form gives its code. Look at the printer's screen before you tick the box.
+
 It cannot see whether the plate is empty, so look before you tick the box.
 
 **To call off a start you have approved,** cancel it in Claude, or ask Claude to stop or pause, while the file is still being copied. Nothing is started, and you are not asked to confirm. Once the copy is finished the start has been sent: use the stop button on the printer's screen, or ask Claude to cancel the print.
@@ -52,7 +54,7 @@ The page shows what is in the file. It cannot tell you whether a part will stick
 
 Pages are kept for about a week in a `previews` folder beside the settings file.
 
-It does not slice models, use a spool holder outside an AMS, load or unload filament, run laser jobs, or send its own G-code.
+It does not slice models, use a spool holder outside an AMS, load or unload filament, run or resume laser or cutting jobs, or send its own G-code.
 
 ## What you give up
 

@@ -1,7 +1,7 @@
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import type { PrintStart, TraySlot } from './commands';
 import type { PlateDetails, SlicedFile } from './files';
-import type { LoadedTray, Status } from './status';
+import { errorWarning, type LoadedTray, type Status } from './status';
 import { knownBedType, knownInfill, percentage } from './text';
 
 /** Checking a print against the printer before anyone is asked to approve it. */
@@ -61,7 +61,8 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
 
   if (!status.free) problems.push(`The printer is busy (it says ${status.state})`);
   if (status.toolFitted) problems.push('A laser or cutting tool is fitted. This only starts 3D prints');
-  if (status.hasError) warnings.push('The printer is showing an error. Look at its screen first');
+  const showing = errorWarning(status);
+  if (showing) warnings.push(showing[0].toUpperCase() + showing.slice(1));
 
   const plate = file.plates.find((candidate) => candidate.index === plateNumber);
   if (!plate) {
