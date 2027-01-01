@@ -3,6 +3,7 @@ import { prisma, type Json } from '@/db';
 import { compatible, detectedFrom, traySignature, type Detected, type SpoolFacts } from '@/integrations/spoolMatch';
 import type { Feeder, PrinterAdapter, PrinterReading } from '@/integrations/types';
 import { logSystemActivity } from '@/services/activity';
+import { loadSlot } from '@/services/slots';
 import { assignTag } from '@/services/tags';
 
 /**
@@ -234,20 +235,15 @@ export async function syncFeeders(target: SyncTarget, reading: PrinterReading, e
             const tagged = tray.tagId
               ? await tx.item.findFirst({ where: { workspaceId: target.workspaceId, tagId: tray.tagId, archived: false }, select: { id: true, name: true } })
               : null;
-            // Not the first look at this tray, so a spool was really put in; and not one a tag already settles.
             if (tagged) {
               // The tag says exactly which spool this is.
-              if (slot.itemId !== tagged.id) {
-                await tx.slot.updateMany({ where: { itemId: tagged.id, NOT: { id: slot.id } }, data: { itemId: null, source: 'manual' } });
-                notes.push(`Loaded ${tagged.name} into ${place}`);
-                itemId = tagged.id;
-              }
+              if (slot.itemId !== tagged.id) notes.push(`Loaded ${tagged.name} into ${place}`);
               placed.add(tagged.id);
-              // Wherever it was on its way to, it has arrived.
-              await tx.item.updateMany({ where: { id: tagged.id, outSince: { not: null } }, data: { outSince: null } });
-              source = 'printer';
-              boundSignature = signature;
-            } else if (slot.item) {
+              await loadSlot(tx, slot.id, tagged.id, { source: 'printer', detected: detectedFrom(tray, signature) as unknown as Json });
+              changed = true;
+              continue;
+            }
+            if (slot.item) {
               // No tag we know. On the first look, trust what a member set; after that, keep it only if it still fits.
               const keep = !previous || compatible(spoolFacts(slot.item), tray);
               if (keep) boundSignature = signature;
@@ -259,8 +255,8 @@ export async function syncFeeders(target: SyncTarget, reading: PrinterReading, e
                 boundSignature = null;
               }
             } else boundSignature = null;
-            // Not the first look at this tray, so a spool was really put in; and not one a tag already settles.
-            if (!tagged && previous) inserted.push({ slotId: slot.id, place, tray, itemId });
+            // Not the first look at this tray, so a spool was really put in.
+            if (previous) inserted.push({ slotId: slot.id, place, tray, itemId });
           }
 
           await tx.slot.update({
@@ -281,10 +277,8 @@ export async function syncFeeders(target: SyncTarget, reading: PrinterReading, e
         if (!item) outcome = { result: 'dropped', reason: 'gone' };
         else {
           const signature = traySignature(tray);
-          await tx.slot.updateMany({ where: { itemId: item.id, NOT: { id: slotId } }, data: { itemId: null, source: 'manual' } });
           // A member's choice, as if they had picked the slot by hand: it stands until the tray changes again.
-          await tx.slot.update({ where: { id: slotId }, data: { itemId: item.id, source: 'manual', detected: detectedFrom(tray, signature) as unknown as Json } });
-          if (item.outSince) await tx.item.update({ where: { id: item.id }, data: { outSince: null } });
+          await loadSlot(tx, slotId, item.id, { source: 'manual', detected: detectedFrom(tray, signature) as unknown as Json });
           linkedSlotId = slotId;
           // A tag of its own that the printer reads and nothing in stock has yet: now it is this spool's.
           if (tray.tagId && !item.tagId) await assignTag(tx, target.workspaceId, item.id, tray.tagId);
@@ -318,9 +312,8 @@ export async function syncFeeders(target: SyncTarget, reading: PrinterReading, e
           const [item] = fits;
           if (!item) continue;
           moving = moving.filter((other) => other.id !== item.id);
-          await tx.slot.update({ where: { id: slotId }, data: { itemId: item.id, source: 'manual', detected: detectedFrom(tray, traySignature(tray)) as unknown as Json } });
+          await loadSlot(tx, slotId, item.id, { source: 'manual', detected: detectedFrom(tray, traySignature(tray)) as unknown as Json });
           if (tray.tagId && !item.tagId) await assignTag(tx, target.workspaceId, item.id, tray.tagId);
-          await tx.item.update({ where: { id: item.id }, data: { outSince: null } });
           notes.push(`Loaded ${item.name} into ${place}: it was on the move and is what the printer reports there`);
           changed = true;
         }

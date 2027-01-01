@@ -9,6 +9,7 @@ import type { Detected } from '@/integrations/spoolMatch';
 import { HttpError, notFound, param, parse } from '@/http';
 import { MACHINE_STATUSES, readingSchema } from '@/services/snapshot';
 import { assertInWorkspace } from '@/services/stock';
+import { loadSlot } from '@/services/slots';
 import { assignTag } from '@/services/tags';
 
 const machineInput = z.object({
@@ -173,9 +174,6 @@ export function registerMachineRoutes(router: Router): void {
     await assertInWorkspace(prisma, req.workspaceId, { item: itemId });
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (itemId) await tx.slot.updateMany({ where: { itemId, NOT: { id: slot.id } }, data: { itemId: null, source: 'manual' } });
-      // Loaded by hand: wherever it was on its way to, it has arrived.
-      if (itemId) await tx.item.updateMany({ where: { id: itemId, outSince: { not: null } }, data: { outSince: null } });
       // On a printer-read slot, remember what the tray held when a member chose: their choice then stands until
       // the spool in the tray is physically swapped.
       const detected = slot.detected as Detected | null;
@@ -187,14 +185,12 @@ export function registerMachineRoutes(router: Router): void {
       if (itemId && slot.itemId && itemId !== slot.itemId && slot.subUnit.externalId) {
         await correctRunCharge(tx, adapterFor, { workspaceId: req.workspaceId, externalId: slot.subUnit.externalId, position }, slot.itemId, itemId);
       }
-      return tx.slot.update({
-        where: { id: slot.id },
-        data: {
-          ...(itemId !== undefined ? { itemId, source: 'manual' } : {}),
-          ...(itemId !== undefined && detected ? { detected: { ...detected, boundSignature: itemId ? detected.signature : null } as unknown as Json } : {}),
-          ...(label !== undefined ? { label } : {}),
-        },
-      });
+      const data = {
+        ...(itemId !== undefined && detected ? { detected: { ...detected, boundSignature: itemId ? detected.signature : null } as unknown as Json } : {}),
+        ...(label !== undefined ? { label } : {}),
+      };
+      if (itemId) return loadSlot(tx, slot.id, itemId, { ...data, source: 'manual' });
+      return tx.slot.update({ where: { id: slot.id }, data: { ...data, ...(itemId === null ? { itemId, source: 'manual' } : {}) } });
     });
     res.json(updated);
   });
