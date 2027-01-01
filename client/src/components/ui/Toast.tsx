@@ -11,6 +11,8 @@ export interface ToastOptions {
   action?: { label: string; run: () => void };
   /** A newer toast with the same key takes the place of the older one instead of stacking on it. */
   key?: string;
+  /** For an error that the next try puts right, such as a failed scan: it clears itself instead of waiting to be closed. */
+  brief?: boolean;
 }
 interface ToastMessage extends ToastOptions {
   id: number;
@@ -39,11 +41,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((text: string, tone: ToastTone = 'ok', options: ToastOptions = {}) => {
     const id = nextId.current++;
     // An error stays until it is closed: it may take longer to read than any timer allows, and it says what to do next.
-    if (tone === 'danger' && !options.action) {
+    if (tone === 'danger' && !options.action && !options.brief) {
       setToasts((current) => [...current.filter((t) => !options.key || t.key !== options.key).slice(-2), { id, text, tone, ...options }]);
       return;
     }
-    const shown = options.action ? UNDO_WINDOW_MS : 2600;
+    const shown = options.action ? UNDO_WINDOW_MS : tone === 'danger' ? 6000 : 2600;
     setToasts((current) => [...current.filter((t) => !options.key || t.key !== options.key).slice(-2), { id, text, tone, ...options }]);
     // Fade out over the last 120 ms rather than vanishing mid-read; the live region is unaffected.
     setTimeout(() => setToasts((current) => current.map((t) => (t.id === id ? { ...t, leaving: true } : t))), shown - TOAST_EXIT_MS);

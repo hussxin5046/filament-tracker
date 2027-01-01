@@ -21,6 +21,8 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 **Changed**
 
+- **The phone layout holds together with large text**, and on touch screens you swipe sideways instead of pressing arrows. Anything with more to show fades at the edge. [Inventory](Inventory.md)
+- **Error messages stay until you close them**, so there is time to read them. In handheld mode, a failed scan still clears itself after a few seconds.
 - **A spool is in one place at a time.** Loading it takes it off its shelf, and when it comes out it is **On the move** until you put it away. [Taking a spool out](AMS-and-spools.md#taking-a-spool-out)
 - **Adding a spool is one short page**: material, colour, brand and how much is left. Everything else can wait. [Add a spool](Inventory.md#add-a-spool)
 - **How much is left?** is asked the same way everywhere, and can take the empty spool off what your scale shows. [How much is left](Inventory.md#how-much-is-left)

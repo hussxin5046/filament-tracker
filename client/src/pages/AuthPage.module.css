@@ -69,6 +69,11 @@
     position: absolute;
     inset: -0.9375rem -0.5rem;
   }
+
+  /* The password box is just above: the area stops short of it. */
+  .forgot a::after {
+    top: -0.25rem;
+  }
 }
 
 .divider {

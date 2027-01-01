@@ -207,7 +207,7 @@ function HandheldItem({ item }: { item: Item }) {
           navigator.vibrate?.(40);
           const found = readHandheldScan(raw, items, locations);
           if (found.kind === 'location') void moveTo(found.location);
-          else toast(found.kind === 'problem' ? found.message : 'That is an item. Scan the label of the location to move it to.', 'danger');
+          else toast(found.kind === 'problem' ? found.message : 'That is an item. Scan the label of the location to move it to.', 'danger', { brief: true });
         }
       : null,
   );
