@@ -94,7 +94,7 @@ function MachineOverview({ machine }: { machine: Machine }) {
 
       {machine.notes && <p className={styles.notes}>{machine.notes}</p>}
 
-      {printer && <PrinterPanel state={printer} />}
+      {printer && <PrinterPanel state={printer} name={machine.name} />}
 
       {/* Full width: what is in the machine right now is the first thing to check. */}
       {attached.length > 0 && (

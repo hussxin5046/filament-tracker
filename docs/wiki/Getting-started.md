@@ -116,7 +116,7 @@ The camera is off until you switch it on, in this order:
 
 1. On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on the printer's screen. This is not the same as LAN Only Mode.
 2. Start the bridge again with its camera option.
-3. In **Settings**, **Printers**, press **Switch camera on** beside the printer. Then press **Show camera** on its card.
+3. In **Settings**, **Printers**, press **Switch camera on** beside the printer. Then press **Controls and camera** on its card (**Camera and temperatures** until you connect printer control).
 
 Everyone in the workspace can then see it. The commands, and who sees what, are in [See the camera](Connecting-printers.md#see-the-camera-optional).
 
@@ -129,7 +129,7 @@ Read the table in [step 5](#5-connect-your-printers) first, because of what you 
 | **Pause** and light buttons in Wrkbench, Claude on any device, or both | In Docker, on a machine that stays on | [Printer control in Docker](Printer-control-in-Docker.md) |
 | Claude on one computer only | On that computer | [Controlling printers with Claude](Controlling-printers.md) |
 
-For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). Try the light first, then pause a small print while you stand beside the printer. To add a sliced file, open **Machines** and press **Sliced files**: see [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench).
+For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). The buttons are under **Controls and camera** on the printer's card. Try the light first, then pause a small print while you stand beside the printer. To add a sliced file, open **Machines** and press **Sliced files**: see [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench).
 
 The only commands Wrkbench itself can give a printer are pause and light. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
 

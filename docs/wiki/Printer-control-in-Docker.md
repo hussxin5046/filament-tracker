@@ -99,9 +99,9 @@ It is then in the phone app too, signed in to the same account. In a new chat, a
 
 ## Pause and light from Wrkbench (optional)
 
-Connect the same program to your workspace, and each printer's card in Wrkbench gets **Pause** and **Light on** / **Light off**. Claude is not needed for this.
+Connect the same program to your workspace, and each printer in Wrkbench gets **Pause** and **Light on** / **Light off**. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
 
-> **This is new.** It has been connected to a real workspace, but pausing a real print from the card has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
+> **This is new.** It has been connected to a real workspace, but pausing a real print from Wrkbench has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
 
 You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number. Each printer needs **LAN Only Mode** and **Developer Mode** on, as for Claude.
 
@@ -111,11 +111,13 @@ You need an admin or owner account, and the printers must already be connected t
 
 It then says **Connected to** and your workspace's name. In Wrkbench the badge changes to **Connected**.
 
+![A printer's controls: the camera, the print, Pause and the light beside the temperatures](images/printer-controls.png)
+
 - **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
 - **When they show:** only while the program is connected and the printer is reporting. **Pause** shows only while something is printing.
 - **They act straight away,** with no question first.
 - **Nothing else can be done to a printer this way.** The program refuses any command from Wrkbench except pausing and the light. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
-- **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. Wrkbench never sends it again by itself. Look before you press again.
+- **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. It stays on the printer's card after you close the controls. Wrkbench never sends it again by itself. Look before you press again.
 - **Pause is not an emergency stop.** If something is wrong, use the printer's own screen or its power switch.
 
 ### Sliced files from Wrkbench

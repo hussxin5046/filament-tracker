@@ -218,13 +218,35 @@
   object-fit: contain;
 }
 
-.controls {
+.printerDialog .printThumb {
+  background: var(--color-surface-sunken);
+}
+
+/* The pop-up: what it is doing beside what it is set to, or one above the other on a phone. */
+.printerDialog {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.printerDialogPart {
+  display: flex;
+  flex: 1 1 17rem;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
 }
 
-.camera,
+.pause {
+  grid-column: 1 / -1;
+}
+
 .cameraProblem {
   display: flex;
   flex-direction: column;
@@ -266,10 +288,17 @@
 
 .printerFacts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--space-2) var(--space-4);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
+}
+
+/* Read from the printer, so sunken like its panel on the card. */
+.printerFacts > div {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
 }
 
 .printerFacts dt {
@@ -279,7 +308,6 @@
 
 .printerFacts dd {
   margin: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .printerErrors {
