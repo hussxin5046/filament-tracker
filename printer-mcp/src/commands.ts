@@ -1,4 +1,4 @@
-import { SPEEDS, type Direction, type Doc, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
+import { SPEEDS, type Direction, type Doc, type Fan, type HeaterName, type SpaghettiLevel, type Speed } from '@filament-tracker/protocol';
 import { DRYERS, DRY_MAX_HOURS, type DryerKind } from '@filament-tracker/protocol/drying';
 import { FAN_IDS, heatsFor } from '../../server/src/integrations/bambu/adjust';
 
@@ -78,6 +78,8 @@ export type Command =
   /** `cooling` is the temperature its filament softens at, sent along as Bambu Studio does. */
   | { kind: 'dry'; unit: number; dryer: DryerKind; filament: string; celsius: number; hours: number; cooling: number }
   | { kind: 'stop_drying'; unit: number }
+  /** `module`: the printer's name for the check, which differs between models. */
+  | { kind: 'spaghetti'; level: SpaghettiLevel; module: 'spaghetti_detector' | 'printing_monitor' }
   | ({ kind: 'print' } & PrintStart);
 
 /** The printer's own number for a tray: counted across four-tray feeders; an AMS HT unit is its own number. */
@@ -162,6 +164,15 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
           humidity: 0, rotate_tray: false, cooling_temp: 0, close_power_conflict: false,
         },
       };
+    case 'spaghetti': {
+      const on = command.level !== 'off';
+      return {
+        xcam: {
+          sequence_id: sequenceId, command: 'xcam_control_set', module_name: command.module, control: on, enable: on, print_halt: true,
+          ...(on ? { halt_print_sensitivity: command.level } : {}),
+        },
+      };
+    }
     case 'print': {
       const refusal = cannotStart(command.model);
       if (refusal) throw new Error(refusal);

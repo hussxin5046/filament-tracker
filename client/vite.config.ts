@@ -26,6 +26,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['push.js'],
         navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//],
         // Self-hosted fonts go into the offline cache too; only the Latin subsets, to keep it small.
         globPatterns: ['**/*.{js,css,html,svg}', '**/*latin*.woff2'],

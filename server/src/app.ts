@@ -20,6 +20,7 @@ import { registerMachineRoutes } from '@/routes/machines';
 import { registerMaintenanceRoutes } from '@/routes/maintenance';
 import { controlRouter, registerControlRoutes } from '@/routes/control';
 import { bridgeRouter, registerPrinterRoutes } from '@/routes/printers';
+import { pushRouter } from '@/routes/push';
 import { registerProjectRoutes } from '@/routes/projects';
 import { registerQueueRoutes } from '@/routes/queue';
 import { registerReferenceAddRoute } from '@/routes/reference';
@@ -79,6 +80,7 @@ export function createApp(): express.Express {
 
   app.use('/api/auth/passkeys', passkeysRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api/push', pushRouter);
   // The only routes that need no account: sending a job request and following its progress.
   app.use('/api/public', publicRequestsRouter);
   // A bridge swapping its one-time code for a token. Mounted before the signed-in routes, which would refuse it.

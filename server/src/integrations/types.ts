@@ -125,6 +125,8 @@ export interface PrinterState extends PrinterReading {
   canAdjust: boolean;
   /** Whether it takes what a passkey approves: starting, resuming, stopping, heating and changing filament. */
   canApprove: boolean;
+  /** Whether it can set the check for spaghetti. */
+  canWatch: boolean;
   /** Whether it can start and stop drying. */
   canDry: boolean;
   /** A print on its way to the printer, or what came of one that was not started. Null otherwise. */

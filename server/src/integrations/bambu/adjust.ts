@@ -1,4 +1,4 @@
-import { FANS, SPEEDS, type Doc, type Fan, type Speed } from '@filament-tracker/protocol';
+import { FANS, SPAGHETTI_LEVELS, SPEEDS, type Doc, type Fan, type SpaghettiLevel, type Speed } from '@filament-tracker/protocol';
 
 /**
  * What can be adjusted on a Bambu Lab printer, and how it stands now: print speed, fans and where it can move. Shared
@@ -13,6 +13,8 @@ export interface Adjust {
   light: boolean | null;
   /** `adjustable` is false while the printer runs that fan by itself. */
   fans: Array<{ fan: Fan; percent: number; adjustable: boolean }>;
+  /** The printer's own camera check for spaghetti. Null when it does not say that it has one. */
+  spaghetti: { level: SpaghettiLevel; module: 'spaghetti_detector' | 'printing_monitor' } | null;
   /** What goes up and down: the bed in an enclosed printer, the nozzle on an A series one. Null for a model we do not know, which is never moved. */
   vertical: 'bed' | 'nozzle' | null;
   /** Which directions it knows its place in. Without that it could run into its own frame. */
@@ -68,6 +70,23 @@ function readLight(print: Doc): boolean | null {
   return typeof mode === 'string' ? mode !== 'off' : null;
 }
 
+/**
+ * As in Bambu Studio's DevPrintOptions.cpp. Newer printers (H2, X2) say in `fun` that they have a check of its own and
+ * pack its setting in `xcam.cfg`. The X1 has one check for everything it watches for. Others report the same words
+ * without having one, so they are left out.
+ */
+function readSpaghetti(print: Doc, modelName: string | null): Adjust['spaghetti'] {
+  const { cfg, printing_monitor: monitor, halt_print_sensitivity: sensitivity } = obj(print.xcam);
+  const fun = typeof print.fun === 'string' && /^[0-9a-f]{1,16}$/i.test(print.fun) ? BigInt(`0x${print.fun}`) : 0n;
+  if (((fun >> 42n) & 1n) === 1n && typeof cfg === 'number') {
+    const level = ((cfg >> 7) & 1) === 0 ? 'off' : (['low', 'medium', 'high'] as const)[(cfg >> 8) & 3];
+    return level ? { level, module: 'spaghetti_detector' } : null;
+  }
+  if (!/^X1/i.test(modelName ?? '') || typeof monitor !== 'boolean') return null;
+  const level = monitor ? SPAGHETTI_LEVELS.find((known) => known === sensitivity) : 'off';
+  return level ? { level, module: 'printing_monitor' } : null;
+}
+
 export function readAdjust(print: Doc, modelName: string | null): Adjust {
   const vertical = /^A\d/i.test(modelName ?? '') ? 'nozzle' : /^(X1|X2|P1|P2|H2)/i.test(modelName ?? '') ? 'bed' : null;
   const level = int(print.spd_lvl);
@@ -77,6 +96,7 @@ export function readAdjust(print: Doc, modelName: string | null): Adjust {
     speed: level === null ? null : (SPEEDS[level - 1] ?? null),
     light: readLight(print),
     fans: readFans(print, vertical),
+    spaghetti: readSpaghetti(print, modelName),
     vertical,
     homed: { x: (home & 1) !== 0, y: (home & 2) !== 0, z: (home & 4) !== 0 },
     heats: heatsFor(modelName),

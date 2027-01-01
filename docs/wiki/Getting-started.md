@@ -120,6 +120,8 @@ The camera is off until you switch it on, in this order:
 
 Everyone in the workspace can then see it. The commands, and who sees what, are in [See the camera](Connecting-printers.md#see-the-camera-optional).
 
+To be told when a print stops, fails or may be spaghetti, press **Turn on notifications** in **Settings**, **Your account**, on each phone or computer. On an iPhone, add Wrkbench to the Home Screen first. See [Get alerts on your phone](Connecting-printers.md#get-alerts-on-your-phone-optional).
+
 ## 9. Pause, lights and Claude (optional)
 
 Read the table in [step 5](#5-connect-your-printers) first, because of what you give up. Then choose how to run the printer control program:

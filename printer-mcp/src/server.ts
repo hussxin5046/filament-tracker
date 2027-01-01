@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { SPEEDS, type ControlQuestion, type ControlReply, type ControlRequest, type ControlStart, type ControlTask, type Direction, type Fan, type HeaterName, type Speed, type StartDetails } from '@filament-tracker/protocol';
+import { SPEEDS, type ControlQuestion, type ControlReply, type ControlRequest, type ControlStart, type ControlTask, type Direction, type Fan, type HeaterName, type SpaghettiLevel, type Speed, type StartDetails } from '@filament-tracker/protocol';
 import { DRYERS, DRY_MAX_HOURS, dryChecks, drySuggestion } from '@filament-tracker/protocol/drying';
 import { BrowserApprovals } from './approve';
 import { CHAMBER_HEATS_FROM, HEAT_LIMITS, heatLimit, type Command, type Heater } from './commands';
@@ -240,6 +240,16 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const stopDrying = (printer: PrinterConfig, unit: number) =>
     decided(printer, ({ dryers }) => (dryers.find((dryer) => dryer.unit === unit)?.active ? { kind: 'stop_drying', unit } : 'that AMS is not drying'),
       'The printer accepted stopping the drying. The AMS stays hot until it has cooled.');
+  /** It may take the setting without an answer, so what it reports afterwards counts as well. */
+  const watch = (printer: PrinterConfig, level: SpaghettiLevel): Promise<ControlReply> =>
+    withPrinter(printer, async (link) => {
+      const { spaghetti } = (await link.status()).adjust;
+      if (!spaghetti) return { result: 'refused', message: 'Nothing was sent: this printer does not say that it can look for spaghetti.' };
+      const outcome = await link.send({ kind: 'spaghetti', level, module: spaghetti.module });
+      const set = outcome.result === 'unknown' && (await link.waitFor(({ adjust }) => adjust.spaghetti?.level === level, 5000)).adjust.spaghetti?.level === level;
+      const result = set ? { result: 'accepted' as const } : outcome;
+      return { result: result.result, message: explain(result, `Spaghetti detection is ${level === 'off' ? 'off' : `on, set to ${level}`}.`) };
+    });
   const toTool = async (reply: Promise<ControlReply>): Promise<CallToolResult> => {
     const { result, message } = await reply;
     return say(message, result !== 'accepted');
@@ -265,6 +275,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         return cool(printer, request.heater);
       case 'stop_drying':
         return stopDrying(printer, request.unit);
+      case 'spaghetti':
+        return watch(printer, request.level);
     }
   };
 
@@ -572,6 +584,11 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     const amsNumber = z.number().int().min(0).max(255).describe('The "unit" of the AMS, from "dryers" in printer_status');
     server.registerTool('stop_drying', { description: 'Stop drying filament in an AMS now, without asking.', annotations: changes, inputSchema: z.object({ printer: printerName, unit: amsNumber }) },
       guarded(async (args) => toTool(stopDrying(find(args.printer), args.unit))));
+
+    server.registerTool('set_spaghetti_detection', {
+      description: 'How readily the printer pauses a print when its own camera sees spaghetti. "adjust.spaghetti" in printer_status says how it is set, or null when the printer has no such check. Switching it off is only possible in Wrkbench or at the printer.',
+      annotations: changes, inputSchema: z.object({ printer: printerName, level: z.enum(['low', 'medium', 'high']) }),
+    }, guarded(async (args) => toTool(watch(find(args.printer), args.level))));
 
     // ---- Only after a person confirms ---------------------------------------------------
 

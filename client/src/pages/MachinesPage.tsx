@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Cog, FileBox, Pencil, Plus } from 'lucide-react';
 import { AmountDialog, SetAmount } from '@/components/items/AmountLeft';
 import { ItemForm } from '@/components/items/ItemForm';
@@ -43,6 +43,7 @@ export function MachinesPage() {
   const maintenance = useWsQuery<MaintenanceData>('/maintenance');
   const control = useWsQuery<PrinterControlStatus>('/printer-control');
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const slots = useSlotActions();
   const busy = slots.busy;
   const { machine: focus } = useMachineFocus();
@@ -63,7 +64,8 @@ export function MachinesPage() {
   if (catalog.loading || !subUnits.data) return <PageSkeleton title="Machines" subtitle="Equipment, attached hardware and what is loaded where." layout="cards" count={4} />;
 
   const itemById = new Map(items.map((i) => [i.id, i]));
-  const machines = focus ? [focus] : catalog.machines;
+  // A notification opens its own printer, whichever machine is in focus.
+  const machines = focus && !params.has('printer') ? [focus] : catalog.machines;
   // Loose hardware belongs to no machine, so it only shows in the whole-workshop view.
   const unattached = focus ? [] : subUnits.data.filter((s) => !s.machineId || !catalog.machineById.has(s.machineId));
 

@@ -53,6 +53,8 @@ export interface SimPrinter {
   trayNow?: number;
   /** With two nozzles: the tray in each, as feeder * 256 + tray. */
   loaded?: Array<number | undefined>;
+  /** The printer's own check, for one that has it. */
+  spaghetti?: 'off' | 'low' | 'medium' | 'high';
 }
 
 const NO_TAG = '0'.repeat(16);
@@ -124,6 +126,10 @@ export function simDocument(printer: SimPrinter): Doc {
       version: 4,
     },
   };
+  if (printer.spaghetti) {
+    print.fun = (1n << 42n).toString(16);
+    print.xcam = { cfg: printer.spaghetti === 'off' ? 0 : 128 | (['low', 'medium', 'high'].indexOf(printer.spaghetti) << 8) };
+  }
   if (dual) {
     print.device = {
       extruder: {
@@ -201,6 +207,7 @@ export function simFleet(): SimPrinter[] {
       ],
       external: [null, { type: 'PLA', color: 'ff7f00' }],
       state: 'FINISH',
+      spaghetti: 'medium',
       job: { name: 'enclosure_lid', percent: 100, remainingMinutes: 0, layer: 240, totalLayers: 240 },
     },
   ];

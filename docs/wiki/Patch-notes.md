@@ -17,6 +17,8 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Print a job from the job itself**: choose its sliced file, press **Print**, and **Print again** for another. Only tried with pretend printers so far. [Print a job](Jobs-and-queue.md#print-a-job)
 - **Prints you start from Wrkbench, or through Claude, are taken from stock by themselves**, even in LAN Only Mode. Update the printer control program first. Only tried with pretend printers so far. [Good to know](Prints-and-filament-use.md#good-to-know)
 - **Dry filament in an AMS 2 Pro or AMS HT from Wrkbench, or by asking Claude.** It suggests a temperature and time for what is inside, and you can stop it at any moment. Update the printer control program first. Only tried with pretend printers so far. [Dry filament in an AMS](Printer-control-in-Docker.md#dry-filament-in-an-ams)
+- **Get a notification on your phone** when a print pauses by itself, fails or may be spaghetti, and when it finishes if you like. Press it to see that printer. Switch it on in **Settings**, **Your account**. Only tried with pretend printers so far. [Get alerts on your phone](Connecting-printers.md#get-alerts-on-your-phone-optional)
+- **Set how closely a printer looks for spaghetti** from its controls, or by asking Claude, on printers that can. Update the printer control program first. Only tried with pretend printers so far. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
 - **Job costs without pricing every spool.** Set a **Default filament price** in **Settings**, and new spools take the last price you paid for that brand and material. **Update costs** in **History** fills in jobs that had no price. [What a job costs](Jobs-and-queue.md#finish-a-job)
 - **People are invited to a workspace** and choose whether to join, instead of being added without being asked. [Invite someone](Members-and-roles.md#invite-someone)
@@ -49,7 +51,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 **Running your own copy**
 
-- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.6.0 for these fixes, sliced files and all the printer controls.
+- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.7.0 for these fixes, sliced files and all the printer controls.
 - `JWT_SECRET` must be at least 32 characters and not the example value, or the server does not start. [Settings](Self-hosting.md#required)
 - Node.js 22.12 or newer is needed.
 - The camera needs bridge version 0.4.0. [Update the bridge](Bridge-reference.md#everyday-tasks)

@@ -45,7 +45,8 @@ export function useWsQuery<T>(path: string | null) {
 
 const readStored = () => {
   try {
-    return localStorage.getItem(CURRENT_KEY);
+    // A notification says which workspace its printer is in.
+    return new URLSearchParams(window.location.search).get('workspace') ?? localStorage.getItem(CURRENT_KEY);
   } catch {
     return null;
   }

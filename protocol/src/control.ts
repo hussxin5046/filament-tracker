@@ -25,6 +25,10 @@ export const CAN_ADJUST = 'adjust';
 
 /** What a service says it `can` do when it takes requests that a passkey approves, and switching heaters off. */
 export const CAN_APPROVE = 'approve';
+/** What a service says it `can` do when it can set how the printer watches for spaghetti. */
+export const CAN_WATCH = 'watch';
+export const SPAGHETTI_LEVELS = ['off', 'low', 'medium', 'high'] as const;
+export type SpaghettiLevel = (typeof SPAGHETTI_LEVELS)[number];
 /** What a service says it `can` do when it can start and stop drying in an AMS. */
 export const CAN_DRY = 'dry';
 /** `nozzle` is the only one a printer has. 0 to 320 covers every model; the service has its own limits. */
@@ -60,6 +64,8 @@ export const controlRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cool'), serial, heater: z.enum(HEATERS) }),
   /** Starting needs a passkey (see controlTask); stopping never does. */
   z.object({ action: z.literal('stop_drying'), serial, unit: unitAt }),
+  /** How readily the printer's own camera check for spaghetti stops a print. */
+  z.object({ action: z.literal('spaghetti'), serial, level: z.enum(SPAGHETTI_LEVELS) }),
 ]);
 export type ControlRequest = z.output<typeof controlRequest>;
 

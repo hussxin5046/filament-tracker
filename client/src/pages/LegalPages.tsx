@@ -78,6 +78,10 @@ export function PrivacyPage() {
           your passkey, it is given the passkey&apos;s public key and name, and your name.
         </li>
         <li>
+          <strong>Notifications:</strong> if you turn them on for a device, the address and keys its browser gave us for
+          sending to it, and what you chose to hear about. They are deleted when they stop working or you delete your account.
+        </li>
+        <li>
           <strong>On your device:</strong> a sign-in token and display preferences are kept in your browser&apos;s local
           storage. Wrkbench sets no cookies and uses no analytics or advertising trackers.
         </li>
@@ -98,6 +102,10 @@ export function PrivacyPage() {
       <ul>
         <li>
           <strong>Resend</strong> delivers our emails, so recipient addresses and message contents pass through it.
+        </li>
+        <li>
+          <strong>Your browser&apos;s notification service</strong> (Apple, Google, Mozilla or Microsoft) passes on the
+          notifications you turn on. Their contents are encrypted for your device, so it cannot read them.
         </li>
         <li>
           <strong>Our hosting provider</strong> stores the database and uploaded files.
