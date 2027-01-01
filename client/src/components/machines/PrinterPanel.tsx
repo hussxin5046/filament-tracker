@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, Figure, Meter, Muted, Readout, SectionTitle } from '@/components/ui/Display';
 import { Modal } from '@/components/ui/Modal';
 import { CameraView } from '@/components/machines/CameraView';
-import { ControlProblems, PrinterControls, usePrinterControls } from '@/components/machines/PrinterControls';
+import { ControlProblems, PrinterAdjust, PrinterControls, usePrinterControls } from '@/components/machines/PrinterControls';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
 import { formatDuration } from '@/lib/format';
 import { PRINTER_CONNECTION, PRINTER_ERROR_TONE, PRINTER_PHASE } from '@/lib/status';
@@ -158,6 +158,7 @@ export function PrinterPanel({ state, name }: { state: PrinterState; name: strin
             <div className={styles.printerDialogPart}>
               <SectionTitle>Nozzles and temperature</SectionTitle>
               <PrinterFacts state={state} />
+              {act && state.connection === 'live' && <PrinterAdjust state={state} controls={controls} />}
               <Muted>{[state.modelName, state.firmware && `firmware ${state.firmware}`].filter(Boolean).join(' · ')}</Muted>
             </div>
           </div>

@@ -114,7 +114,7 @@ describe('pausing and switching the light', () => {
   });
 
   it('lets operators and admins ask, tells the service which printer by serial number, and keeps a record', async () => {
-    await pairAndConnect();
+    const socket = await pairAndConnect();
     expect((await pause('operator')).body).toMatchObject({ result: 'accepted' });
     expect((await light('admin', false)).status).toBe(200);
     expect(asked).toEqual([{ action: 'pause', serial: 'SERIAL0001' }, { action: 'light', serial: 'SERIAL0001', on: false }]);
@@ -123,6 +123,20 @@ describe('pausing and switching the light', () => {
     expect((await pause('outsider')).status).toBe(404);
     expect(asked).toHaveLength(2);
     await expect.poll(async () => (await prisma.activityLog.findMany({ where: { workspaceId: wid } })).map(({ summary }) => summary)).toEqual(expect.arrayContaining(['Paused the print on SERIAL0001', 'Turned the light of SERIAL0001 off']));
+
+    // Speed, fans and moving go only to a service that says it knows them.
+    asked = [];
+    const put = (what: string, body: object) => app.call('PUT', `/workspaces/${wid}/printers/${printer}/${what}`, tokens.operator, body);
+    expect((await put('home', {})).status).toBe(422);
+    expect(asked).toEqual([]);
+    socket.emit('control.hello', { serials: ['SERIAL0001'], can: ['files', 'adjust'] });
+    await expect.poll(async () => (await put('home', {})).status).toBe(200);
+    asked = [];
+    await put('speed', { speed: 'sport' });
+    await put('fan', { fan: 'aux', percent: 50 });
+    await put('move', { direction: 'up', mm: 10 });
+    expect(asked).toEqual([{ action: 'speed', serial: 'SERIAL0001', speed: 'sport' }, { action: 'fan', serial: 'SERIAL0001', fan: 'aux', percent: 50 }, { action: 'move', serial: 'SERIAL0001', direction: 'up', mm: 10 }]);
+    expect((await put('move', { direction: 'up', mm: 100 })).status).toBe(400);
   });
 
   it('never reaches a printer of another workspace, whatever the service says it has', async () => {

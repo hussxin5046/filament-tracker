@@ -101,16 +101,18 @@ function connectionOf(entry: Entry): PrinterConnection {
 }
 
 /** The serial numbers each workspace's printer control service may command, while it is connected. */
-const controlled = new Map<string, Set<string>>();
+const controlled = new Map<string, { serials: Set<string>; canAdjust: boolean }>();
 
 /** The service connected, or went away (null): the buttons appear or go for everyone looking. */
-export function setControlled(workspaceId: string, serials: string[] | null): void {
-  if (serials) controlled.set(workspaceId, new Set(serials.map((serial) => serial.toUpperCase())));
+export function setControlled(workspaceId: string, service: { serials: Set<string>; canAdjust: boolean } | null): void {
+  if (service) controlled.set(workspaceId, service);
   else controlled.delete(workspaceId);
   for (const entry of entries.values()) if (entry.workspaceId === workspaceId) emitSoon(entry);
 }
 
 function stateOf(entry: Entry): PrinterState {
+  const service = controlled.get(entry.workspaceId);
+  const control = service?.serials.has(entry.serial.toUpperCase()) ?? false;
   return {
     ...(entry.reading ?? emptyReading()),
     v: 1,
@@ -121,7 +123,8 @@ function stateOf(entry: Entry): PrinterState {
     endsAt: entry.endsAt,
     thumbnailRunId: entry.reading?.print ? entry.thumbnailRunId : null,
     camera: entry.cameraOn,
-    control: controlled.get(entry.workspaceId)?.has(entry.serial.toUpperCase()) ?? false,
+    control,
+    canAdjust: control && service!.canAdjust,
   };
 }
 

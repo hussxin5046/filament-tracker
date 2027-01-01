@@ -1,4 +1,5 @@
 import type { Doc } from '@filament-tracker/protocol';
+import { readAdjust } from '@/integrations/bambu/adjust';
 import { readHms, readPrintError } from '@/integrations/bambu/hms';
 import { bambuModelName } from '@/integrations/bambu/models';
 import { emptyReading, type Feeder, type PrinterAdapter, type PrinterError, type PrinterPhase, type PrinterReading, type Temp, type Tray } from '@/integrations/types';
@@ -301,6 +302,7 @@ export function readBambu(doc: Doc): PrinterReading {
     extruders: readExtruders(print),
     feeders,
     errors: readErrors(print, modelName),
+    adjust: readAdjust(print, modelName),
     wifiSignal: wifi ? Number(wifi[0]) : null,
     firmware: text(ota?.sw_ver, 40),
     modelName,

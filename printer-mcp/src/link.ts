@@ -4,15 +4,15 @@ import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import {
-  CONTROL_NAMESPACE, controlFileRequest, controlPairResponse, controlRequest,
+  CAN_ADJUST, CONTROL_NAMESPACE, controlFileRequest, controlPairResponse, controlRequest,
   type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { checkServer } from '../../bridge/src/config';
 import { VERSION, writePrivate } from './config';
 
 /**
- * The always-on service's own connection to Wrkbench, so that a printer can be paused and its light switched from
- * the app. The service calls out, as the bridge does; Wrkbench cannot reach it in any other way.
+ * The always-on service's own connection to Wrkbench, so that a printer can be paused and its light,
+ * speed, fans and position changed from the app. The service calls out, as the bridge does; Wrkbench cannot reach it in any other way.
  *
  * Wrkbench is not trusted with more than that. Whatever it sends, only the requests in controlRequest are carried
  * out, and only on the printers in this service's own settings. Sliced files can be listed and added through it, in
@@ -105,7 +105,7 @@ export class WrkbenchLink {
     };
     socket.on('connect', () => {
       this.refused = null;
-      socket.emit('control.hello', { serials: this.serials, can: ['files'] });
+      socket.emit('control.hello', { serials: this.serials, can: ['files', CAN_ADJUST] });
     });
     socket.on('connect_error', (error) => {
       if (socket.active) return;
@@ -137,7 +137,7 @@ export class WrkbenchLink {
     const request = controlRequest.safeParse(raw);
     if (!request.success) return { result: 'refused', message: 'Nothing was sent: this version of printer control does not do that.' };
     const key = `${request.data.action}:${request.data.serial}`;
-    if (this.doing.has(key)) return { result: 'refused', message: `Nothing was sent: another ${request.data.action === 'pause' ? 'pause' : 'light switch'} is already on its way to this printer.` };
+    if (this.doing.has(key)) return { result: 'refused', message: `Nothing was sent: another request like this is already on its way to this printer.` };
     this.doing.add(key);
     try {
       const reply = await this.run(request.data);

@@ -131,7 +131,7 @@ Read the table in [step 5](#5-connect-your-printers) first, because of what you 
 
 For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). The buttons are under **Controls and camera** on the printer's card. Try the light first, then pause a small print while you stand beside the printer. To add a sliced file, open **Machines** and press **Sliced files**: see [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench).
 
-The only commands Wrkbench itself can give a printer are pause and light. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
+The only commands Wrkbench itself can give a printer are pause, light, speed, fans and moving it by hand between prints. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
 
 ## 10. Labels, tags and displays (optional)
 

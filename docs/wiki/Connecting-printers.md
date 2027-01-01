@@ -129,7 +129,7 @@ To stop, press **Switch camera off**. To be sure no picture can leave your netwo
 
 ## Pause a print, switch the light or add sliced files (optional)
 
-The bridge only reads. To get **Pause** and light buttons for a printer, and a place for sliced files, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
+The bridge only reads. To get **Pause**, light, speed, fan and movement buttons for a printer, and a place for sliced files, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
 
 ## What is stored where
 

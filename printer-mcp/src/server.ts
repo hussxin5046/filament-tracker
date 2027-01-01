@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import type { ControlReply, ControlRequest } from '@filament-tracker/protocol';
+import { SPEEDS, type ControlReply, type ControlRequest, type Direction, type Fan, type Speed } from '@filament-tracker/protocol';
 import { BrowserApprovals } from './approve';
-import { HEAT_LIMITS, SPEEDS, type Command, type Heater } from './commands';
+import { HEAT_LIMITS, type Command, type Heater } from './commands';
 import { VERSION, type Config, type PrinterConfig } from './config';
 import { ASKED_ON_PAGE, Confirmations, TTL_MS, say } from './confirm';
 import { allowedFile, listFiles, readPlateDetails, readSlicedFile } from './files';
@@ -91,7 +91,7 @@ export interface Parts {
 
 /** Makes a server for one connection. The confirmations and locks are shared by all of them, and by the Wrkbench app. */
 export type ServerFactory = (() => McpServer) & {
-  /** What the Wrkbench app may ask for (see link.ts): the same pause and light the tools use, and nothing else. */
+  /** What the Wrkbench app may ask for (see link.ts): pausing, the light, speed, fans and moving, and nothing else. */
   fromWrkbench: (request: ControlRequest) => Promise<ControlReply>;
 };
 
@@ -158,19 +158,51 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
 
   // ---- Straight away, for Claude and for the Wrkbench app ------------------------------
 
-  const immediate = (printer: PrinterConfig, command: Command, refuse: (status: Status) => string | null, done: string): Promise<ControlReply> =>
+  /** Looks at the printer first: `decide` gives the command, or the reason that nothing must be sent. */
+  const decided = (printer: PrinterConfig, decide: (status: Status) => Command | string, done: string): Promise<ControlReply> =>
     withPrinter(printer, async (link) => {
-      const reason = refuse(await link.status());
-      if (reason) return { result: 'refused', message: `Nothing was sent: ${reason}.` };
+      const command = decide(await link.status());
+      if (typeof command === 'string') return { result: 'refused', message: `Nothing was sent: ${command}.` };
       const outcome = await link.send(command);
       return { result: outcome.result, message: explain(outcome, done) };
     });
+  const immediate = (printer: PrinterConfig, command: Command, refuse: (status: Status) => string | null, done: string) => decided(printer, (status) => refuse(status) ?? command, done);
   const pause = async (printer: PrinterConfig): Promise<ControlReply> => {
     const calledOff = callOff(printer);
     if (calledOff) return { result: 'accepted', message: calledOff };
     return immediate(printer, { kind: 'pause' }, (status) => (status.free ? nothingPrinting(printer) : status.paused ? 'it is already paused' : null), 'The printer accepted the pause.');
   };
   const light = (printer: PrinterConfig, on: boolean) => immediate(printer, { kind: 'light', on }, () => null, `The printer accepted turning the light ${on ? 'on' : 'off'}.`);
+  const speed = (printer: PrinterConfig, wanted: Speed) => immediate(printer, { kind: 'speed', speed: wanted }, (status) => (status.printing ? null : 'nothing is printing'), `The printer accepted ${wanted} speed.`);
+
+  const setFan = (printer: PrinterConfig, fan: Fan, percent: number) =>
+    decided(printer, ({ adjust, structured }) => {
+      const found = adjust.fans.find((entry) => entry.fan === fan);
+      if (!found) return 'this printer does not report that fan';
+      return found.adjustable ? { kind: 'fan', fan, percent, structured: structured.fan } : 'the printer is running that fan by itself';
+    }, `The printer accepted ${percent} % for the fan.`);
+
+  /** Nothing moves by hand during a print, nor while one is on its way to the printer. */
+  const moving = async (printer: PrinterConfig, decide: (status: Status) => Command | string, done: string): Promise<ControlReply> => {
+    if (commanding.has(printer.serial)) return { result: 'refused', message: 'Nothing was sent: another command is on its way to this printer.' };
+    commanding.add(printer.serial);
+    try {
+      return await decided(printer, (status) => {
+        if (!status.free) return 'the printer is busy. It can only be moved by hand between prints';
+        if (status.toolFitted) return 'a laser or cutting tool is fitted. Move it from the printer\'s own screen';
+        return decide(status);
+      }, done);
+    } finally {
+      commanding.delete(printer.serial);
+    }
+  };
+  const home = (printer: PrinterConfig) => moving(printer, ({ structured }) => ({ kind: 'home', structured: structured.home }), 'The printer accepted going home.');
+  const move = (printer: PrinterConfig, direction: Direction, mm: 1 | 10) =>
+    moving(printer, ({ adjust: { vertical, homed }, structured }) => {
+      if (!vertical) return 'this model is not one that printer control knows how to move';
+      const axis = direction === 'up' || direction === 'down' ? 'z' : direction === 'left' || direction === 'right' ? 'x' : 'y';
+      return homed[axis] ? { kind: 'move', direction, mm, vertical, structured: structured.move } : 'the printer does not know where it is yet. Press Home first';
+    }, `The printer accepted moving ${direction} ${mm} mm.`);
   const toTool = async (reply: Promise<ControlReply>): Promise<CallToolResult> => {
     const { result, message } = await reply;
     return say(message, result !== 'accepted');
@@ -184,6 +216,14 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         return pause(printer);
       case 'light':
         return light(printer, request.on);
+      case 'speed':
+        return speed(printer, request.speed);
+      case 'fan':
+        return setFan(printer, request.fan, request.percent);
+      case 'home':
+        return home(printer);
+      case 'move':
+        return move(printer, request.direction, request.mm);
     }
   };
 
@@ -294,8 +334,8 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
 
     server.registerTool('set_speed', {
       description: 'Change the speed of the running print.', annotations: changes,
-      inputSchema: z.object({ printer: printerName, speed: z.enum(Object.keys(SPEEDS) as [keyof typeof SPEEDS, ...Array<keyof typeof SPEEDS>]) }),
-    }, guarded(async (args) => toTool(immediate(find(args.printer), { kind: 'speed', speed: args.speed }, (status) => (status.printing ? null : 'nothing is printing'), `The printer accepted ${args.speed} speed.`))));
+      inputSchema: z.object({ printer: printerName, speed: z.enum(SPEEDS) }),
+    }, guarded(async (args) => toTool(speed(find(args.printer), args.speed))));
 
     // ---- Only after a person confirms ---------------------------------------------------
 

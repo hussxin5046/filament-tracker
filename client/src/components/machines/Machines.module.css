@@ -247,6 +247,61 @@
   grid-column: 1 / -1;
 }
 
+.fan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.25rem;
+}
+
+.fanSelect {
+  flex: none;
+  width: 8rem;
+}
+
+.move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.pad {
+  display: grid;
+  grid-template-areas: '. back .' 'left home right' '. front .';
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.padBack {
+  grid-area: back;
+}
+
+.padLeft {
+  grid-area: left;
+}
+
+.padHome {
+  grid-area: home;
+}
+
+.padRight {
+  grid-area: right;
+}
+
+.padFront {
+  grid-area: front;
+}
+
+.lift {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .cameraProblem {
   display: flex;
   flex-direction: column;

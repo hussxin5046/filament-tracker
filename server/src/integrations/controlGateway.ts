@@ -1,6 +1,6 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
-  CONTROL_NAMESPACE, controlAuth, controlFileReplies, controlHello, controlReply,
+  CAN_ADJUST, CONTROL_NAMESPACE, controlAuth, controlFileReplies, controlHello, controlReply,
   type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
@@ -73,7 +73,7 @@ export function attachControlGateway(io: Server): void {
       if (!hello.success || sockets.get(workspaceId) !== socket) return;
       socket.data.serials = new Set(hello.data.serials.map((serial) => serial.toUpperCase()));
       socket.data.can = hello.data.can;
-      setControlled(workspaceId, hello.data.serials);
+      setControlled(workspaceId, { serials: socket.data.serials, canAdjust: hello.data.can.includes(CAN_ADJUST) });
     });
     socket.on('disconnect', () => {
       if (sockets.get(workspaceId) !== socket) return;
@@ -127,6 +127,9 @@ export async function askControl(workspaceId: string, request: ControlRequest): 
   const socket = await connected(workspaceId, 'so nothing was sent. Check that it is running, or use the printer\'s own screen.');
   if (!socket.data.serials.has(request.serial.toUpperCase())) {
     throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
+  }
+  if (request.action !== 'pause' && request.action !== 'light' && !socket.data.can?.includes(CAN_ADJUST)) {
+    throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
   }
   const reply = controlReply.safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.do', request)));
   return reply.success ? reply.data : NOT_KNOWN;

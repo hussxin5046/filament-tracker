@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { simulated, startService } from '../src/service';
 import type { SimPrinters } from '../src/simulate';
 import { temporaryFolder, writeSliced } from './helpers';
+import { buildCommand } from '../src/commands';
 
 /** The always-on service connected to a pretend Wrkbench. */
 
@@ -89,6 +90,27 @@ describe('the connection to Wrkbench', () => {
     expect((await ask({ action: 'pause', serial: printing.serial })).message).toContain('already paused');
     expect(await ask({ action: 'light', serial: printing.serial, on: false })).toMatchObject({ result: 'accepted' });
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'pause' }, { kind: 'light', on: false }]);
+  });
+
+  it('changes speed only during a print, and moves a printer only between prints and where it knows its place', async () => {
+    const { ask, printing, printers } = await connected();
+    const idle = [...printers.fleet.values()].find(({ name }) => name === 'P1S Sim')!.serial;
+    const a1 = [...printers.fleet.values()].find(({ name }) => name === 'A1 Sim')!.serial;
+    const { serial } = printing;
+    for (const request of [
+      { action: 'speed', serial: idle, speed: 'sport' }, { action: 'home', serial }, { action: 'move', serial, direction: 'up', mm: 10 },
+      { action: 'move', serial: idle, direction: 'up', mm: 50 }, { action: 'fan', serial: idle, fan: 'part', percent: 55 }, { action: 'fan', serial: a1, fan: 'aux', percent: 50 },
+    ]) expect(await ask(request)).toMatchObject({ result: 'refused' });
+    expect(printers.sent).toEqual([]);
+    for (const request of [
+      { action: 'speed', serial, speed: 'sport' }, { action: 'fan', serial, fan: 'aux', percent: 50 }, { action: 'home', serial: idle },
+      { action: 'move', serial: idle, direction: 'up', mm: 10 }, { action: 'move', serial: a1, direction: 'up', mm: 1 },
+    ]) expect(await ask(request)).toMatchObject({ result: 'accepted' });
+    // Up is a smaller Z where the bed rises, and a larger one where the nozzle does.
+    expect(printers.sent.map(({ command }) => JSON.stringify(buildCommand(command, '1')))).toEqual([
+      expect.stringContaining('"print_speed","param":"3"'), expect.stringContaining('M106 P2 S127'), expect.stringContaining('G28'),
+      expect.stringContaining('G1 Z-10.0 F900'), expect.stringContaining('G1 Z1.0 F900'),
+    ]);
   });
 
   it('refuses everything outside its fixed list, whatever Wrkbench sends', async () => {

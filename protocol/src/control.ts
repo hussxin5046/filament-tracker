@@ -10,6 +10,17 @@ import { JOB_IMAGE_MAX_BYTES, isPng, serial } from './messages';
  */
 export const CONTROL_NAMESPACE = '/control';
 
+/** In the printer's own order, slowest first. */
+export const SPEEDS = ['quiet', 'standard', 'sport', 'ludicrous'] as const;
+export type Speed = (typeof SPEEDS)[number];
+export const FANS = ['part', 'aux', 'aux2', 'exhaust'] as const;
+export type Fan = (typeof FANS)[number];
+/** Which way the part that moves goes, seen from the front. */
+export const DIRECTIONS = ['left', 'right', 'back', 'front', 'up', 'down'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+/** What a service says it `can` do when it knows every request but the first two. */
+export const CAN_ADJUST = 'adjust';
+
 export const controlAuth = z.object({ token: z.string().min(32).max(128), version: z.string().max(40),
   /** New each time the program starts: tells a reconnect from a second copy. Absent from version 0.1.0. */
   instanceId: z.string().min(8).max(64).optional(),
@@ -27,6 +38,10 @@ export type ControlHello = z.input<typeof controlHello>;
 export const controlRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('pause'), serial }),
   z.object({ action: z.literal('light'), serial, on: z.boolean() }),
+  z.object({ action: z.literal('speed'), serial, speed: z.enum(SPEEDS) }),
+  z.object({ action: z.literal('fan'), serial, fan: z.enum(FANS), percent: z.number().int().min(0).max(100).multipleOf(10) }),
+  z.object({ action: z.literal('home'), serial }),
+  z.object({ action: z.literal('move'), serial, direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) }),
 ]);
 export type ControlRequest = z.output<typeof controlRequest>;
 

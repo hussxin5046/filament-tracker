@@ -9,6 +9,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 **New**
 
 - **See a printer's camera in Wrkbench.** It is off until you switch it on, on the bridge and for each printer. [See the camera](Connecting-printers.md#see-the-camera-optional)
+- **Change the print speed and the fans, and move the printer by hand**, from the same window. Update the printer control program first. Only tried with pretend printers so far. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Pause a print and switch the light** from **Machines**, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Add sliced files from any device**, and see the picture, time and filament of each, with printer control connected. [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench)
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.

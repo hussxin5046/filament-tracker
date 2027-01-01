@@ -1,6 +1,6 @@
 import { Router, raw } from 'express';
 import { z } from 'zod';
-import { FILE_MAX_BYTES, FILE_PIECE_BYTES, pairRequest, type ControlRequest } from '@filament-tracker/protocol';
+import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, SPEEDS, pairRequest, type ControlRequest } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
@@ -13,12 +13,16 @@ import { appUrl } from '@/services/mail';
 import { hashSecret, newControlToken, newPairingCode, normalizePairingCode } from '@/services/tokens';
 
 /**
- * Pausing a print, switching a printer's light and adding sliced files, through the workspace's own printer control
- * service. Operators may do all three (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
+ * Pausing a print, a printer's light, speed, fans and movement, and adding sliced files, through the workspace's own
+ * printer control service. Operators may do all of it (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
  * Nothing here starts, resumes, cancels or heats anything, and the service would refuse it.
  */
 
 const lightInput = z.object({ on: z.boolean() });
+const speedInput = z.object({ speed: z.enum(SPEEDS) });
+const fanInput = z.object({ fan: z.enum(FANS), percent: z.number().int().min(0).max(100).multipleOf(10) });
+const moveInput = z.object({ direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) });
+const FAN_NAMES = { part: 'part fan', aux: 'aux fan', aux2: 'second aux fan', exhaust: 'exhaust fan' };
 
 const present = async (workspaceId: string) => {
   const control = await prisma.printerControl.findUnique({ where: { workspaceId } });
@@ -89,6 +93,25 @@ export function registerControlRoutes(router: Router): void {
     const { on } = parse(lightInput, req.body);
     const way = on ? 'on' : 'off';
     res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'light', serial, on }), (name) => `Turned the light of ${name} ${way}`, (name) => `Asked ${name} to turn its light ${way}`));
+  });
+
+  router.put('/printers/:id/speed', async (req, res) => {
+    const { speed } = parse(speedInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'speed', serial, speed }), (name) => `Set ${name} to ${speed} speed`, (name) => `Asked ${name} for ${speed} speed`));
+  });
+
+  router.put('/printers/:id/fan', async (req, res) => {
+    const { fan, percent } = parse(fanInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'fan', serial, fan, percent }), (name) => `Set the ${FAN_NAMES[fan]} of ${name} to ${percent} %`, (name) => `Asked ${name} to set its ${FAN_NAMES[fan]} to ${percent} %`));
+  });
+
+  router.put('/printers/:id/home', async (req, res) => {
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'home', serial }), (name) => `Sent ${name} to its home position`, (name) => `Asked ${name} to go to its home position`));
+  });
+
+  router.put('/printers/:id/move', async (req, res) => {
+    const { direction, mm } = parse(moveInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'move', serial, direction, mm }), (name) => `Moved ${name} ${direction} ${mm} mm`, (name) => `Asked ${name} to move ${direction} ${mm} mm`));
   });
 
   // ---- Sliced files. They live with the service; nothing is stored here. ----

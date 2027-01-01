@@ -1,4 +1,5 @@
 import type { Doc } from '@filament-tracker/protocol';
+import { readAdjust, type Adjust } from '../../server/src/integrations/bambu/adjust';
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import { oneLine } from './text';
 
@@ -36,6 +37,9 @@ export interface Status {
   /** Every nozzle the printer has, also ones it reports nothing about. `id` is its own number for it. */
   nozzles: Array<{ id: number; name: string; now: number | null; target: number | null; diameter: number | null }>;
   trays: LoadedTray[];
+  adjust: Adjust;
+  /** Which requests this printer takes as messages of their own, by Bambu Studio's reading of its flags. */
+  structured: { fan: boolean; home: boolean; move: boolean };
   /** The codes of the errors the printer is showing, written as on its screen. Information-only notices are left out. */
   errors: string[];
 }
@@ -123,6 +127,14 @@ function toolFitted(print: Doc): boolean {
   return mount !== undefined && mount !== null && num(mount) !== 0;
 }
 
+function readStructured(print: Doc): Status['structured'] {
+  const raw = String(print.fun ?? '');
+  const flags = /^[0-9a-f]{1,16}$/i.test(raw) ? BigInt(`0x${raw}`) : 0n;
+  const flag = (bit: bigint) => ((flags >> bit) & 1n) === 1n;
+  const newer = ['cfg', 'fun', 'aux', 'stat'].every((key) => key in print);
+  return { fan: newer && 'airduct' in obj(print.device), home: flag(32n), move: flag(38n) };
+}
+
 export function readStatus(doc: Doc, serial: string): Status {
   const print = obj(doc.print);
   const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
@@ -143,6 +155,8 @@ export function readStatus(doc: Doc, serial: string): Status {
     bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
+    adjust: readAdjust(print, model),
+    structured: readStructured(print),
     errors: readErrors(print),
   };
 }
