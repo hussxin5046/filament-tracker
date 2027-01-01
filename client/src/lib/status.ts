@@ -73,6 +73,7 @@ export const MOVEMENT_REASON: Record<string, string> = {
   initial: 'Added',
   restock: 'Restocked',
   adjust: 'Adjusted',
+  unit: 'Unit changed',
   job: 'Used in job',
   maintenance: 'Used in service',
   import: 'Imported',

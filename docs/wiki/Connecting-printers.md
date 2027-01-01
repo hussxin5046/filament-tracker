@@ -35,7 +35,7 @@ The bridge now appears as **Not set up**, with a command to copy. The command co
 
 ## Step 2: run the command on the bridge computer
 
-Pick whichever fits the computer. On a Mac or Windows PC use the second option: Docker there cannot see printers on your network.
+Pick whichever fits the computer. Docker on a Mac or Windows PC cannot find printers by itself: leave out `--network host` and add them by address (step 3, "by hand"), or use the second option.
 
 **With Docker (recommended).** Paste the first command into a terminal on the bridge computer. It looks like this (always copy the one Wrkbench shows, which has your own address, code and image):
 
@@ -102,16 +102,15 @@ Slots that say **Not linked to stock** hold a spool Wrkbench cannot yet tie to a
 
 Wrkbench can show what a printer's own camera sees, with a new picture about every two seconds. It is **off until you switch it on in two places**, because a camera can also see people and the room.
 
-> **This is new and has not been tried on a real printer yet.** It was written from community descriptions of how the cameras work.
+> **This is new.** It has shown pictures from a real X2D. Other models have not been tried yet, and their steps below come from community descriptions.
 
 1. **On the printer.** On an X1, P2S, H2 or X2, switch on **LAN Only Liveview** on its screen. Community guides say this does not need LAN Only Mode, so Bambu Handy should keep working. On an A1, check that video is switched on in the camera settings. A P1P may have no camera fitted.
-2. **On the bridge computer.** Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume:
+2. **On the bridge computer.** Start the bridge with its camera option. With Docker, first get the newest image, then remove the container and start it again. Your settings are kept in the volume. On a Mac or Windows PC leave out `--network host`, or the bridge may not reach the printers:
 
    ```
    docker pull ghcr.io/hussxin5046/wrkbench-bridge:latest
    docker rm -f wrkbench-bridge
-   docker run -d --name wrkbench-bridge --restart unless-stopped --network host \
-     -v wrkbench-bridge:/data ghcr.io/hussxin5046/wrkbench-bridge:latest --camera
+   docker run -d --name wrkbench-bridge --restart unless-stopped --network host -v wrkbench-bridge:/data ghcr.io/hussxin5046/wrkbench-bridge:latest --camera
    ```
 
    Without Docker: `npm run bridge -- --camera`. For an X1, P2S, H2 or X2 that computer also needs **ffmpeg** installed; the Docker image includes it.

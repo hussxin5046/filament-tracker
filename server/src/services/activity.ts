@@ -268,6 +268,8 @@ export async function undoActivity(db: Db, workspaceId: string, activityId: stri
   const movements = await db.stockMovement.findMany({ where: { id: { in: ids }, workspaceId } });
   if (movements.length === 0) throw new HttpError(409, 'The item this changed has been deleted');
   for (const movement of movements) {
+    const switched = await db.stockMovement.count({ where: { itemId: movement.itemId, reason: 'unit', createdAt: { gte: movement.createdAt } } });
+    if (switched) throw new HttpError(409, 'The unit of this item has changed since, so this cannot be undone. Set the amount by hand.');
     await moveStock(db, {
       workspaceId, itemId: movement.itemId, delta: -movement.delta, reason: 'undo',
       note: `Undo: ${entry.summary}`.slice(0, 300), userId,

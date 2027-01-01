@@ -34,7 +34,7 @@ Open a job from the queue:
 - **Finish** marks it as completed.
 - **Failed** marks it as failed.
 - **Edit** changes the quantities if the job used more or less than planned.
-- **Cancel job** drops a job that will not be run. Nothing is taken from stock, and it moves to **History** as cancelled.
+- **Cancel job** drops a job that will not be run. Nothing is taken from stock, and it moves to **History** as cancelled. If a connected printer is still printing it, Wrkbench asks first: cancelling here does not stop the printer.
 - **Delete** (admins) removes the job altogether. Deleting a job that already finished does not put back the stock it used.
 
 Starting a job on a machine that is **Ready** marks the machine **In use**; finishing, failing or cancelling the job makes it **Ready** again.
@@ -50,7 +50,9 @@ When a job is finished or marked as failed, Wrkbench:
 
 A failed run still uses its materials, so they are taken from stock too. Edit the quantities first if less was used.
 
-Machine time is the run time multiplied by the machine's running cost per hour.
+Machine time is the run time multiplied by the machine's running cost per hour. If that is not set, the job says **No running cost set**: edit the machine to add it, and it counts for jobs that finish afterwards.
+
+**No price set** beside a material means the item has no price, so the job's cost leaves it out. Add a price to the item and it counts for jobs that finish afterwards. **Tool wear** is shown only when a tool with a set life was used.
 
 ### Add material to a finished job
 

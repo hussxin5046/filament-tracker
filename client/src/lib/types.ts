@@ -277,6 +277,16 @@ export interface JobUsage {
   item: { id: string; name: string; unitCost: number; lifeHours: number | null; quantity: number; unitId: string | null; itemTypeId: string };
 }
 
+export interface UnlinkedFilament {
+  runId: string;
+  id: number;
+  material: string | null;
+  colour: string | null;
+  grams: number;
+  /** Whether it is known which tray it came from, so that linking the tray in time would count it. */
+  trayKnown: boolean;
+}
+
 export interface Job {
   id: string;
   machineId: string | null;
@@ -304,6 +314,10 @@ export interface Job {
   /** Why it failed, when a connected printer said. */
   failureReason: string;
   usages: JobUsage[];
+  /** True while a connected printer is running it. */
+  printing: boolean;
+  /** Filament a print took from trays with no spool linked, so nothing left stock for it. */
+  unlinked: UnlinkedFilament[];
   /** Set when the job came from an approved outside request. */
   request: { id: string; requesterName: string; requesterEmail: string; files: RequestFile[] } | null;
 }
