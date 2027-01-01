@@ -142,21 +142,29 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
     if (extra.length) problems.push(`Plate ${plate.index} does not use filament ${extra.join(', ')}`);
     if (plate.seconds) summary.push(`The file's time estimate: ${duration(plate.seconds)}`);
 
-    const { layers } = details;
+    const { layers, settings, partInfills } = details;
+    const { sparse_infill_pattern: infill, sparse_infill_density: density, curr_bed_type: bed } = settings;
     if (!layers) warnings.push(`The layers could not be drawn (${details.layersMissing}). Check them in Bambu Studio`);
     else {
-      const { sparse_infill_pattern: infill, sparse_infill_density: density, curr_bed_type: bed } = layers.settings;
       summary.push(`Read from the layers: ${layers.z.length} layers, ${layers.z[layers.z.length - 1]} mm tall`);
-      // Only names the slicers really have are repeated: these lines are read by the person approving.
-      if ([infill, ...details.partInfills].some((name) => name && !knownInfill(name))) warnings.push('The file names an infill pattern this program does not know. Look at the layers');
-      if (infill && knownInfill(infill)) summary.push(`The file says: ${knownInfill(infill)} infill${density && percentage(density) ? `, ${percentage(density)}` : ''}`);
-      if (bed && knownBedType(bed)) summary.push(`The file says: sliced for the ${knownBedType(bed)}`);
-      else if (bed) warnings.push('The file names a build plate this program does not know. Check it in the slicer');
-      const forbidden = [...new Set([infill ?? '', ...details.partInfills].map(infillName))].filter((name) => neverInfill.includes(name));
-      if (forbidden.length) problems.push(`The file uses ${forbidden.join(' and ')} infill, which the settings say never to use. Slice it again with another pattern`);
-      if (!infill && neverInfill.length) warnings.push('The file does not say which infill it uses. Look at the layers');
       const strangers = layers.filaments.filter((id) => !used.has(String(id)));
       if (strangers.length) warnings.push(`The G-code also prints with filament ${strangers.join(', ')}, which the file's own summary leaves out`);
+    }
+
+    // Only names the slicers really have are repeated: these lines are read by the person approving.
+    if (infill && knownInfill(infill)) summary.push(`The file says: ${knownInfill(infill)} infill${density && percentage(density) ? `, ${percentage(density)}` : ''}`);
+    if (bed && knownBedType(bed)) summary.push(`The file says: sliced for the ${knownBedType(bed)}`);
+    else if (bed) warnings.push('The file names a build plate this program does not know. Check it in the slicer');
+
+    const ruledOut = (names: string[]) => [...new Set(names.map(infillName))].filter((name) => neverInfill.includes(name));
+    const forbidden = ruledOut([infill ?? '', ...partInfills.here]);
+    const perhaps = ruledOut(partInfills.unplaced).filter((name) => !forbidden.includes(name));
+    if (forbidden.length) problems.push(`The file uses ${forbidden.join(' and ')} infill, which the settings say never to use. Slice it again with another pattern`);
+    if (perhaps.length) warnings.push(`Something in the project uses ${perhaps.join(' and ')} infill, and the file does not show clearly whether it is on this plate. Look at the layers`);
+    if ([infill, ...partInfills.here, ...partInfills.unplaced].some((name) => name && !knownInfill(name))) warnings.push('The file names an infill pattern this program does not know. Look at the layers');
+    if (neverInfill.length) {
+      if (!infill) warnings.push('Could not tell which infill the plate uses. Look at the layers');
+      if (partInfills.unchecked.length) warnings.push(`Infill could not be fully checked: ${partInfills.unchecked.join(', and ')}. Look at the layers`);
     }
   }
   return { problems, warnings, summary, filaments, start: { remoteName: file.remoteName, title: file.title, plate: plateNumber, slots: mapping } };

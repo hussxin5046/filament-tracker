@@ -5,7 +5,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { isPng } from '@filament-tracker/protocol';
 import { pickEntries } from '../../bridge/src/jobFile';
 import { SLICE_INFO, readSliceInfo, type SlicedPlate } from '../../server/src/integrations/threemf';
-import { readLayers, type LayerPreview } from './gcode';
+import { readLayers, readSettings, type LayerPreview } from './gcode';
+import { findPartInfills, type PartInfills } from './infill';
 import { materialName, oneLine } from './text';
 
 /** Sliced files on this computer: only from the folders in the settings, and only once they have been sliced. */
@@ -107,6 +108,9 @@ export function readSlicedFile(file: string): SlicedFile {
 
 const MAX_GCODE = 450 * 1024 * 1024;
 const MAX_PICTURE = 3 * 1024 * 1024;
+const MAX_SETTINGS = 64 * 1024 * 1024;
+const PARTS = 'Metadata/model_settings.config';
+const RANGES = 'Metadata/layer_config_ranges.xml';
 
 /** What there is to look at on one plate, beyond the slicer's summary. */
 export interface PlateDetails {
@@ -115,8 +119,10 @@ export interface PlateDetails {
   layersMissing: string | null;
   /** The slicer's own picture of the plate, a PNG. */
   picture: Buffer | null;
-  /** Infill patterns set on single parts in the project, where the file still says so. */
-  partInfills: string[];
+  /** What the plate was sliced with, by the slicer's names. Read even when the layers cannot be drawn. */
+  settings: Record<string, string>;
+  /** Infill patterns set on single parts or height ranges. */
+  partInfills: PartInfills;
 }
 
 let lastDetails: { key: string; details: PlateDetails } | null = null;
@@ -125,9 +131,18 @@ let lastDetails: { key: string; details: PlateDetails } | null = null;
 export function readPlateDetails(file: SlicedFile, plate: number): PlateDetails {
   const key = `${file.sha256}:${plate}`;
   if (lastDetails?.key === key) return lastDetails.details;
-  const limits: Record<string, number> = { [`Metadata/plate_${plate}.gcode`]: MAX_GCODE, [`Metadata/plate_${plate}.png`]: MAX_PICTURE, 'Metadata/model_settings.config': MAX_PICTURE };
-  const found = unzipSync(file.bytes, { filter: (entry) => entry.originalSize <= (limits[entry.name] ?? -1) });
-  const [gcode, png, parts] = Object.keys(limits).map((name) => found[name]);
+  const limits: Record<string, number> = { [`Metadata/plate_${plate}.gcode`]: MAX_GCODE, [`Metadata/plate_${plate}.png`]: MAX_PICTURE, [PARTS]: MAX_SETTINGS, [RANGES]: MAX_SETTINGS };
+  const tooBig = new Set<string>();
+  const found = unzipSync(file.bytes, {
+    filter: (entry) => {
+      if (!(entry.name in limits)) return false;
+      if (entry.originalSize <= limits[entry.name]) return true;
+      tooBig.add(entry.name);
+      return false;
+    },
+  });
+  const [gcode, png] = Object.keys(limits).map((name) => found[name]);
+  const words = (name: string) => (found[name] ? strFromU8(found[name]) : tooBig.has(name) ? null : undefined);
   let layers: LayerPreview | null = null;
   let layersMissing: string | null = null;
   if (!gcode) layersMissing = 'the plate is too big to draw';
@@ -138,8 +153,8 @@ export function readPlateDetails(file: SlicedFile, plate: number): PlateDetails 
       layersMissing = (cause as Error).message;
     }
   }
-  const partInfills = parts ? [...strFromU8(parts).matchAll(/key="sparse_infill_pattern" value="([^"]{1,40})"/g)].map((match) => match[1]) : [];
-  const details = { layers, layersMissing, picture: png && isPng(png) ? Buffer.from(png) : null, partInfills: [...new Set(partInfills)] };
+  const settings = layers?.settings ?? (gcode ? readSettings(gcode) : {});
+  const details = { layers, layersMissing, picture: png && isPng(png) ? Buffer.from(png) : null, settings, partInfills: findPartInfills(words(PARTS), words(RANGES), plate) };
   lastDetails = { key, details };
   return details;
 }

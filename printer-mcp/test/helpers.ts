@@ -52,6 +52,13 @@ G1 X300 Y300 E50
 G1 X340 Y0 E5
 `;
 
+/** The settings of single parts and which plate each is on, laid out as Bambu Studio's source writes them (bbs_3mf.cpp). */
+export const partSettings = (objects: Array<{ id: number; plate: number; infill?: string }>) => `<?xml version="1.0" encoding="UTF-8"?>
+<config>
+${objects.map(({ id, infill }) => `  <object id="${id}">\n    <metadata key="name" value="part ${id}"/>\n    <part id="1" subtype="normal_part">\n${infill ? `      <metadata key="sparse_infill_pattern" value="${infill}"/>\n` : ''}    </part>\n  </object>`).join('\n')}
+${[...new Set(objects.map(({ plate }) => plate))].map((plate) => `  <plate>\n    <metadata key="plater_id" value="${plate}"/>\n${objects.filter((object) => object.plate === plate).map(({ id }) => `    <model_instance>\n      <metadata key="object_id" value="${id}"/>\n      <metadata key="instance_id" value="0"/>\n    </model_instance>\n`).join('')}  </plate>`).join('\n')}
+</config>`;
+
 /** A made-up sliced file, with the few entries this program reads. */
 export function writeSliced(folder: string, name: string, { printerCode = 'O1D', nozzles = '0.6,0.4', maps = '2 2', filaments = [{ id: 1, type: 'PLA', color: '#000000' }], gcode = true, infill, partInfill }: MadeUpFile = {}): string {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -61,6 +68,6 @@ export function writeSliced(folder: string, name: string, { printerCode = 'O1D',
  ${filaments.map((f) => `<filament id="${f.id}" type="${f.type}" color="${f.color}" used_m="3.1" used_g="9.2"/>`).join('\n ')}
 </plate></config>`;
   const file = path.join(folder, name);
-  writeFileSync(file, zipSync({ 'Metadata/slice_info.config': strToU8(xml), ...(gcode ? { 'Metadata/plate_1.gcode': strToU8(gcode === true ? madeUpGcode(infill) : gcode) } : {}), ...(partInfill ? { 'Metadata/model_settings.config': strToU8(`<config><object id="1"><metadata key="sparse_infill_pattern" value="${partInfill}"/></object></config>`) } : {}) }));
+  writeFileSync(file, zipSync({ 'Metadata/slice_info.config': strToU8(xml), ...(gcode ? { 'Metadata/plate_1.gcode': strToU8(gcode === true ? madeUpGcode(infill) : gcode) } : {}), 'Metadata/model_settings.config': strToU8(partSettings([{ id: 1, plate: 1, infill: partInfill }])) }));
   return file;
 }

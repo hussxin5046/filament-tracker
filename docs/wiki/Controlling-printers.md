@@ -41,16 +41,17 @@ Some things stop the print, and you are told why:
 - the printer is busy, or has a laser or cutting tool fitted;
 - the file was sliced for another printer model, or for a different nozzle size than the one fitted on that side;
 - a slot is empty or holds a different material, or a filament has no slot chosen;
-- the file uses an infill you never want. This is **grid** to start with; change the `neverInfill` list in the settings file.
+- the plate, or a part or height range on it, uses an infill you never want. This is **grid** to start with; change the `neverInfill` list in the settings file.
 
 Others are shown as **Check these first**, and you decide:
 
 - the loaded colour looks different from the one in the file;
 - the spool looks too short for the print. This only works for spools the AMS can measure, and it is an estimate;
 - a filament looks sliced for the other nozzle, or a nozzle size is missing and could not be checked;
-- the layers could not be drawn, or something could not be checked.
+- the layers could not be drawn;
+- the infill could not be fully checked, because the file leaves out the settings of single parts, or does not show which plate they belong to.
 
-The page shows what is in the file. It cannot tell you whether a part will stick, warp or need supports. If you gave single parts their own infill, look at the layers too, because the file does not always say so.
+The page shows what is in the file. It cannot tell you whether a part will stick, warp or need supports. If you gave single parts their own infill and the page says it could not be fully checked, look at the layers closely.
 
 Pages are kept for about a week in a `previews` folder beside the settings file.
 

@@ -36,8 +36,8 @@ export function previewData(printer: string, file: SlicedFile, plan: PlannedPrin
       id, material, colour, grams, nozzle, problem, warnings,
       slot: tray?.label ?? slot, loaded: tray ? { material: tray.material, colour: tray.colour, grams: tray.gramsLeft, percent: tray.remainingPercent, nozzle: tray.nozzle } : null,
     })),
-    settings: layers?.settings ?? {},
-    partInfills: details.partInfills,
+    settings: details.settings,
+    partInfills: details.partInfills.here,
     picture: details.picture?.toString('base64') ?? null,
     layersMissing: details.layersMissing,
     layers: layers && {

@@ -58,6 +58,21 @@ class Growing<T extends Int16Array | Uint32Array> {
   }
 }
 
+/** Just the settings, for a plate whose layers cannot be drawn. As in readLayers, the last one in the file counts. */
+export function readSettings(gcode: Uint8Array): Record<string, string> {
+  const text = Buffer.from(gcode.buffer, gcode.byteOffset, gcode.byteLength);
+  const settings: Record<string, string> = {};
+  for (const name of SETTINGS) {
+    const label = `; ${name} = `;
+    for (let at = text.indexOf(label); at >= 0; at = text.indexOf(label, at + label.length)) {
+      if (at > 0 && text[at - 1] !== 10) continue;
+      const end = text.indexOf(10, at);
+      settings[name] = text.toString('latin1', at + label.length, Math.min(end < 0 ? text.length : end, at + label.length + 200)).trim();
+    }
+  }
+  return settings;
+}
+
 export function readLayers(gcode: Uint8Array): LayerPreview {
   // Bigger files are drawn a little coarser, so the page still opens.
   const toleranceMm = gcode.length > 200e6 ? 0.6 : gcode.length > 60e6 ? 0.25 : 0.08;

@@ -113,7 +113,7 @@ describe('checking a print', () => {
     expect(two.warnings).toEqual(['Filament 2: AMS 1 slot 1 has about 10 g left, and the print needs about 18.4 g from it']);
   });
   it('says so when the layers cannot be read', () => {
-    expect(plan({ gcode: 'G28' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/layers could not be drawn/)] });
+    expect(plan({ gcode: 'G28' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/layers could not be drawn/), expect.stringMatching(/Could not tell which infill/)] });
   });
   it('warns when it cannot tell which printer the file is for', () => {
     expect(plan({ printerCode: 'ZZ9' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/Could not check which printer/)] });

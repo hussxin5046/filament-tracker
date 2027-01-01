@@ -143,7 +143,7 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       const printer = find(args.printer);
       const file = readSlicedFile(allowedFile(args.file, config.printFolders));
       const known = file.plates.some((plate) => plate.index === args.plate);
-      const details = known ? readPlateDetails(file, args.plate) : { layers: null, layersMissing: 'there is no such plate', picture: null, partInfills: [] };
+      const details = known ? readPlateDetails(file, args.plate) : { layers: null, layersMissing: 'there is no such plate', picture: null, settings: {}, partInfills: { here: [], unplaced: [], unchecked: [] } };
       return {
         printer,
         file,
