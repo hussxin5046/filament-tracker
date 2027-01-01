@@ -21,6 +21,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Set how closely a printer looks for spaghetti** from its controls, or by asking Claude, on printers that can. Update the printer control program first. Only tried with pretend printers so far. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
 - **Job costs without pricing every spool.** Set a **Default filament price** in **Settings**, and new spools take the last price you paid for that brand and material. **Update costs** in **History** fills in jobs that had no price. [What a job costs](Jobs-and-queue.md#finish-a-job)
+- **A status light for the workshop.** A reader with no screen can light a stick of eight: it shows the printer beside it, and yellow when something is low on stock or overdue for maintenance. The tag reader is now optional. Needs display firmware 0.6.0. Not tried on a real light yet. [The status light and the workshop](Location-displays.md#the-status-light-and-the-workshop)
 - **People are invited to a workspace** and choose whether to join, instead of being added without being asked. [Invite someone](Members-and-roles.md#invite-someone)
 
 **Changed**
@@ -42,6 +43,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - Saving an item no longer puts back stock that was used while you had it open.
 - Changing an item's unit converts its amounts, and stock changes made before a change of unit can no longer be undone by mistake.
 - Numbers such as 1,000 are read as a thousand. In imports, a date that could be read two ways is refused.
+- On location displays, a print you cancel no longer shows red, and a warning about spaghetti always does.
 - Logging a service with more parts than you have now says that stock ran short.
 
 - A printer that leaves its model out of its reports can now be moved and printed to from Wrkbench. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)

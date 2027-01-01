@@ -276,7 +276,7 @@ export function FlashDisplay({ locations, onClose }: { locations: Array<{ id: st
             “USB-SERIAL CH340”). It takes a minute or two. Firmware {firmware.data.version}.
           </Muted>
           <FormGrid>
-            <SelectField label="Board" value={model} onChange={setModel} disabled={working} hint={screenless ? 'A plain ESP32 dev board wired to a PN532 tag reader, with no screen.' : 'Printed on the board or its listing. If the colours look wrong afterwards, flash the other 2.8 inch kind.'}>
+            <SelectField label="Board" value={model} onChange={setModel} disabled={working} hint={screenless ? 'A plain ESP32 dev board with no screen, wired to a PN532 tag reader, a status light or both.' : 'Printed on the board or its listing. If the colours look wrong afterwards, flash the other 2.8 inch kind.'}>
               {firmware.data.builds.map((b) => (
                 <option key={b.model} value={b.model}>
                   {b.name}

@@ -90,6 +90,84 @@ void test_a_spool_someone_is_looking_for() {
   TEST_ASSERT_FALSE(o.hasFind);
 }
 
+void test_what_needs_attention_in_the_workshop() {
+  static Overview o;
+  const char *both = R"({"v":"a","attention":{"low":3,"overdue":1}})";
+  TEST_ASSERT_TRUE(parseOverview(both, strlen(both), o));
+  TEST_ASSERT_EQUAL(3, o.attention.low);
+  TEST_ASSERT_EQUAL(1, o.attention.overdue);
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::Overdue);  // wins over low stock
+  const char *low = R"({"v":"b","attention":{"low":3,"overdue":0}})";
+  TEST_ASSERT_TRUE(parseOverview(low, strlen(low), o));
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::Low);
+  const char *zero = R"({"v":"c","attention":{"low":0,"overdue":0}})";
+  TEST_ASSERT_TRUE(parseOverview(zero, strlen(zero), o));
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::None);
+  // An older server does not send it, and anything odd in its place is no signal either.
+  TEST_ASSERT_TRUE(parseOverview(both, strlen(both), o));
+  TEST_ASSERT_TRUE(parseOverview(OVERVIEW, strlen(OVERVIEW), o));
+  TEST_ASSERT_EQUAL(0, o.attention.low);
+  TEST_ASSERT_EQUAL(0, o.attention.overdue);
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::None);
+  const char *odd = R"({"v":"d","attention":true})";
+  TEST_ASSERT_TRUE(parseOverview(odd, strlen(odd), o));
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::None);
+  // A printer fault has the light to itself; a paused printer does not.
+  const char *fault = R"({"v":"e","printer":{"name":"X1C","state":"Stopped","tone":"error"},"attention":{"low":3,"overdue":1}})";
+  TEST_ASSERT_TRUE(parseOverview(fault, strlen(fault), o));
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::None);
+  const char *paused = R"({"v":"f","printer":{"name":"X1C","state":"Paused","tone":"warn"},"attention":{"low":3,"overdue":1}})";
+  TEST_ASSERT_TRUE(parseOverview(paused, strlen(paused), o));
+  TEST_ASSERT_TRUE(workshopSignal(o) == Workshop::Overdue);
+}
+
+static void assertLights(uint32_t printer, uint32_t workshop, const LightColours &lights) {
+  TEST_ASSERT_EQUAL_HEX32(printer, lights.printer);
+  TEST_ASSERT_EQUAL_HEX32(workshop, lights.workshop);
+}
+
+void test_a_stick_of_status_lights() {
+  TEST_ASSERT_EQUAL(0, workshopLights(1));
+  TEST_ASSERT_EQUAL(0, workshopLights(2));
+  TEST_ASSERT_EQUAL(1, workshopLights(3));
+  TEST_ASSERT_EQUAL(1, workshopLights(7));
+  TEST_ASSERT_EQUAL(2, workshopLights(8));
+  TEST_ASSERT_EQUAL(4, workshopLights(16));
+  const uint32_t blue = 0x0050FF;
+  assertLights(blue, blue, readyLights(8, blue, Workshop::None, 500));
+  assertLights(blue, WORKSHOP_YELLOW, readyLights(8, blue, Workshop::Low, 500));
+  assertLights(blue, WORKSHOP_YELLOW, readyLights(8, blue, Workshop::Low, 1500));
+  assertLights(blue, WORKSHOP_YELLOW, readyLights(8, blue, Workshop::Overdue, 500));
+  assertLights(blue, 0, readyLights(8, blue, Workshop::Overdue, 1500));
+  assertLights(blue, WORKSHOP_YELLOW, readyLights(8, blue, Workshop::Overdue, 2500));
+}
+
+/** How many times a single light turns yellow in the ten seconds from `from`. */
+static int flashes(size_t count, Workshop signal, uint32_t from) {
+  int seen = 0;
+  bool was = false;
+  for (uint32_t ms = from; ms < from + 10000; ms += 5) {
+    const LightColours lights = readyLights(count, 0x00FF00, signal, ms);
+    TEST_ASSERT_EQUAL_HEX32(lights.printer, lights.workshop);  // both lights of a pair do the same
+    const bool yellow = lights.printer == WORKSHOP_YELLOW;
+    if (yellow && !was) seen++;
+    was = yellow;
+  }
+  return seen;
+}
+
+void test_one_or_two_status_lights_take_turns() {
+  for (size_t count = 1; count <= 2; count++) {
+    TEST_ASSERT_EQUAL(0, flashes(count, Workshop::None, 0));
+    TEST_ASSERT_EQUAL(1, flashes(count, Workshop::Low, 0));
+    TEST_ASSERT_EQUAL(1, flashes(count, Workshop::Low, 10000));
+    TEST_ASSERT_EQUAL(2, flashes(count, Workshop::Overdue, 0));
+    // The printer's colour the rest of the time.
+    assertLights(0x00FF00, 0x00FF00, readyLights(count, 0x00FF00, Workshop::Overdue, 0));
+    assertLights(0x00FF00, 0x00FF00, readyLights(count, 0x00FF00, Workshop::Overdue, 9000));
+  }
+}
+
 void test_overview_without_location_and_bad_json() {
   static Overview o;
   const char *none = R"({"v":"x","poll":2,"location":null,"total":0,"items":[],"locations":[]})";
@@ -299,6 +377,9 @@ static int runAll() {
   RUN_TEST(test_overview_without_location_and_bad_json);
   RUN_TEST(test_printer_beside_the_display);
   RUN_TEST(test_a_spool_someone_is_looking_for);
+  RUN_TEST(test_what_needs_attention_in_the_workshop);
+  RUN_TEST(test_a_stick_of_status_lights);
+  RUN_TEST(test_one_or_two_status_lights_take_turns);
   RUN_TEST(test_long_text_is_cut_not_overrun);
   RUN_TEST(test_tag_answers);
   RUN_TEST(test_sticker_to_write);

@@ -388,6 +388,17 @@ describe('printer status for the display', () => {
     expect(fault).toMatchObject({ state: 'Printing', tone: 'error', progress: 0.5, left: '45 min left', error: 'AMS filament ran out.' });
   });
 
+  it('does not call a cancelled print a fault, and calls spaghetti one', () => {
+    const tone = (phase: 'failed' | 'printing', ...errors: Array<[string, 'info' | 'warning' | 'error']>) => displayPrinter('X2D', {
+      ...emptyReading(), phase, v: 1, machineId: 'm', printerLinkId: 'l', connection: 'live', asOf: 1, endsAt: null, thumbnailRunId: null, camera: false, control: false, canAdjust: false, canApprove: false, canDry: false, canWatch: false, start: null,
+      errors: errors.map(([code, severity]) => ({ kind: 'hms', code, severity, message: null, url: null })),
+    }).tone;
+    expect(tone('failed')).toBe('error');
+    expect(tone('failed', ['0300_400C', 'info'])).toBe('ok');
+    expect(tone('failed', ['0300_400C', 'info'], ['0700_8011', 'error'])).toBe('error');
+    expect(tone('printing', ['0C00_0300_0003_0008', 'warning'])).toBe('error');
+  });
+
   it('shows the nozzle printing now on a dual-nozzle printer', () => {
     const nozzle = { diameter: 0.4, type: null };
     const live = { ...emptyReading(), phase: 'printing' as const, v: 1 as const, machineId: 'm', printerLinkId: 'l', connection: 'live' as const, asOf: 1, endsAt: null, thumbnailRunId: null, camera: false, control: false, canAdjust: false, canApprove: false, canDry: false, canWatch: false, start: null };

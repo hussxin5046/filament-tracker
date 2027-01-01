@@ -17,6 +17,9 @@ void load(Settings &out);
 void save(const Settings &settings);
 /** Forget the token only: the display asks for a new set-up code. */
 void clearToken();
+/** Whether a tag reader has ever been found on this board since it was set up. */
+bool readerSeen();
+void setReaderSeen(bool seen);
 /** Forget everything, Wi-Fi included. */
 void wipe();
 

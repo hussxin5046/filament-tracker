@@ -2,7 +2,7 @@
 
 Firmware for hardware of Wrkbench's own, all of it in `cyd/`: the **location display**, a 2.8" touch screen board
 fixed to a shelf, rack or dry box that shows what is stored there, and the **tag reader with no screen**, a plain
-ESP32 dev board and a PN532 that tags spools in and out. How to buy, set up and use them is in the wiki:
+ESP32 dev board and a PN532 that tags spools in and out, or a status light on its own without the PN532. How to buy, set up and use them is in the wiki:
 [Location displays](../docs/wiki/Location-displays.md).
 
 ## Building and flashing
@@ -43,14 +43,23 @@ USB only, taps, what each answer means) and `cue` (the board's light, the buzzer
 sequences that never block). The server sees it as a display whose model is `esp32-reader`.
 
 Its pins are build flags in `platformio.ini`: `WB_SDA_PIN` 21, `WB_SCL_PIN` 22, `WB_LED_PIN` 2, `WB_BUZZER_PIN` 25
-(a passive piezo, `-1` for none), `WB_LIGHT_PIN` 4 (WS2812 data, `-1` for none) and `WB_LIGHT_COUNT` (how many
-lights are in the row; they all show the same colour). It prints what it does over USB at 115200 baud, one line
+(a passive piezo, `-1` for none), `WB_LIGHT_PIN` 4 (WS2812 data, `-1` for none) and `WB_LIGHT_COUNT` 8 (how many
+lights are in the row). It prints what it does over USB at 115200 baud, one line
 per tap, which is the way to see why a tap was refused.
 
 With no screen it cannot open the phone set-up page (its password is shown on the screen) or take a typed code,
 so the one line of JSON below is its only set-up, accepted at any time. A reader that is not found at start-up is
-looked for again every five seconds. `python tools/setup_usb.py COM4` sends that line without flashing: it asks for
+looked for again every five seconds. Until one has been found the board is a plain status light and shows the ready
+colours; the first time one is, that is kept in flash (`store::setReaderSeen`), and from then on a reader missing at
+start-up gives the two purple flashes. A set-up over USB clears it, and so does writing a full image at offset 0.
+`pio run -t upload` does not. `python tools/setup_usb.py COM4` sends that line without flashing: it asks for
 the Wi-Fi, the address and a set-up code from **Add display**, and works for displays too.
+
+While it is ready, the end of the row shows the overview's `attention` in yellow: steady for low stock, a slow blink
+for overdue maintenance. What each light shows is worked out by `wb::readyLights`, tested on a computer. With three
+lights or more the last quarter (at least one) is the workshop's; with one or two, the printer's colour is broken by
+one or two yellow flashes every ten seconds. A single light on firmware built for eight is the first of the row, so
+it shows the printer and never the yellow: build with `-DWB_LIGHT_COUNT=1` for the flashes.
 
 ## Flashing from the browser
 
@@ -151,6 +160,10 @@ When a member looks for a spool kept at the display (**Where is it?** on the ite
 `find.row` (firmware 0.4.0 and later; older firmware ignores it). The display shows that row first, outlined
 and pulsing, at full brightness, for as long as the overview carries it, or until it has not heard from the
 server for a minute. Touching the row sends `POST /api/device/item/:id/take-out`.
+
+A board with no screen also gets `attention: { low, overdue }`, how many items are low on stock and how many
+maintenance tasks are overdue in the whole workspace (`server/src/services/attention.ts`, counted at most once a
+minute). Older firmware ignores it, and firmware that does not find it shows no signal.
 
 A Bambu Lab spool's own tag is a locked MIFARE Classic chip. The reader unlocks it with keys that follow from
 its serial (`lib/wb_bambu`, after the community's
