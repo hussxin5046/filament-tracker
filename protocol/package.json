@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./fixtures": "./src/fixtures.ts",
+    "./drying": "./src/drying.ts",
     "./openspool": "./src/openspool.ts"
   },
   "scripts": {

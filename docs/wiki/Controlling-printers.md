@@ -2,7 +2,7 @@
 
 A separate program, the **printer control program**, lets Claude on your computer send prints to a Bambu Lab printer and pause, resume or cancel them. It can also look up your stock and queue in Wrkbench, so you can ask things like "which slot has enough black PLA for this?"
 
-> **This is an early version, tried on one printer so far.** On an X2D, these have worked: reading its status, the light, starting one small print, pausing and resuming. Cancelling, heating and turning heaters off have not been tried on a real printer, and nothing has been tried on an H2D. Stay beside the printer the first few times, and be ready to use the stop button on its screen.
+> **This is an early version, tried on one printer so far.** On an X2D, these have worked: reading its status, the light, starting one small print, pausing and resuming. Cancelling, heating, drying and turning heaters off have not been tried on a real printer, and nothing has been tried on an H2D. Stay beside the printer the first few times, and be ready to use the stop button on its screen.
 
 The [bridge](Bridge-reference.md) is not part of this. It still only reads your printers, and nothing changes for you unless you set this program up.
 
@@ -15,9 +15,9 @@ This page is about running it on your own computer. **To use it from your phone 
 | Show what a printer is doing, or what a sliced file needs | Straight away |
 | Preview a sliced file: its layers, AMS slots and settings | Straight away. A page opens in your browser and nothing starts |
 | Look up stock, loaded spools or the queue in Wrkbench | Straight away. It can never change them |
-| Pause a print, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
+| Pause a print, stop drying in an AMS, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
 | Copy a sliced file to the printer | Straight away. Nothing starts |
-| **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form, in Claude or in your browser, and must tick the box first** |
+| **Start or resume a print, cancel one, heat the nozzle or bed, or dry filament in an AMS** | **You are shown a form, in Claude or in your browser, and must tick the box first** |
 
 None of the tools this program gives Claude can fill in that form. It is not a lock on the printer, though: see [What the form does not protect against](#what-the-form-does-not-protect-against). An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
 

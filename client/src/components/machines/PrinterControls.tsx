@@ -11,7 +11,7 @@ import type { ControlReply, PrinterFan, PrinterHeater, PrinterSpeed, PrinterStat
 import styles from '@/components/machines/Machines.module.css';
 
 /** What can be asked for, and what its message starts with when it did not plainly work. */
-const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move', cool: 'Heater' } as const;
+const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move', cool: 'Heater', 'stop-drying': 'Drying' } as const;
 type Action = keyof typeof ACTIONS;
 
 /**
@@ -49,7 +49,7 @@ export function usePrinterControls(state: PrinterState) {
   return { busy, problem, send, approval, approve };
 }
 
-type Controls = ReturnType<typeof usePrinterControls>;
+export type Controls = ReturnType<typeof usePrinterControls>;
 
 export function ControlProblems({ problem }: Pick<Controls, 'problem'>) {
   return (

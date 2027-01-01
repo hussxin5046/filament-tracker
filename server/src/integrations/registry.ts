@@ -104,6 +104,7 @@ interface Controlled {
   serials: Set<string>;
   canAdjust: boolean;
   canApprove: boolean;
+  canDry: boolean;
 }
 /** The serial numbers each workspace's printer control service may command, while it is connected, and the prints it is starting. */
 const controlled = new Map<string, Controlled & { starts: Map<string, ControlStart['start']> }>();
@@ -139,6 +140,7 @@ function stateOf(entry: Entry): PrinterState {
     control,
     canAdjust: control && service!.canAdjust,
     canApprove: control && service!.canApprove,
+    canDry: control && service!.canDry,
     start: (control && service!.starts.get(entry.serial.toUpperCase())) || null,
   };
 }

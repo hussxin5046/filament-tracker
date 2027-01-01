@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ApproveDialog } from '@/components/machines/ApproveDialog';
 import { CameraView } from '@/components/machines/CameraView';
 import { ControlProblems, PrinterAdjust, PrinterControls, PrinterFilament, PrinterMove, PrinterTemperatures, usePrinterControls } from '@/components/machines/PrinterControls';
+import { PrinterDrying } from '@/components/machines/PrinterDrying';
 import type { SlotPicking } from '@/components/machines/SubUnitPanel';
 import { PrintThumbnail } from '@/components/machines/PrintThumbnail';
 import { formatDuration } from '@/lib/format';
@@ -147,7 +148,7 @@ function PrinterDialog({ state, name, filament, act, controls, onClose }: Printe
               tabs={[{ id: 'print', label: 'Print' }, ...(filament ? [{ id: 'filament' as const, label: 'Filament' }] : []), ...(act && live ? [{ id: 'move' as const, label: 'Move' }] : [])]}
             />
           </div>
-          {tab === 'filament' && filament?.(loads ? { picked, onPick: setPicked } : undefined)}
+          {tab === 'filament' && filament?.(loads ? { picked, onPick: setPicked, drying: (feeder) => state.canDry && <PrinterDrying key={String(feeder.dryer?.active)} feeder={feeder} controls={controls} /> } : undefined)}
           {tab === 'filament' && loads && <PrinterFilament state={state} picked={picked} controls={controls} />}
           {tab === 'move' && act && live && <PrinterMove state={state} controls={controls} />}
           {tab === 'print' && (

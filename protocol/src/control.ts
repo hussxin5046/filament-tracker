@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DRY_MAX_HOURS } from './drying';
 import { JOB_IMAGE_MAX_BYTES, isPng, serial } from './messages';
 
 /**
@@ -24,11 +25,15 @@ export const CAN_ADJUST = 'adjust';
 
 /** What a service says it `can` do when it takes requests that a passkey approves, and switching heaters off. */
 export const CAN_APPROVE = 'approve';
+/** What a service says it `can` do when it can start and stop drying in an AMS. */
+export const CAN_DRY = 'dry';
 /** `nozzle` is the only one a printer has. 0 to 320 covers every model; the service has its own limits. */
 export const HEATERS = ['nozzle', 'left', 'right', 'bed', 'chamber'] as const;
 export type HeaterName = (typeof HEATERS)[number];
 /** A tray as the printer counts it: "1:0" is the second AMS, first slot. */
 const trayAt = z.string().regex(/^\d{1,3}:\d$/);
+/** The printer's own number for an AMS. */
+const unitAt = z.number().int().min(0).max(255);
 
 export const controlAuth = z.object({ token: z.string().min(32).max(128), version: z.string().max(40),
   /** New each time the program starts: tells a reconnect from a second copy. Absent from version 0.1.0. */
@@ -53,6 +58,8 @@ export const controlRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('move'), serial, direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) }),
   /** Heaters off. Only between prints, and the one change to a temperature that needs no approval. */
   z.object({ action: z.literal('cool'), serial, heater: z.enum(HEATERS) }),
+  /** Starting needs a passkey (see controlTask); stopping never does. */
+  z.object({ action: z.literal('stop_drying'), serial, unit: unitAt }),
 ]);
 export type ControlRequest = z.output<typeof controlRequest>;
 
@@ -72,6 +79,8 @@ export const controlTask = z.discriminatedUnion('do', [
   z.object({ do: z.literal('heat'), heater: z.enum(HEATERS), celsius: z.number().int().min(1).max(320) }),
   z.object({ do: z.literal('load'), slot: trayAt }),
   z.object({ do: z.literal('unload'), slot: trayAt }),
+  /** The service has each unit's own, tighter, limits. */
+  z.object({ do: z.literal('dry'), unit: unitAt, celsius: z.number().int().min(45).max(85), hours: z.number().int().min(1).max(DRY_MAX_HOURS) }),
   /** `slots` gives the tray for a filament number. One left out is matched by material and colour. */
   z.object({ do: z.literal('print'), file: z.string().regex(/^[0-9a-f]{16}$/), plate: z.number().int().min(1).max(99), slots: z.record(z.string().regex(/^\d{1,2}$/), trayAt).default({}) }),
 ]);

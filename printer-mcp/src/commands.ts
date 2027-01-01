@@ -1,4 +1,5 @@
 import { SPEEDS, type Direction, type Doc, type Fan, type HeaterName, type Speed } from '@filament-tracker/protocol';
+import { DRYERS, DRY_MAX_HOURS, type DryerKind } from '@filament-tracker/protocol/drying';
 import { FAN_IDS, heatsFor } from '../../server/src/integrations/bambu/adjust';
 
 /**
@@ -74,6 +75,9 @@ export type Command =
   | { kind: 'temperature'; heater: 'nozzle' | 'bed' | 'chamber'; celsius: number; extruder?: 0 | 1; structured: boolean }
   /** `slot` is the tray to load, or the one to take back. Temperatures are the middle of each filament's own range, -1 when not known. */
   | { kind: 'filament'; load: boolean; slot: TraySlot; from: number; to: number }
+  /** `cooling` is the temperature its filament softens at, sent along as Bambu Studio does. */
+  | { kind: 'dry'; unit: number; dryer: DryerKind; filament: string; celsius: number; hours: number; cooling: number }
+  | { kind: 'stop_drying'; unit: number }
   | ({ kind: 'print' } & PrintStart);
 
 /** The printer's own number for a tray: counted across four-tray feeders; an AMS HT unit is its own number. */
@@ -140,6 +144,24 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
         },
       };
     }
+    case 'dry': {
+      const { unit, dryer, filament, celsius, hours, cooling } = command;
+      const { min, max } = DRYERS[dryer];
+      if (!Number.isInteger(celsius) || celsius < min || celsius > max || !Number.isInteger(hours) || hours < 1 || hours > DRY_MAX_HOURS) throw new Error('That is not a drying temperature or time this can set');
+      return {
+        print: {
+          sequence_id: sequenceId, command: 'ams_filament_drying', ams_id: unit, zone_id: 0, mode: 1, filament, temp: celsius, duration: hours,
+          humidity: 0, rotate_tray: false, cooling_temp: cooling, close_power_conflict: false,
+        },
+      };
+    }
+    case 'stop_drying':
+      return {
+        print: {
+          sequence_id: sequenceId, command: 'ams_filament_drying', ams_id: command.unit, mode: 0, filament: '', temp: 0, duration: 0,
+          humidity: 0, rotate_tray: false, cooling_temp: 0, close_power_conflict: false,
+        },
+      };
     case 'print': {
       const refusal = cannotStart(command.model);
       if (refusal) throw new Error(refusal);

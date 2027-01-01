@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport, type McpServer, type ServerContext } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { BrowserApprovals } from '../src/approve';
+import { buildCommand } from '../src/commands';
 import { Confirmations } from '../src/confirm';
 import { simDocument } from '@filament-tracker/protocol/fixtures';
 import type { Outcome } from '../src/printer';
@@ -369,8 +370,8 @@ describe('the rest of the tools', () => {
     const { tools } = await client.listTools();
     const names = (hint: 'readOnlyHint' | 'destructiveHint') => tools.filter((tool) => tool.annotations?.[hint]).map((tool) => tool.name).sort();
     expect(names('readOnlyHint')).toEqual(['inspect_print_file', 'list_print_files', 'list_printers', 'printer_status']);
-    expect(names('destructiveHint')).toEqual(['resume_print', 'set_temperature', 'start_print', 'stop_print']);
-    expect(tools).toHaveLength(13);
+    expect(names('destructiveHint')).toEqual(['dry_filament', 'resume_print', 'set_temperature', 'start_print', 'stop_print']);
+    expect(tools).toHaveLength(15);
     expect(JSON.stringify(tools)).not.toMatch(/g-?code_line|\braw\b/i);
   });
   it('turn heaters off without asking, and never heat past the limit or during a print', async () => {
@@ -382,6 +383,24 @@ describe('the rest of the tools', () => {
     expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/accepted 60/);
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'bed', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 60 }]);
   });
+  it('dry an AMS only once confirmed, at a temperature it can take, and stop without asking', async () => {
+    const { call, printers, questions } = await join('newer', () => yes);
+    const dry = (unit: number, extra = {}) => call('dry_filament', { printer: 'H2D Sim', unit, ...extra });
+    expect((await dry(0, { celsius: 70 })).text).toMatch(/45 to 65 °C/);
+    expect((await dry(1)).text).toMatch(/not an AMS/);
+    expect((await dry(128)).text).toMatch(/drying already/);
+    expect(questions).toEqual([]);
+    expect((await dry(0, { celsius: 65 })).isError).toBe(false);
+    expect(questions[0]).toContain('CHECK: PLA is usually dried at 45 °C');
+    expect((await call('stop_drying', { printer: 'H2D Sim', unit: 0 })).isError).toBe(false);
+    expect((await call('stop_drying', { printer: 'H2D Sim', unit: 0 })).text).toMatch(/not drying/);
+    expect(questions).toHaveLength(1);
+    expect(printers.sent.map(({ command }) => buildCommand(command, '1').print)).toEqual([
+      expect.objectContaining({ command: 'ams_filament_drying', ams_id: 0, zone_id: 0, mode: 1, filament: 'PLA', temp: 65, duration: 12, cooling_temp: 50 }),
+      expect.objectContaining({ command: 'ams_filament_drying', ams_id: 0, mode: 0, temp: 0, duration: 0 }),
+    ]);
+  });
+
   it('turn both nozzles of an H2D off, and say what the printer reports for each', async () => {
     const { call, printers, h2d } = await join('newer', () => yes);
     printers.heat.set(h2d.serial, { nozzles: [210, 220] });

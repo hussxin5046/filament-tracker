@@ -99,7 +99,7 @@ It is then in the phone app too, signed in to the same account. In a new chat, a
 
 ## Pause and light from Wrkbench (optional)
 
-Connect the same program to your workspace, and each printer in Wrkbench gets **Pause**, a **Light** switch, print speed, fans and moving by hand. With [a passkey](#approve-with-a-passkey) you can also start, resume and stop prints, set temperatures, and load and unload filament. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
+Connect the same program to your workspace, and each printer in Wrkbench gets **Pause**, a **Light** switch, print speed, fans and moving by hand. With [a passkey](#approve-with-a-passkey) you can also start, resume and stop prints, set temperatures, dry filament in an AMS, and load and unload filament. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
 
 > **This is new.** It has been connected to a real workspace, but pausing a real print from Wrkbench has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Everything else sends what Bambu Studio sends, but from Wrkbench it has only been tried with pretend printers. Stay beside the printer the first time.
 
@@ -120,6 +120,7 @@ It then says **Connected to** and your workspace's name. In Wrkbench the badge c
 - **Print** tab, **Speed**: **Silent**, **Standard**, **Sport** or **Ludicrous**, while something is printing.
 - **Print** tab, **Fans**: slide to change one, in steps of 10%. It is sent when you let go. Only the fans your printer reports are listed, and one the printer runs by itself is greyed out. Changing a fan during a print can spoil it, and the print may set it back.
 - **Filament** tab: what is in each slot. Between prints, tap a slot of an AMS, then press **Load** to feed it into the nozzle or **Unload** to take it back. An outside spool is loaded at the printer. To change which stock a slot is linked to, use the pictures on the printer's card.
+- **Filament** tab, **Dry**: on an AMS 2 Pro or AMS HT. See [Dry filament in an AMS](#dry-filament-in-an-ams).
 - **Move** tab, between prints: choose **1 mm** or **10 mm**, then press an arrow for the print head or the bed (the nozzle on an A1). The house sends the printer home, and asks you first. If only the arrows are greyed out, the printer does not know where it is: send it home.
 - **Look at the plate before you move anything.** Wrkbench cannot tell that a finished print is still on it, and the nozzle can hit it.
 - **Pause, light, speed, fans and the arrows act straight away,** with no question first.
@@ -130,7 +131,7 @@ It then says **Connected to** and your workspace's name. In Wrkbench the badge c
 
 ### Approve with a passkey
 
-Starting, resuming and stopping a print, setting a temperature, and loading or unloading filament each show you what will happen first. You then approve with your fingerprint, face or PIN. The printer control program checks that approval itself, so Wrkbench cannot start anything without you.
+Starting, resuming and stopping a print, setting a temperature, drying, and loading or unloading filament each show you what will happen first. You then approve with your fingerprint, face or PIN. The printer control program checks that approval itself, so Wrkbench cannot start anything without you.
 
 The first time, on each device that has its own passkey:
 
@@ -143,6 +144,22 @@ The first time, on each device that has its own passkey:
 - **To stop someone approving,** press **Remove** beside their passkey on the program's page. Removing the passkey from their Wrkbench account, or making them a viewer, stops them in Wrkbench too.
 - **A question is open for 3 minutes** and counts once. If the printer has changed since you were asked, nothing is sent.
 - **Read the question before you approve.** Your passkey proves it was you, not that you read it.
+
+### Dry filament in an AMS
+
+> **New, and only tried with pretend printers so far.** It works on the AMS 2 Pro and AMS HT. Look at the AMS the first time, to see that it has started.
+
+1. Open **Machines**, press **Controls and camera**, then the **Filament** tab.
+2. Press **Dry** on the AMS. It suggests a temperature and time that suit everything inside, using Bambu Lab's own figures for each material.
+3. Change them with **-** and **+** if you like, then press **Dry** and approve with your passkey.
+
+The AMS then shows the time left, and the printer stops it by itself. Nothing needs to stay open.
+
+- **To stop early,** press **Stop drying**. It needs no passkey. The AMS stays hot for a while.
+- **Different filaments in one AMS:** they are all heated together, so the suggestion is the temperature for the one that stands the least heat. You are told which will not dry fully, or may soften, and tick a box before you go on.
+- **Limits:** 45 to 65 °C in an AMS 2 Pro, 45 to 85 °C in an AMS HT, and 72 hours.
+- **"Cannot dry now"** gives the reason. Often it is power: some need the AMS's own power adapter plugged in. An AMS the print is using cannot dry until the print has finished.
+- **If there is no Dry button,** [update the program](#look-after-it). If it still does not show, the printer does not say that it can be asked from here.
 
 ### Sliced files from Wrkbench
 

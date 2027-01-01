@@ -31,6 +31,7 @@ export interface SimFeeder {
   temp: number;
   /** Minutes of drying left, for feeders that can dry. */
   dryMinutes?: number;
+  drySetting?: { dry_filament: string; dry_temperature: number; dry_duration: number };
   trays: Array<SimSpool | null>;
 }
 
@@ -109,6 +110,12 @@ export function simDocument(printer: SimPrinter): Doc {
         ...(feeder.humidityPercent !== undefined ? { humidity_raw: String(feeder.humidityPercent) } : {}),
         temp: feeder.temp.toFixed(1),
         ...(feeder.dryMinutes !== undefined ? { dry_time: feeder.dryMinutes } : {}),
+        // The kind of unit, and "not known" for the nozzle it feeds.
+        info: `f0${{ ams: 1, ams_f1: 2, n3f: 3, n3s: 4 }[feeder.module]}`,
+        ...(feeder.module === 'n3f' || feeder.module === 'n3s' ? {
+          dry_setting: feeder.dryMinutes ? (feeder.drySetting ?? { dry_filament: '', dry_temperature: -1, dry_duration: -1 }) : { dry_filament: '', dry_temperature: -1, dry_duration: -1 },
+          dry_sf_reason: [],
+        } : {}),
         tray: feeder.trays.map((spool, index) => simTray(index, spool)),
       })),
       ams_exist_bits: printer.feeders.reduce((bits, feeder) => bits | (feeder.id < 32 ? 1 << feeder.id : 0), 0).toString(16),
