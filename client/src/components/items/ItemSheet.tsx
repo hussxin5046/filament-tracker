@@ -270,8 +270,9 @@ export function ItemSheet({ item, catalog, onClose, onEdit, onAddOffcut, focusAm
             {movements.slice(0, 12).map((move) => (
               <li key={move.id} className={styles.move}>
                 <Figure tone={move.delta < 0 ? 'neutral' : 'ok'}>
-                  {move.delta > 0 ? '+' : ''}
-                  {formatNumber(move.delta, unit?.decimals ?? 2)}
+                  {/* Across a change of unit the difference means nothing; the new amount does. */}
+                  {move.reason === 'unit' ? '= ' : move.delta > 0 ? '+' : ''}
+                  {formatNumber(move.reason === 'unit' ? move.balanceAfter : move.delta, unit?.decimals ?? 2)}
                 </Figure>
                 <span className={styles.moveText}>
                   {MOVEMENT_REASON[move.reason] ?? move.reason}

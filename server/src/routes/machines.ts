@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma, type Json } from '@/db';
 import { pushConfig } from '@/integrations/bridgeGateway';
-import { forgetPrinter } from '@/integrations/registry';
+import { adapterFor, forgetPrinter } from '@/integrations/registry';
+import { correctRunCharge } from '@/integrations/runs';
 import type { Detected } from '@/integrations/spoolMatch';
 import { HttpError, notFound, param, parse } from '@/http';
 import { MACHINE_STATUSES, readingSchema } from '@/services/snapshot';
@@ -166,6 +167,7 @@ export function registerMachineRoutes(router: Router): void {
     if (!Number.isInteger(position)) throw new HttpError(400, 'Invalid slot');
     const slot = await prisma.slot.findFirst({
       where: { position, subUnitId: id, subUnit: { workspaceId: req.workspaceId } },
+      include: { subUnit: { select: { externalId: true } } },
     });
     if (!slot) throw notFound('Slot');
     await assertInWorkspace(prisma, req.workspaceId, { item: itemId });
@@ -181,6 +183,9 @@ export function registerMachineRoutes(router: Router): void {
       if (itemId && tagId) {
         // Linking a stock item to a tagged spool teaches the tag, so next time it is recognised without asking.
         await assignTag(tx, req.workspaceId, itemId, tagId);
+      }
+      if (itemId && slot.itemId && itemId !== slot.itemId && slot.subUnit.externalId) {
+        await correctRunCharge(tx, adapterFor, { workspaceId: req.workspaceId, externalId: slot.subUnit.externalId, position }, slot.itemId, itemId);
       }
       return tx.slot.update({
         where: { id: slot.id },

@@ -183,8 +183,9 @@ export function registerItemRoutes(router: Router): void {
       });
       if (tagId !== undefined) await assignTag(tx, workspaceId, id, tagId);
       // Editing the quantity on the form is still a stock change and must be audited.
-      if (quantity !== undefined && quantity !== existing.quantity) {
-        await moveStock(tx, { workspaceId, itemId: id, delta: quantity - existing.quantity, reason: 'adjust', note: 'Edited on item form', userId: req.userId });
+      const newUnit = data.unitId !== undefined && data.unitId !== existing.unitId;
+      if (newUnit || (quantity !== undefined && quantity !== existing.quantity)) {
+        await moveStock(tx, { workspaceId, itemId: id, delta: (quantity ?? existing.quantity) - existing.quantity, reason: newUnit ? 'unit' : 'adjust', note: 'Edited on item form', userId: req.userId });
       }
       return tx.item.findUniqueOrThrow({ where: { id }, include: itemInclude });
     });

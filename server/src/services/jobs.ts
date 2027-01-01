@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
-import { prisma, type Db } from '@/db';
+import { prisma, type Db, type Json } from '@/db';
 import { HttpError, notFound } from '@/http';
+import type { RunFilament } from '@/integrations/runs';
 import { followJob } from '@/services/requestStatus';
 import { moveStock, round } from '@/services/stock';
 
@@ -19,6 +20,8 @@ export const jobInclude = {
   machine: { select: { id: true, name: true, hourlyCost: true } },
   createdBy: { select: { name: true } },
   project: { select: { id: true, name: true } },
+  // The prints it was run as, for what they used from trays with no spool linked.
+  runs: { select: { id: true, endedAt: true, outcome: true, progress: true, filaments: true } },
   // Jobs approved from an outside request carry the requester and their files.
   request: { select: { id: true, requesterName: true, requesterEmail: true, files: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, size: true } } } },
   usages: { include: { item: { select: { id: true, name: true, unitCost: true, lifeHours: true, quantity: true, unitId: true, itemTypeId: true } } } },
@@ -57,8 +60,36 @@ function costJob(job: { durationHours: number; extraCost: number; machine: { hou
 
 export const isOpen = (status: string) => status === 'planned' || status === 'in_progress';
 
+/** A print's filament that came from a tray with no spool linked, so nothing was taken from stock for it. */
+export interface UnlinkedFilament {
+  runId: string;
+  id: number;
+  material: string | null;
+  colour: string | null;
+  grams: number;
+  /** Whether it is known which tray it came from, so that linking the tray in time would count it. */
+  trayKnown: boolean;
+}
+
+function unlinkedFilament(job: JobRow): UnlinkedFilament[] {
+  if (job.status === 'cancelled') return [];
+  const runs = job.runs.map((run) => ({ ...run, filaments: (Array.isArray(run.filaments) ? run.filaments : []) as unknown as RunFilament[] }));
+  // A member's own job with their own materials on it does not go by the print's figures.
+  const usesPrint = job.source === 'printer' || job.usages.length === 0 || runs.some((run) => run.filaments.some((f) => job.usages.some((usage) => usage.itemId === f.itemId)));
+  if (!usesPrint) return [];
+  return runs.flatMap((run) =>
+    run.filaments
+      .filter((f) => !f.itemId)
+      .map((f) => ({ runId: run.id, id: f.id, material: f.material, colour: f.colour, grams: round(f.grams * (run.endedAt && run.outcome !== 'completed' ? run.progress : 1), 1), trayKnown: f.position !== null }))
+      .filter((f) => f.grams > 0),
+  );
+}
+
 /** Finished jobs keep the costs snapshotted at completion; open jobs show a live estimate. */
-export const presentJob = (job: JobRow) => (isOpen(job.status) ? { ...job, ...costJob(job) } : job);
+export const presentJob = (row: JobRow) => {
+  const { runs, ...job } = row;
+  return { ...job, ...(isOpen(row.status) ? costJob(row) : {}), printing: runs.some((run) => !run.endedAt), unlinked: unlinkedFilament(row) };
+};
 
 /**
  * Start a planned job. Claimed in one conditional write, so a member and a printer starting it at the same
@@ -83,6 +114,8 @@ export interface FinishOptions {
   /** The real run time, when a printer measured it. Replaces the estimate. */
   durationHours?: number;
   failureReason?: string;
+  /** Last changes to the job's materials, saved together with finishing it or not at all. */
+  settle?: (tx: Db) => Promise<void>;
 }
 
 /**
@@ -90,10 +123,12 @@ export interface FinishOptions {
  * so both outcomes take stock, add tool hours and machine hours, and snapshot the cost.
  * Takes stock exactly once however many callers race: the status is flipped first, conditionally.
  */
-export async function finishJob(workspaceId: string, jobId: string, { outcome = 'completed', userId, at, durationHours, failureReason }: FinishOptions): Promise<JobRow> {
+export async function finishJob(workspaceId: string, jobId: string, { outcome = 'completed', userId, at, durationHours, failureReason, settle }: FinishOptions): Promise<JobRow> {
   const job = await prisma.$transaction(
     async (tx) => {
       if (durationHours !== undefined) await tx.job.updateMany({ where: { id: jobId, workspaceId, status: { in: ['planned', 'in_progress'] } }, data: { durationHours } });
+      // Undone with the rest if the job turns out to be finished already.
+      await settle?.(tx);
       const current = await tx.job.findFirst({ where: { id: jobId, workspaceId }, include: jobInclude });
       if (!current) throw notFound('Job');
       if (!isOpen(current.status)) throw new HttpError(409, 'This job is already finished');
@@ -135,8 +170,9 @@ export async function finishJob(workspaceId: string, jobId: string, { outcome = 
 /**
  * Record material used by a job that has already finished (a print started at the printer, a laser job whose sheet
  * the printer cannot see). Takes the stock now, through moveStock, and adds the cost to the job's snapshot.
+ * `filament` says which of a print's unlinked filaments this is, so it is no longer shown as missing.
  */
-export async function addUsageToFinishedJob(workspaceId: string, jobId: string, input: { itemId: string; quantity: number; hours: number }, userId: string | null): Promise<JobRow> {
+export async function addUsageToFinishedJob(workspaceId: string, jobId: string, input: { itemId: string; quantity: number; hours: number; filament?: { runId: string; id: number } }, userId: string | null): Promise<JobRow> {
   return prisma.$transaction(
     async (tx) => {
       const job = await tx.job.findFirst({ where: { id: jobId, workspaceId }, include: jobInclude });
@@ -153,6 +189,11 @@ export async function addUsageToFinishedJob(workspaceId: string, jobId: string, 
         await tx.jobUsage.update({ where: { id: existing.id }, data: { quantity: { increment: input.quantity }, hours: { increment: input.hours }, cost: { increment: cost } } });
       } else {
         await tx.jobUsage.create({ data: { jobId, itemId: input.itemId, quantity: input.quantity, hours: input.hours, cost } });
+      }
+      const run = input.filament && (await tx.printerRun.findFirst({ where: { id: input.filament.runId, jobId } }));
+      if (run && Array.isArray(run.filaments)) {
+        const filaments = (run.filaments as unknown as RunFilament[]).map((f) => (f.id === input.filament?.id && !f.itemId ? { ...f, itemId: item.id, itemName: item.name } : f));
+        await tx.printerRun.update({ where: { id: run.id }, data: { filaments: filaments as unknown as Json } });
       }
       if (input.quantity > 0) await moveStock(tx, { workspaceId, itemId: input.itemId, delta: -input.quantity, reason: 'job', note: job.name, jobId, userId });
       if (input.hours > 0) {

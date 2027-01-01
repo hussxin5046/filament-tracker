@@ -11,7 +11,7 @@ interface MoveInput {
   workspaceId: string;
   itemId: string;
   delta: number;
-  reason: 'initial' | 'restock' | 'adjust' | 'job' | 'maintenance' | 'import' | 'undo';
+  reason: 'initial' | 'restock' | 'adjust' | 'job' | 'maintenance' | 'import' | 'undo' | 'unit';
   note?: string;
   jobId?: string | null;
   userId?: string | null;
@@ -28,12 +28,14 @@ export async function moveStock(db: Db, { workspaceId, itemId, delta, reason, no
   if (!item) throw new HttpError(404, 'Item not found');
   const balance = Math.max(0, round(item.quantity + delta));
   const applied = round(balance - item.quantity);
-  if (applied === 0) return 0;
+  // A new unit is recorded even when the number stays the same: undo has to know about it.
+  if (applied === 0 && reason !== 'unit') return 0;
   await db.item.update({ where: { id: itemId }, data: { quantity: balance } });
   const movement = await db.stockMovement.create({
     data: { workspaceId, itemId, delta: applied, balanceAfter: balance, reason, note, jobId, userId },
   });
-  noteMovement(movement.id);
+  // A new unit changes what the number means, so putting the old number back would be wrong: no undo.
+  if (reason !== 'unit') noteMovement(movement.id);
   return applied;
 }
 
