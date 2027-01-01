@@ -134,7 +134,7 @@ The bridge only reads. To get **Pause** and light buttons on a printer's card, c
 
 - **The access code** passes through Wrkbench once, on its way to the bridge. It is kept only in the bridge's own settings file on the bridge computer. Wrkbench never stores it.
 - **Wrkbench stores** the printer's serial number, model, firmware version, address on your network, and its last reported status.
-- **The bridge** only connects to addresses on a private network, and cannot send a printer anything except "send me your status". Its camera option adds pictures from the printer's camera, and no way to control anything. It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
+- **The bridge** only connects to printers on a private network, and cannot send a printer anything except "send me your status". Its camera option adds pictures from the printer's camera, and no way to control anything. It also downloads a print's sliced file from the address the printer gives, to read what the print uses. It remembers each printer's certificate and will not hand the access code to a different device that turns up at the same address.
 
 ## Changing things later
 
