@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, type CallToolResult, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { ControlReply, ControlRequest } from '@filament-tracker/protocol';
 import { BrowserApprovals } from './approve';
 import { HEAT_LIMITS, SPEEDS, type Command, type Heater } from './commands';
 import { VERSION, type Config, type PrinterConfig } from './config';
@@ -50,16 +51,17 @@ function readBack(heater: Heater, { bed, nozzles }: Status): { off: boolean; tex
   return { off, text: heaters.map(line).join(', ') };
 }
 
-function describe(outcome: Outcome, done: string): CallToolResult {
+function explain(outcome: Outcome, done: string): string {
   switch (outcome.result) {
     case 'accepted':
-      return say(done);
+      return done;
     case 'refused':
-      return say(`The printer did not do it: ${outcome.reason}. If it refuses every command, check that LAN Only Mode and Developer Mode are both on.`, true);
+      return `The printer did not do it: ${outcome.reason}. If it refuses every command, check that LAN Only Mode and Developer Mode are both on.`;
     case 'unknown':
-      return say('The command was sent, but the printer gave no answer, so it is not known whether it worked. Look at the printer before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.', true);
+      return 'The command was sent, but the printer gave no answer, so it is not known whether it worked. Look at the printer before trying again. If it never answers, check that LAN Only Mode and Developer Mode are both on.';
   }
 }
+const describe = (outcome: Outcome, done: string): CallToolResult => say(explain(outcome, done), outcome.result !== 'accepted');
 
 export interface Hosted {
   approvals: BrowserApprovals;
@@ -87,8 +89,13 @@ export interface Parts {
   approvalWaitMs?: number;
 }
 
-/** Makes a server for one connection. The confirmations and locks are shared by all of them. */
-export function serverFactory({ config, printers, wrkbench, previewFolder, openPreview, openApproval, hosted, approvalWaitMs }: Parts): () => McpServer {
+/** Makes a server for one connection. The confirmations and locks are shared by all of them, and by the Wrkbench app. */
+export type ServerFactory = (() => McpServer) & {
+  /** What the Wrkbench app may ask for (see link.ts): the same pause and light the tools use, and nothing else. */
+  fromWrkbench: (request: ControlRequest) => Promise<ControlReply>;
+};
+
+export function serverFactory({ config, printers, wrkbench, previewFolder, openPreview, openApproval, hosted, approvalWaitMs }: Parts): ServerFactory {
   const confirmations = new Confirmations(hosted?.approvals ?? new BrowserApprovals(openApproval, TTL_MS), approvalWaitMs);
   /** Printers with a confirmed command on its way, so that two cannot cross. */
   const commanding = new Set<string>();
@@ -99,11 +106,11 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const carriedOn = new Map<string, { title: string; result: string; at: string }>();
 
   /** Stops a start whose file is still being copied. Null when there is none. */
-  const callOff = (printer: PrinterConfig): CallToolResult | null => {
+  const callOff = (printer: PrinterConfig): string | null => {
     const start = starting.get(printer.serial);
     if (!start || start.sent) return null;
     start.cancel.abort();
-    return say(`Called off: "${start.title}" was still being copied to ${printer.name}, and it will not be started.`);
+    return `Called off: "${start.title}" was still being copied to ${printer.name}, and it will not be started.`;
   };
   const nothingPrinting = (printer: PrinterConfig) =>
     starting.has(printer.serial) ? 'a print has just been sent to this printer and does not show yet. Use the stop button on its screen, or try again in a moment' : 'nothing is printing';
@@ -149,7 +156,38 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     }
   }
 
-  return () => {
+  // ---- Straight away, for Claude and for the Wrkbench app ------------------------------
+
+  const immediate = (printer: PrinterConfig, command: Command, refuse: (status: Status) => string | null, done: string): Promise<ControlReply> =>
+    withPrinter(printer, async (link) => {
+      const reason = refuse(await link.status());
+      if (reason) return { result: 'refused', message: `Nothing was sent: ${reason}.` };
+      const outcome = await link.send(command);
+      return { result: outcome.result, message: explain(outcome, done) };
+    });
+  const pause = async (printer: PrinterConfig): Promise<ControlReply> => {
+    const calledOff = callOff(printer);
+    if (calledOff) return { result: 'accepted', message: calledOff };
+    return immediate(printer, { kind: 'pause' }, (status) => (status.free ? nothingPrinting(printer) : status.paused ? 'it is already paused' : null), 'The printer accepted the pause.');
+  };
+  const light = (printer: PrinterConfig, on: boolean) => immediate(printer, { kind: 'light', on }, () => null, `The printer accepted turning the light ${on ? 'on' : 'off'}.`);
+  const toTool = async (reply: Promise<ControlReply>): Promise<CallToolResult> => {
+    const { result, message } = await reply;
+    return say(message, result !== 'accepted');
+  };
+
+  const fromWrkbench = async (request: ControlRequest): Promise<ControlReply> => {
+    const printer = config.printers.find(({ serial }) => serial.toUpperCase() === request.serial.toUpperCase());
+    if (!printer) return { result: 'refused', message: 'Nothing was sent: this printer is not in the settings of printer control.' };
+    switch (request.action) {
+      case 'pause':
+        return pause(printer);
+      case 'light':
+        return light(printer, request.on);
+    }
+  };
+
+  return Object.assign(() => {
     const server = new McpServer({ name: 'wrkbench-printers', version: VERSION }, { instructions: hosted ? HOSTED_INSTRUCTIONS : INSTRUCTIONS, requestState: { verify: confirmations.verify } });
     const printerName = z.string().describe('The printer\'s name, from list_printers');
 
@@ -238,12 +276,6 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
 
     // ---- Straight away ----------------------------------------------------------------
 
-    const immediate = (printer: PrinterConfig, command: Command, refuse: (status: Awaited<ReturnType<PrinterLink['status']>>) => string | null, done: string) =>
-      withPrinter(printer, async (link) => {
-        const reason = refuse(await link.status());
-        return reason ? say(`Nothing was sent: ${reason}.`, true) : describe(await link.send(command), done);
-      });
-
     server.registerTool('upload_print_file', {
       description: 'Copy a sliced .3mf to a printer without starting it. start_print does this by itself, so this is only for getting a file there early.',
       annotations: changes, inputSchema: z.object({ printer: printerName, file: z.string() }),
@@ -255,18 +287,15 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     }));
 
     server.registerTool('pause_print', { description: 'Pause the running print now, without asking. The safest thing to do when something looks wrong.', annotations: changes, inputSchema: z.object({ printer: printerName }) },
-      guarded(async (args) => {
-        const printer = find(args.printer);
-        return callOff(printer) ?? immediate(printer, { kind: 'pause' }, (status) => (status.free ? nothingPrinting(printer) : status.paused ? 'it is already paused' : null), 'The printer accepted the pause.');
-      }));
+      guarded(async (args) => toTool(pause(find(args.printer)))));
 
     server.registerTool('set_light', { description: 'Turn the light inside the printer on or off.', annotations: changes, inputSchema: z.object({ printer: printerName, on: z.boolean() }) },
-      guarded(async (args) => immediate(find(args.printer), { kind: 'light', on: args.on }, () => null, `The printer accepted turning the light ${args.on ? 'on' : 'off'}.`)));
+      guarded(async (args) => toTool(light(find(args.printer), args.on))));
 
     server.registerTool('set_speed', {
       description: 'Change the speed of the running print.', annotations: changes,
       inputSchema: z.object({ printer: printerName, speed: z.enum(Object.keys(SPEEDS) as [keyof typeof SPEEDS, ...Array<keyof typeof SPEEDS>]) }),
-    }, guarded(async (args) => immediate(find(args.printer), { kind: 'speed', speed: args.speed }, (status) => (status.printing ? null : 'nothing is printing'), `The printer accepted ${args.speed} speed.`)));
+    }, guarded(async (args) => toTool(immediate(find(args.printer), { kind: 'speed', speed: args.speed }, (status) => (status.printing ? null : 'nothing is printing'), `The printer accepted ${args.speed} speed.`))));
 
     // ---- Only after a person confirms ---------------------------------------------------
 
@@ -366,7 +395,10 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
     confirmed('resume_print', 'Carry on with a paused print. Asks the person to confirm.', { kind: 'resume' },
       (status) => (status.toolFitted ? 'a laser or cutting tool is fitted, and this only handles 3D prints. Resume it at the printer itself' : status.paused ? null : 'the printer is not paused'), 'Resume', 'Nothing is in the way of the printer moving and heating', 'The printer accepted the resume.');
     confirmed('stop_print', 'Cancel the current print for good. Asks the person to confirm, unless its file is still being copied: then it is simply called off. To stop movement straight away, use pause_print.', { kind: 'stop' },
-      (status, printer) => (status.free ? nothingPrinting(printer) : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.', callOff);
+      (status, printer) => (status.free ? nothingPrinting(printer) : null), 'Cancel', 'Cancel it. It cannot be carried on afterwards', 'The printer accepted the cancel.', (printer) => {
+        const calledOff = callOff(printer);
+        return calledOff === null ? null : say(calledOff);
+      });
 
     server.registerTool('set_temperature', {
       description: `Set the nozzle in use (up to ${HEAT_LIMITS.nozzle} °C) or the bed (up to ${HEAT_LIMITS.bed} °C) when nothing is printing. 0 turns the bed, or every nozzle, off straight away and says what the printer reports afterwards; anything else asks the person to confirm.`,
@@ -409,5 +441,5 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         guarded(async () => json(await wrkbench.queue())));
     }
     return server;
-  };
+  }, { fromWrkbench });
 }

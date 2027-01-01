@@ -11,6 +11,7 @@ import { BrowserApprovals, escape, note, readBody, sendPage } from './approve';
 import { Pins, initConfig, loadConfig } from './config';
 import { TTL_MS } from './confirm';
 import { MAX_BYTES, allowedFile, listFiles, readSlicedFile } from './files';
+import { WrkbenchLink } from './link';
 import { BambuPrinters } from './printer';
 import { serverFactory, type Parts } from './server';
 import { MIN_PASSWORD, SignIns, allowedCallback } from './signin';
@@ -103,13 +104,15 @@ export async function startService({ url, password, port, dir }: ServiceSettings
   const signIns = new SignIns(dir, password);
   const approvals = new BrowserApprovals(() => undefined, TTL_MS, (token) => `${url}/approve/${token}`);
   const resource = `${url}/mcp`;
-  const mcp = createMcpHandler(serverFactory({
+  const factory = serverFactory({
     ...parts,
     previewFolder: previews, openPreview: () => undefined, openApproval: () => undefined,
     hosted: { approvals, filesPage: url, previewLink: (file) => `${url}/preview/${path.basename(file, '.html').slice('preview-'.length)}`, replyWithinMs },
     // Nobody has the link until Claude passes it on, so there is nothing to wait for.
     approvalWaitMs: 0,
-  }), { onerror: (error) => console.error(error.message) });
+  });
+  const link = new WrkbenchLink(dir, parts.config.printers.map((printer) => printer.serial.toUpperCase()), factory.fromWrkbench);
+  const mcp = createMcpHandler(factory, { onerror: (error) => console.error(error.message) });
 
   async function callTools(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const token = /^Bearer ([\w-]+)$/i.exec(request.headers.authorization ?? '')?.[1];
@@ -195,13 +198,45 @@ export async function startService({ url, password, port, dir }: ServiceSettings
     response.writeHead(303, { location: pathname, 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${signIns.page()}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200` }).end();
   }
 
-  function filesPage(response: ServerResponse): void {
+  /** Connecting to Wrkbench, so the app can pause a print and switch the light. */
+  function wrkbenchPart(problem: string): string {
+    const said = problem && `<p class="check" role="alert">${escape(problem)}</p>`;
+    const { state } = link;
+    if (!state) {
+      return `<h2>Wrkbench</h2>${said}<p>Connect Wrkbench to pause a print and switch the light from the app. In Wrkbench, open <strong>Settings</strong>, <strong>Printers</strong> and press <strong>Connect printer control</strong>, then type what it shows here.</p>
+<form method="post" action="/wrkbench"><p><label for="server">Wrkbench address</label><input id="server" class="text" type="url" name="server" placeholder="https://" required></p>
+<p><label for="code">Set-up code</label><input id="code" class="text" name="code" autocomplete="off" required></p><div class="row"><button class="yes">Connect</button></div></form>`;
+    }
+    const now = state.online ? 'Connected to' : state.refused ? 'No longer accepted by' : 'Trying to reach';
+    return `<h2>Wrkbench</h2>${said}<p>${now} <strong>${escape(state.workspace)}</strong> at ${escape(state.server)}.${state.refused ? ' It was removed there, or connected to another copy of this service. Disconnect, then connect it again with a new code.' : ''} Operators and admins there can pause a print and switch the light. They cannot start, resume, cancel or heat anything.</p>
+<form method="post" action="/wrkbench/forget"><div class="row"><button>Disconnect</button></div></form>`;
+  }
+
+  async function connectWrkbench(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const form = await postedForm(request);
+    if (!form) return sendPage(response, 403, note('Nothing was done', 'Open the page again.'));
+    try {
+      await link.pair(form.get('server') ?? '', form.get('code') ?? '');
+    } catch (cause) {
+      return filesPage(response, `Not connected. ${(cause as Error).message}`);
+    }
+    response.writeHead(303, { location: '/' }).end();
+  }
+
+  async function forgetWrkbench(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!(await postedForm(request))) return sendPage(response, 403, note('Nothing was done', 'Open the page again.'));
+    link.forget();
+    response.writeHead(303, { location: '/' }).end();
+  }
+
+  function filesPage(response: ServerResponse, problem = ''): void {
     const rows = listFiles([files]).map(({ path: file, megabytes }) => `<li><span>${escape(path.basename(file))} <small>${megabytes} MB</small></span><form method="post" action="/files/delete"><input type="hidden" name="file" value="${escape(path.basename(file))}"><button aria-label="Delete ${escape(path.basename(file))}">Delete</button></form></li>`);
     sendPage(response, 200, `<h1>Sliced files</h1>
 <p>In Bambu Studio, slice the plate and use <strong>Export plate sliced file</strong>. Add the file here, then ask Claude to print it.</p>
 <form id="add"><p><label for="file">Sliced file (.3mf)</label><input id="file" class="text" type="file" name="file" accept=".3mf" required></p><div class="row"><button class="yes">Add file</button></div></form>
 <p id="said" role="status"></p>
-${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p>'}`, { script: UPLOAD_SCRIPT });
+${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p>'}
+${wrkbenchPart(problem)}`, { script: UPLOAD_SCRIPT });
   }
 
   async function addFile(request: IncomingMessage, response: ServerResponse, encoded: string): Promise<void> {
@@ -260,6 +295,8 @@ ${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p
     const shown = /^\/preview\/([0-9a-f]{16})$/.exec(pathname)?.[1];
     if (adding !== undefined) return signedIn(request) ? addFile(request, response, adding) : json(response, 401, { error: 'Sign in first.' });
     if (pathname === '/files/delete' && request.method === 'POST' && signedIn(request)) return deleteFile(request, response);
+    if (pathname === '/wrkbench' && request.method === 'POST' && signedIn(request)) return connectWrkbench(request, response);
+    if (pathname === '/wrkbench/forget' && request.method === 'POST' && signedIn(request)) return forgetWrkbench(request, response);
     if (pathname !== '/' && !question && !shown) return json(response, 404, { error: 'not_found' });
     if (!signedIn(request)) return signIn(request, response, pathname);
     if (question) return approvals.serve(request, response, question, url);
@@ -310,6 +347,7 @@ ${rows.length ? `<ul class="files">${rows.join('')}</ul>` : '<p>No files yet.</p
     url,
     port: (server.address() as AddressInfo).port,
     close: async () => {
+      link.close();
       await mcp.close();
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
