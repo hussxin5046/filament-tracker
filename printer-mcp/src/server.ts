@@ -108,6 +108,22 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
   const nothingPrinting = (printer: PrinterConfig) =>
     starting.has(printer.serial) ? 'a print has just been sent to this printer and does not show yet. Use the stop button on its screen, or try again in a moment' : 'nothing is printing';
 
+  /** What each printer was last seen printing, and a number that goes up when that is another print. */
+  const seen = new Map<string, { number: number; job: Status['job'] }>();
+
+  /**
+   * Tells two prints with the same name apart. In our recordings the printer's own job numbers are all 0, so this goes
+   * by progress: it never goes backwards within one print. A replacement that is already further on is not noticed.
+   */
+  const printNumber = (serial: string, { job }: Status): number => {
+    const last = seen.get(serial);
+    const back = (now: number | null | undefined, before: number | null | undefined) => now != null && before != null && now < before;
+    const same = last && last.job?.name === job?.name && !back(job?.percent, last.job?.percent) && !back(job?.layer, last.job?.layer);
+    const number = (last?.number ?? 0) + (same ? 0 : 1);
+    seen.set(serial, { number, job });
+    return number;
+  };
+
   const find = (name: string): PrinterConfig => {
     const printer = config.printers.find((candidate) => candidate.name.toLowerCase() === name.trim().toLowerCase());
     if (!printer) throw new Error(`There is no printer called "${name}". There is: ${config.printers.map((candidate) => candidate.name).join(', ')}`);
@@ -337,11 +353,12 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
         if (handled) return handled;
         return withPrinter(printer, async (link) => {
           const status = await link.status();
+          const print = printNumber(printer.serial, status);
           const reason = refuse(status, printer);
           if (reason) return say(`Nothing was sent: ${reason}.`, true);
           const job = status.job?.name ?? 'not given';
           const showing = errorWarning(status);
-          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job], [`${question} the print on ${printer.name}?`, `Job name: "${job}"`, ...(showing ? [`CHECK: ${showing}`] : [])].join('\n'), tick);
+          const wait = await confirmations.ask(server, ctx, [printer.serial, command, job, print], [`${question} the print on ${printer.name}?`, `Job name: "${job}"`, ...(showing ? [`CHECK: ${showing}`] : [])].join('\n'), tick);
           return wait ?? alone(printer, async () => describe(await link.send(command), done));
         });
       }));

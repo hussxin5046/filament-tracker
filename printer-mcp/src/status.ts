@@ -117,6 +117,12 @@ function readErrors(print: Doc): string[] {
 export const errorWarning = ({ errors }: Status): string | null =>
   errors.length ? `the printer is showing an error (${errors.slice(0, 5).join(', ')}${errors.length > 5 ? ` and ${errors.length - 5} more` : ''}). Look at its screen first` : null;
 
+/** 0 is none, and our H2D recording with its laser says 1. Anything else it says is taken to be a tool too. */
+function toolFitted(print: Doc): boolean {
+  const { mount } = obj(obj(print.device).ext_tool);
+  return mount !== undefined && mount !== null && num(mount) !== 0;
+}
+
 export function readStatus(doc: Doc, serial: string): Status {
   const print = obj(doc.print);
   const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
@@ -133,8 +139,7 @@ export function readStatus(doc: Doc, serial: string): Status {
     printing: state === 'RUNNING',
     paused: state === 'PAUSE',
     job: name && !free ? { name, percent: num(print.mc_percent), layer: num(print.layer_num), layers: num(print.total_layer_num), minutesLeft: num(print.mc_remaining_time) } : null,
-    // 0 is none, and our H2D recording with its laser says 1. Any other number is taken to be a tool too.
-    toolFitted: (num(obj(obj(print.device).ext_tool).mount) ?? 0) !== 0,
+    toolFitted: toolFitted(print),
     bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),

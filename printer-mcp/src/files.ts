@@ -63,7 +63,13 @@ export function listFiles(folders: string[]): Array<{ path: string; modified: st
         return [];
       }
     })
-    .map((file) => ({ file, info: statSync(file) }))
+    .flatMap((file) => {
+      try {
+        return [{ file, info: statSync(file) }];
+      } catch {
+        return []; // deleted or renamed since the folder was read
+      }
+    })
     .sort((a, b) => b.info.mtimeMs - a.info.mtimeMs)
     .slice(0, 50)
     .map(({ file, info }) => ({ path: file, modified: info.mtime.toISOString(), megabytes: Math.round(info.size / 1e4) / 100 }));
