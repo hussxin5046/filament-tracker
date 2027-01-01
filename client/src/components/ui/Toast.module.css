@@ -64,9 +64,32 @@
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
+/* Closes an error, which otherwise stays. */
+.close {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  pointer-events: auto;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.close:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
 /* 32 px tall to look at; on touch screens an invisible margin makes the target 44 px. */
 @media (pointer: coarse) {
-  .action::after {
+  .action::after,
+  .close::after {
     content: '';
     position: absolute;
     inset: -6px;
