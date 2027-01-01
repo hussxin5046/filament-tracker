@@ -25,7 +25,10 @@ export function formatHours(hours: number): string {
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  // A date with no time is that day everywhere. Read as a moment it is midnight UTC, still the day before in the US.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(iso);
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 export function formatDateTime(iso: string): string {
@@ -49,9 +52,16 @@ export function toDateInput(date: Date): string {
   return local.toISOString().slice(0, 10);
 }
 
-/** Parse what someone typed into a numeric box. Accepts a decimal comma. Empty or invalid gives null. */
-export function parseNumber(text: string): number | null {
-  const cleaned = text.trim().replace(',', '.');
+const THOUSANDS = /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/;
+const groupsWithCommas = (locale?: string) => new Intl.NumberFormat(locale).formatToParts(1_000_000).some((part) => part.type === 'group' && part.value === ',');
+
+/**
+ * Parse what someone typed into a numeric box. "1,000" is a thousand where commas separate thousands (the UK and
+ * the US, for example); otherwise a comma is a decimal comma, so "1,5" is one and a half. Empty or invalid gives null.
+ */
+export function parseNumber(text: string, locale?: string): number | null {
+  const typed = text.trim();
+  const cleaned = THOUSANDS.test(typed) && (typed.includes('.') || groupsWithCommas(locale)) ? typed.replaceAll(',', '') : typed.replace(',', '.');
   if (cleaned === '') return null;
   const value = Number(cleaned);
   return Number.isFinite(value) ? value : null;

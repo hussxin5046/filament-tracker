@@ -10,14 +10,11 @@ import { useItems } from '@/hooks/useCatalog';
 import { useStockChange } from '@/hooks/useUndo';
 import { saveBlob } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
+import { reorderCsv } from '@/lib/reorderCsv';
 import type { ReorderData, ReorderLine } from '@/lib/types';
 import styles from '@/pages/ReorderPage.module.css';
 
 const amount = (value: number, line: ReorderLine) => `${formatNumber(value, line.decimals)}${line.unit ? ` ${line.unit}` : ''}`;
-const csvCell = (value: string | number) => {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 /** Only follow links that are plainly web addresses; supplier websites are free text typed by members. */
 const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : null);
@@ -66,13 +63,7 @@ export function ReorderPage() {
   };
 
   const download = () => {
-    const rows = [
-      ['supplier', 'item', 'category', 'reason', 'in_stock', 'minimum', 'order_quantity', 'unit', 'estimated_cost'],
-      ...data.groups.flatMap((group) =>
-        group.lines.map((line) => [group.supplier?.name ?? '', line.name, line.typeName, line.reason, line.quantity, line.minQuantity, line.suggested, line.unit, line.estimatedCost]),
-      ),
-    ];
-    saveBlob(new Blob(['﻿' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), `reorder-${workspace?.name ?? 'list'}.csv`);
+    saveBlob(new Blob(['﻿' + reorderCsv(data, workspace?.currency ?? '')], { type: 'text/csv;charset=utf-8' }), `reorder-${workspace?.name ?? 'list'}.csv`);
   };
 
   const receive = (line: ReorderLine) =>

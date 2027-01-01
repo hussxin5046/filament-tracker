@@ -39,7 +39,7 @@ Any host that runs a Docker image with a persistent volume works: a VPS, a home 
 
 ## Option 2: Node.js without Docker
 
-You need Node.js 22.9 or newer.
+You need Node.js 22.12 or newer.
 
 ```bash
 npm ci
@@ -73,7 +73,7 @@ All settings are environment variables. The server checks them when it starts, a
 
 | Variable | What to set |
 | --- | --- |
-| `JWT_SECRET` | A long random string, at least 16 characters, used to sign people in. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
+| `JWT_SECRET` | A long random string, at least 32 characters, used to sign people in. The server does not start with a shorter one, or with the example value from `.env.example`. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
 | `DATABASE_URL` | Where the database file is, for example `file:/data/app.db`. The Docker image sets this |
 
 ### Your site's address
@@ -95,7 +95,7 @@ Without email, password-reset links and job request updates are only printed to 
 | `SMTP_URL` | Sends through any mail server, for example `smtps://user:password@smtp.example.com:465` |
 | `MAIL_FROM` | Who emails come from, for example `Workshop <workshop@example.com>`. It must be an address on a domain your mail provider has verified. Default `Wrkbench <no-reply@localhost>` |
 
-With email set up, a new account is also sent a link to confirm its address, and cannot be added to someone else's workspace until it is opened. Accounts that existed before count as confirmed.
+With email set up, a new account is also sent a link to confirm its address, and cannot join someone else's workspace, or invite people to its own, until it is opened. Accounts that existed before count as confirmed.
 
 | Variable | Default | What it does |
 | --- | --- | --- |

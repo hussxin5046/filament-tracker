@@ -10,7 +10,7 @@ By contributing, you agree that your contribution is licensed under the [AGPL-3.
 
 ## Set up a development copy
 
-Follow [Try it on your computer](README.md#try-it-on-your-computer) in the README. In short: Node.js 22.9 or newer, copy `server/.env.example` to `server/.env`, set `JWT_SECRET` and `SEED_PASSWORD`, then `npm run setup` and `npm run dev`.
+Follow [Try it on your computer](README.md#try-it-on-your-computer) in the README. In short: Node.js 22.12 or newer, copy `server/.env.example` to `server/.env`, set `JWT_SECRET` and `SEED_PASSWORD`, then `npm run setup` and `npm run dev`.
 
 `npm run dev` starts two things: the API on <http://localhost:4000> and the web app on <http://localhost:5173>, which forwards API calls to the first. Both reload when you save a file.
 

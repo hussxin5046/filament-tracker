@@ -1,13 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@/db';
+import { prisma, type Db } from '@/db';
 import { ownerOnly, requireAuth, ROLES, workspaceGuard } from '@/auth';
 import { HttpError, notFound, param, parse } from '@/http';
 import { idempotent } from '@/idempotency';
-import { broadcastChanges } from '@/realtime';
+import { rateLimit } from '@/rateLimit';
+import { broadcastChanges, notifyWorkspace, stopWatching } from '@/realtime';
 import { registerReferenceRoutes } from '@/routes/reference';
-import { recordActivity } from '@/services/activity';
-import { confirmationRequired } from '@/services/mail';
+import { describeActivity, recordActivity } from '@/services/activity';
+import { hasAmounts } from '@/services/currency';
+import { invitableEmail, sendInvitation, stillOpen } from '@/services/invitations';
 import { addFromReference, pickSchema } from '@/services/reference';
 import { MAX_MARGIN } from '@/services/projects';
 import { importSnapshot, snapshotSchema } from '@/services/snapshot';
@@ -115,15 +117,66 @@ workspacesRouter.post('/workspaces', async (req, res) => {
 /** Any member, including a viewer, may leave. Registered before the guard, which limits viewer and operator writes. */
 workspacesRouter.post('/workspaces/:wid/leave', async (req, res) => {
   const workspaceId = param(req, 'wid');
-  const membership = await prisma.membership.findUnique({
-    where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+  // Counting the owners and leaving happen together, so two owners leaving at once cannot both be let go.
+  await prisma.$transaction(async (tx) => {
+    const membership = await tx.membership.findUnique({
+      where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+    });
+    if (!membership) throw notFound('Workspace');
+    if (membership.role === 'owner') {
+      const owners = await tx.membership.count({ where: { workspaceId, role: 'owner' } });
+      if (owners <= 1) throw new HttpError(409, 'You are the only owner. Make someone else an owner first, or delete the workspace.');
+    }
+    await tx.membership.delete({ where: { id: membership.id } });
   });
-  if (!membership) throw notFound('Workspace');
-  if (membership.role === 'owner') {
-    const owners = await prisma.membership.count({ where: { workspaceId, role: 'owner' } });
-    if (owners <= 1) throw new HttpError(409, 'You are the only owner. Make someone else an owner first, or delete the workspace.');
-  }
-  await prisma.membership.delete({ where: { id: membership.id } });
+  stopWatching(workspaceId, req.userId);
+  res.status(204).end();
+});
+
+// ---- Invitations to answer ---------------------------------------------------
+
+workspacesRouter.get('/invitations', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  if (!email) return void res.json([]);
+  const invitations = await prisma.invitation.findMany({
+    where: { email, ...stillOpen() },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, role: true, workspace: { select: { name: true } }, invitedBy: { select: { name: true } } },
+  });
+  res.json(invitations.map(({ id, role, workspace, invitedBy }) => ({ id, role, workspace: workspace.name, invitedBy: invitedBy?.name ?? null })));
+});
+
+/** Takes the invitation away, so it can be answered once only, and only by the person it was sent to. */
+async function takeInvitation(db: Db, id: string, email: string | null) {
+  const invitation = email ? await db.invitation.findFirst({ where: { id, email, ...stillOpen() } }) : null;
+  if (!invitation) throw notFound('Invitation');
+  await db.invitation.delete({ where: { id } });
+  return invitation;
+}
+
+workspacesRouter.post('/invitations/:id/accept', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  const workspaceId = await prisma.$transaction(async (tx) => {
+    const { workspaceId, role } = await takeInvitation(tx, param(req, 'id'), email);
+    const { user } = await tx.membership.upsert({
+      where: { userId_workspaceId: { userId: req.userId, workspaceId } },
+      create: { userId: req.userId, workspaceId, role },
+      update: {},
+      select: { user: { select: { name: true } } },
+    });
+    await tx.activityLog.create({
+      data: { workspaceId, userId: req.userId, userName: user.name, action: 'member.create', entityType: 'member', summary: `Joined as ${role}`, movementIds: [] },
+    });
+    return workspaceId;
+  });
+  notifyWorkspace(workspaceId);
+  res.json({ workspaceId });
+});
+
+workspacesRouter.post('/invitations/:id/decline', async (req, res) => {
+  const email = await invitableEmail(req.userId);
+  const { workspaceId } = await prisma.$transaction((tx) => takeInvitation(tx, param(req, 'id'), email));
+  notifyWorkspace(workspaceId);
   res.status(204).end();
 });
 
@@ -141,7 +194,16 @@ scoped.get('/', async (req, res) => {
 
 scoped.patch('/', ownerOnly, async (req, res) => {
   const data = parse(workspaceInput.partial(), req.body);
-  res.json(await prisma.workspace.update({ where: { id: req.workspaceId }, data, select: workspaceFields }));
+  const where = { id: req.workspaceId };
+  const workspace = await prisma.$transaction(async (tx) => {
+    // Amounts are stored as plain numbers, so another currency would relabel every one of them.
+    const { currency } = await tx.workspace.findUniqueOrThrow({ where, select: { currency: true } });
+    if (data.currency && data.currency !== currency && (await hasAmounts(tx, req.workspaceId))) {
+      throw new HttpError(409, `This workspace already holds amounts in ${currency}, so its currency cannot change. Create a new workspace to work in ${data.currency}.`);
+    }
+    return tx.workspace.update({ where, data, select: workspaceFields });
+  });
+  res.json(workspace);
 });
 
 scoped.delete('/', ownerOnly, async (req, res) => {
@@ -164,27 +226,52 @@ scoped.get('/members', async (req, res) => {
 
 const roleSchema = z.enum(ROLES);
 
-scoped.post('/members', ownerOnly, async (req, res) => {
-  const { email, role } = parse(z.object({ email: z.string().trim().toLowerCase(), role: roleSchema }), req.body);
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) throw new HttpError(404, 'No account uses that email yet. Ask them to register first, then add them here.');
-  // Until the address is confirmed, the account may belong to someone who only typed it in.
-  if (confirmationRequired() && !user.emailVerifiedAt) {
-    throw new HttpError(409, 'That account has not confirmed its email address yet. Ask them to open the link Wrkbench emailed them, then add them here.');
-  }
-  const existing = await prisma.membership.findUnique({
-    where: { userId_workspaceId: { userId: user.id, workspaceId: req.workspaceId } },
-  });
-  if (existing) throw new HttpError(409, 'They are already a member of this workspace');
-  const member = await prisma.membership.create({ data: { userId: user.id, workspaceId: req.workspaceId, role } });
-  res.status(201).json({ id: member.id, role, userId: user.id, name: user.name, email: user.email });
+// ---- Invitations -------------------------------------------------------------
+
+const inviteLimit = rateLimit(20, 60 * 60 * 1000, { key: (req) => `invite:${req.userId}`, message: 'That is a lot of invitations in a row. Wait an hour, then send more.' });
+const invitationFields = { id: true, email: true, role: true, createdAt: true } as const;
+
+scoped.get('/invitations', ownerOnly, async (req, res) => {
+  res.json(await prisma.invitation.findMany({ where: { workspaceId: req.workspaceId, ...stillOpen() }, orderBy: { createdAt: 'asc' }, select: invitationFields }));
 });
 
-async function assertNotLastOwner(workspaceId: string, membershipId: string) {
-  const target = await prisma.membership.findFirst({ where: { id: membershipId, workspaceId } });
+/** The answer is the same whether or not the address has an account, so this cannot be used to find out who does. */
+scoped.post('/invitations', ownerOnly, inviteLimit, async (req, res) => {
+  const { email, role } = parse(z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a valid email address')), role: roleSchema }), req.body);
+  const inviter = await prisma.user.findUniqueOrThrow({ where: { id: req.userId }, select: { isGuest: true } });
+  if (inviter.isGuest) throw new HttpError(403, 'Create an account to invite people. Guest sessions are temporary.');
+  const from = await invitableEmail(req.userId);
+  if (!from) throw new HttpError(403, 'Confirm your own email address before you invite people.');
+  // Members can already see each other's addresses, so this gives nothing away.
+  if (await prisma.membership.findFirst({ where: { workspaceId: req.workspaceId, user: { email } } })) {
+    throw new HttpError(409, 'They are already a member of this workspace');
+  }
+  const again = { role, invitedById: req.userId, createdAt: new Date() };
+  const invitation = await prisma.invitation.upsert({
+    where: { workspaceId_email: { workspaceId: req.workspaceId, email } },
+    create: { workspaceId: req.workspaceId, email, ...again },
+    update: again,
+    select: invitationFields,
+  });
+  sendInvitation(email, from);
+  // Without the address: everyone in the workspace can read its activity.
+  describeActivity(`Invited someone as ${role}`);
+  res.status(201).json(invitation);
+});
+
+scoped.delete('/invitations/:id', ownerOnly, async (req, res) => {
+  const { count } = await prisma.invitation.deleteMany({ where: { id: param(req, 'id'), workspaceId: req.workspaceId } });
+  if (count !== 1) throw notFound('Invitation');
+  describeActivity('Cancelled an invitation');
+  res.status(204).end();
+});
+
+/** Call inside the transaction that makes the change: two owners changed at once must not both pass. */
+async function assertNotLastOwner(db: Db, workspaceId: string, membershipId: string) {
+  const target = await db.membership.findFirst({ where: { id: membershipId, workspaceId } });
   if (!target) throw notFound('Member');
   if (target.role === 'owner') {
-    const owners = await prisma.membership.count({ where: { workspaceId, role: 'owner' } });
+    const owners = await db.membership.count({ where: { workspaceId, role: 'owner' } });
     if (owners <= 1) throw new HttpError(409, 'A workspace needs at least one owner');
   }
   return target;
@@ -193,15 +280,21 @@ async function assertNotLastOwner(workspaceId: string, membershipId: string) {
 scoped.patch('/members/:id', ownerOnly, async (req, res) => {
   const { role } = parse(z.object({ role: roleSchema }), req.body);
   const id = param(req, 'id');
-  if (role !== 'owner') await assertNotLastOwner(req.workspaceId, id);
-  else if (!(await prisma.membership.findFirst({ where: { id, workspaceId: req.workspaceId } }))) throw notFound('Member');
-  const member = await prisma.membership.update({ where: { id }, data: { role } });
+  const member = await prisma.$transaction(async (tx) => {
+    if (role !== 'owner') await assertNotLastOwner(tx, req.workspaceId, id);
+    else if (!(await tx.membership.findFirst({ where: { id, workspaceId: req.workspaceId } }))) throw notFound('Member');
+    return tx.membership.update({ where: { id }, data: { role } });
+  });
   res.json({ id: member.id, role: member.role });
 });
 
 scoped.delete('/members/:id', ownerOnly, async (req, res) => {
   const id = param(req, 'id');
-  await assertNotLastOwner(req.workspaceId, id);
-  await prisma.membership.delete({ where: { id } });
+  const removed = await prisma.$transaction(async (tx) => {
+    const target = await assertNotLastOwner(tx, req.workspaceId, id);
+    await tx.membership.delete({ where: { id } });
+    return target;
+  });
+  stopWatching(req.workspaceId, removed.userId);
   res.status(204).end();
 });

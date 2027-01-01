@@ -44,6 +44,22 @@ export interface Member {
   email: string;
 }
 
+/** Someone asked to join, as the workspace's owners see it. */
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+}
+
+/** The same, as the person invited sees it. */
+export interface InvitationToMe {
+  id: string;
+  role: Role;
+  workspace: string;
+  invitedBy: string | null;
+}
+
 export interface Unit {
   id: string;
   name: string;
@@ -242,6 +258,14 @@ export interface MaintenanceLog {
   machine: { name: string };
   user: { name: string } | null;
   parts: Array<{ id: string; quantity: number; item: { name: string } }>;
+}
+
+/** A part a service used more of than was in stock: only what was there was taken. */
+export interface ServiceShortfall {
+  itemId: string;
+  name: string;
+  requested: number;
+  taken: number;
 }
 
 export interface JobUsage {

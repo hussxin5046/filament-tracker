@@ -27,7 +27,11 @@ Both exports carry each spool's tag (the one a printer reads, or the serial of i
 
 **Workspace file (JSON)** merges a file exported from Wrkbench into the current workspace. Categories, units, suppliers, locations, machine types and machines that already exist with the same name are reused, and a maintenance task that is already there is not added twice; items, projects and jobs are added as new. An imported project keeps the target margin it was using, even if this workspace's is different.
 
-To start fresh from a backup, create a new blank workspace and import the file into it.
+Prices and costs are never converted. A file with amounts in one currency is refused by a workspace that uses another.
+
+A job can have used an item that was deleted later, which the file leaves out. The job is still added, with its costs, and the import lists each material it had to leave behind, with the job it belongs to.
+
+To start fresh from a backup, create a new blank workspace with the same **Currency** and import the file into it.
 
 **Printed labels and written stickers** point at an item or location by its id. An import gives items and locations the same ids back whenever nothing else in that Wrkbench holds them, so restoring a backup into an emptied Wrkbench leaves every [label](Labels-and-scanning.md) and [spool tag](Spool-tags.md) working. Importing next to the originals (a second copy in the same Wrkbench) makes new ids for the copies, and the labels keep pointing at the originals. A tag that an item already in the workspace carries stays with that item.
 
@@ -36,7 +40,9 @@ To start fresh from a backup, create a new blank workspace and import the file i
 **Items (CSV)** adds items from a CSV file, which any spreadsheet program can save.
 
 - The file needs a `name` column.
-- Optional columns: `type` (the category), `sku`, `quantity`, `unit`, `capacity` (the full or pack size), `min_quantity`, `unit_cost`, `supplier`, `location`, `notes`, `tag_id`, plus any custom field by its label (for example `Colour` or `Diameter`).
+- Optional columns: `type` (the category), `sku`, `quantity`, `unit`, `capacity` (the full or pack size), `min_quantity`, `unit_cost`, `unit_cost_currency`, `supplier`, `location`, `notes`, `tag_id`, plus any custom field by its label (for example `Colour` or `Diameter`).
+- Write dates as year-month-day, such as `2026-04-03`. A row with any other date is skipped and listed, because 03/04 means different days in different countries.
+- `unit_cost_currency` says which currency the price is in, such as `GBP`. Leave it out and prices are taken to be in the workspace's own currency. A row priced in any other currency is skipped and listed.
 - Choose a **Category for rows without a type column**.
 
 The easiest way to get the columns right is to export your inventory as CSV first and use that file as a template.

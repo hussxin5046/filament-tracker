@@ -281,3 +281,22 @@ describe('following a print', () => {
     expect(await prisma.job.count()).toBe(jobs);
   });
 });
+
+describe('spools kept in pounds or ounces', () => {
+  it('gives up the grams the print used, in the spool\'s own unit', async () => {
+    const { workspaceId } = target;
+    const unit = (name: string, symbol: string) => prisma.unit.create({ data: { workspaceId, name, symbol } });
+    const [pounds, ounces] = [await unit('Pounds', 'lb'), await unit('Ounces', 'oz')];
+    await prisma.item.update({ where: { id: black.id }, data: { unitId: pounds.id, quantity: 2 } });
+    await prisma.item.update({ where: { id: white.id }, data: { unitId: ounces.id, quantity: 35 } });
+    const at = T0 + 1000 * HOUR;
+    printer.job = { name: 'us_bracket', percent: 0, remainingMinutes: 60, layer: 1, totalLayers: 100 };
+    printer.state = 'RUNNING';
+    await step(file, at);
+    printer.state = 'FINISH';
+    await step(file, at + HOUR);
+    // 29.2 g is 0.0644 lb and 9.2 g is 0.3245 oz.
+    expect(await stock(black.id)).toBeCloseTo(2 - 0.0644, 4);
+    expect(await stock(white.id)).toBeCloseTo(35 - 0.3245, 4);
+  });
+});

@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Chip, ChipRow, ErrorNote, Muted, TypeIcon } from '@/components/ui/Display';
 import { Checkbox, FormGrid, NumberField, SelectField, TextAreaField, TextField } from '@/components/ui/Form';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
 import { CustomFieldInput, fromDraft, toDraft, type FieldDraft } from '@/components/items/CustomFieldInput';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import type { Catalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { flattenLocations, formatNumber, parseNumber } from '@/lib/format';
+import { convertAmount, quantityToSave, unreadableAmount } from '@/lib/itemAmounts';
 import type { Item } from '@/lib/types';
 import styles from '@/components/items/Items.module.css';
 
@@ -27,13 +28,17 @@ const numberText = (value: number | null | undefined) => (value === null || valu
 export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
   const { wsPath, workspace } = useWorkspace();
   const { run, busy } = useAction();
+  const confirm = useConfirm();
   const source: Partial<Item> = item ?? initial ?? {};
 
   const [typeId, setTypeId] = useState(source.itemTypeId ?? catalog.types[0]?.id ?? '');
   const type = catalog.typeById.get(typeId);
   const [name, setName] = useState(source.name ?? '');
-  const [quantity, setQuantity] = useState(numberText(source.quantity ?? (item ? 0 : null)));
+  const [openedQuantity] = useState(numberText(source.quantity ?? (item ? 0 : null)));
+  const [quantity, setQuantity] = useState(openedQuantity);
   const [unitId, setUnitId] = useState(source.unitId ?? type?.defaultUnitId ?? '');
+  /** The unit the amounts typed below are in. It stays behind the chosen unit when they could not be converted. */
+  const [amountsIn, setAmountsIn] = useState(unitId);
   const [minQuantity, setMinQuantity] = useState(numberText(source.minQuantity || null));
   const [capacity, setCapacity] = useState(numberText(source.capacity));
   // Cost is entered the way it is paid for ("19.99 per 1000 g") and stored per single unit.
@@ -54,10 +59,26 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
   const unit = catalog.unitById.get(unitId);
   const locations = useMemo(() => flattenLocations(catalog.locations), [catalog.locations]);
 
+  const changeUnit = (id: string) => {
+    setUnitId(id);
+    // A new item's amounts are still being typed, and an amount with no unit yet has nothing to convert from.
+    if (!item || !amountsIn) return setAmountsIn(id);
+    if (id === amountsIn) return;
+    const [from, to] = [catalog.unitById.get(amountsIn)?.symbol ?? '', catalog.unitById.get(id)?.symbol ?? ''];
+    const amount = convertAmount(quantity, from, to);
+    if (amount === null) return;
+    setQuantity(amount);
+    setMinQuantity(convertAmount(minQuantity, from, to) ?? minQuantity);
+    setCapacity(convertAmount(capacity, from, to) ?? capacity);
+    // More places here: the cost of a single unit is worked out from it.
+    setPriceQty(convertAmount(priceQty, from, to, 8) ?? priceQty);
+    setAmountsIn(id);
+  };
+
   const changeType = (id: string) => {
     const next = catalog.typeById.get(id);
     setTypeId(id);
-    if (next?.defaultUnitId) setUnitId(next.defaultUnitId);
+    if (next?.defaultUnitId) changeUnit(next.defaultUnitId);
     // Keep whatever was already typed for fields the new type also has.
     setDraft((current) => ({ ...toDraft(next?.fields ?? [], {}), ...Object.fromEntries(Object.entries(current).filter(([key]) => next?.fields.some((f) => f.key === key))) }));
   };
@@ -68,10 +89,30 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
     setError('');
     if (!type) return setError('Choose a category first. You can add categories in Settings.');
     if (!name.trim()) return setError('Give the item a name.');
-    const qty = parseNumber(quantity) ?? 0;
-    if (qty < 0) return setError('Quantity cannot be negative.');
+    const unreadable = unreadableAmount([
+      ['Quantity in stock', quantity],
+      ['Minimum stock level', minQuantity],
+      ['Full / pack size', capacity],
+      ['Price', price],
+      ['Price is for', priceQty],
+      ['Hours used so far', usageHours],
+      ['Expected life', lifeHours],
+      ...type.fields.filter((f) => f.fieldType === 'number').map((f): [string, string] => [f.label, String(draft[f.key] ?? '')]),
+    ]);
+    if (unreadable) return setError(`${unreadable} is not a number Wrkbench can read. Type it like 1,250.5.`);
+    const qty = quantityToSave(quantity, openedQuantity, Boolean(item));
+    if (qty !== undefined && qty < 0) return setError('Quantity cannot be negative.');
     const missing = type.fields.find((f) => f.required && (draft[f.key] === '' || draft[f.key] === undefined));
     if (missing) return setError(`${missing.label} is required.`);
+    if (amountsIn !== unitId && (qty ?? parseNumber(quantity))) {
+      const to = unit ? unit.name.toLowerCase() : 'no unit';
+      const ok = await confirm({
+        title: 'Change the unit?',
+        message: `Wrkbench cannot convert ${catalog.unitById.get(amountsIn)?.name.toLowerCase() ?? 'the old unit'} to ${to}. The quantity will be saved as ${quantity} ${unit?.symbol ?? ''}`.trim() + '. Check it, the minimum, the pack size and the price before you save.',
+        confirmLabel: 'Save as typed',
+      });
+      if (!ok) return;
+    }
     const per = parseNumber(priceQty) || 1;
     const paid = parseNumber(price) ?? 0;
 
@@ -139,7 +180,7 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
       <FormGrid>
         <TextField label="Name *" value={name} onChange={setName} wide autoFocus={!item} placeholder={type ? `e.g. a ${type.name.toLowerCase()}` : ''} />
         <NumberField label="Quantity in stock" value={quantity} onChange={setQuantity} suffix={unit?.symbol} placeholder="0" />
-        <SelectField label="Unit" value={unitId} onChange={setUnitId}>
+        <SelectField label="Unit" value={unitId} onChange={changeUnit}>
           <option value="">No unit</option>
           {catalog.units.map((u) => (
             <option key={u.id} value={u.id}>

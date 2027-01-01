@@ -25,8 +25,10 @@ export function attachRealtime(server: HttpServer): Server {
   io.on('connection', (socket) => {
     socket.on('workspace:join', async (workspaceId: unknown) => {
       if (typeof workspaceId !== 'string') return;
+      // Checked again here: a sign-in can be ended while its connection is still being made.
+      if (!(await userForSession(String(socket.handshake.auth?.token ?? '')))) return;
       const role = await getRole(socket.data.userId, workspaceId);
-      if (!role) return;
+      if (!role || socket.data.ended) return;
       for (const joined of socket.rooms) {
         if (joined.startsWith('workspace:')) {
           socket.leave(joined);
@@ -63,6 +65,37 @@ export function notifyWorkspaceSoon(workspaceId: string): void {
       notifyWorkspace(workspaceId);
     }, 250),
   );
+}
+
+/**
+ * Someone stopped being a member: their open browsers hear no more about this workspace. They are told once that
+ * something changed, so their screen reloads and finds the workspace gone.
+ */
+export function stopWatching(workspaceId: string, userId: string): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId !== userId || !socket.rooms.has(room(workspaceId))) continue;
+    socket.leave(room(workspaceId));
+    socket.emit('workspace:changed', { by: null, at: Date.now() });
+    watchersChanged(workspaceId);
+  }
+}
+
+/**
+ * Someone's sign-ins were ended: every connection made with one of them stops hearing anything now, and is closed.
+ * The connection itself is closed, rather than the socket told to go, so that the browser tries again by itself:
+ * the device that carries on gets back in with its new token, and the others are refused.
+ */
+export function endConnections(userId: string): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId !== userId) continue;
+    socket.data.ended = true;
+    for (const joined of [...socket.rooms]) {
+      if (!joined.startsWith('workspace:')) continue;
+      socket.leave(joined);
+      watchersChanged(joined.slice('workspace:'.length));
+    }
+    socket.conn.close();
+  }
 }
 
 /** Send one named event to everyone looking at a workspace, without making them reload anything. */

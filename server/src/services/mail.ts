@@ -60,7 +60,8 @@ async function sendViaResend(apiKey: string, mail: Mail): Promise<void> {
  */
 export function sendMail(mail: Mail): void {
   const failed = (error: unknown) => {
-    console.error(`[mail] Could not send "${mail.subject}" to ${mail.to}:`, error instanceof Error ? error.message : error);
+    // The values go in as arguments: an address may hold a "%", which the first argument would read as a placeholder.
+    console.error('[mail] Could not send "%s" to %s:', mail.subject, mail.to, error instanceof Error ? error.message : error);
   };
   if (env.RESEND_API_KEY) {
     sendViaResend(env.RESEND_API_KEY, mail).catch(failed);
