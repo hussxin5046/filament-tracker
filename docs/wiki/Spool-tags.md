@@ -60,7 +60,7 @@ From the spool's sheet you can then change its stock or press **Load into…** t
 Scanning an OpenSpool tag that Wrkbench has not seen (a spool tagged with another tool, say) shows what the tag says and then:
 
 - **This is one of these**: spools in stock that fit the tag, best match first. Choosing one ties the sticker to it, so no duplicate is made. This is also the quick way to tie stickers to spools you already have.
-- **Add as a new spool** (admins): the usual item form, filled in from the tag. A material your workspace does not list becomes **Other**.
+- **Add as a new spool** (admins): the short [add a spool](Inventory.md#add-a-spool) form, filled in from the tag. A material your workspace does not list becomes **Other**.
 
 Without NFC, paste the tag's contents instead: **Add item**, **From a spool tag**, and paste into **Or type a code**.
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Cog, FileBox, Pencil, Plus } from 'lucide-react';
+import { AmountDialog, SetAmount } from '@/components/items/AmountLeft';
 import { ItemForm } from '@/components/items/ItemForm';
 import { ItemPicker } from '@/components/items/ItemPicker';
 import { MachineForm, SubUnitForm } from '@/components/machines/MachineForms';
@@ -16,9 +17,8 @@ import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { useSlotActions } from '@/hooks/useSlotActions';
 import { feederFor, usePrinterStates } from '@/hooks/usePrinters';
-import { useStockChange } from '@/hooks/useUndo';
 import { formatHours, formatQuantity, isLow, itemPlace } from '@/lib/format';
-import { describeDetected, detectedGrams, newSpoolFrom, rankForTray } from '@/lib/spoolMatch';
+import { describeDetected, detectedGrams, isSpoolType, newSpoolFrom, rankForTray } from '@/lib/spoolMatch';
 import type { AddResult } from '@/lib/reference';
 import { MACHINE_STATUS } from '@/lib/status';
 import type { Detected, Item, Machine, MaintenanceData, PrinterControlStatus, Slot, SubUnit } from '@/lib/types';
@@ -31,7 +31,9 @@ type Dialog =
   | { kind: 'subUnit'; subUnit?: SubUnit; machineId?: string }
   | { kind: 'slot'; subUnit: SubUnit; slot: Slot; picking: boolean }
   | { kind: 'newSpool'; subUnit: SubUnit; slot: Slot; initial: Partial<Item> }
-  | { kind: 'spoolCatalogue'; subUnit: SubUnit; slot: Slot; preset: SpoolPreset };
+  | { kind: 'spoolCatalogue'; subUnit: SubUnit; slot: Slot; preset: SpoolPreset }
+  /** A spool was just linked: how much is on it? */
+  | { kind: 'amount'; itemId: string; detected: Detected | null };
 
 export function MachinesPage() {
   const { canEdit, canOperate, money } = useWorkspace();
@@ -41,9 +43,8 @@ export function MachinesPage() {
   const maintenance = useWsQuery<MaintenanceData>('/maintenance');
   const control = useWsQuery<PrinterControlStatus>('/printer-control');
   const navigate = useNavigate();
-  const stock = useStockChange();
   const slots = useSlotActions();
-  const busy = stock.busy || slots.busy;
+  const busy = slots.busy;
   const { machine: focus } = useMachineFocus();
   const printers = usePrinterStates();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -70,13 +71,14 @@ export function MachinesPage() {
     if (await slots.setSlot(subUnit, slot, itemId)) setDialog(null);
   };
 
+  /** Link a spool that is in stock, then ask how much is on it while the answer is at hand. */
+  const link = async (subUnit: SubUnit, slot: Slot, itemId: string) => {
+    if (await slots.setSlot(subUnit, slot, itemId)) setDialog({ kind: 'amount', itemId, detected: detectedIn(subUnit, slot) });
+  };
+
   /** What the printer sees in a slot: live while it is reporting, otherwise what was last saved. */
   const detectedIn = (subUnit: SubUnit, slot: Slot): Detected | null =>
     feederFor(subUnit, subUnit.machineId ? printers.get(subUnit.machineId) : undefined)?.trays.find((tray) => tray.position === slot.position) ?? slot.detected;
-
-  /** Bring the item's stock in line with what the printer reads off the spool's tag. Audited like any adjustment. */
-  const applyPrinterFigure = (item: Item, grams: number) =>
-    stock.change(item.id, { mode: 'set', value: grams, note: 'Read from the printer' }, `${item.name} set to ${grams} g`);
 
   // One machine added: open it so the user can give it a name, serial number and location.
   const added = (result: AddResult) => {
@@ -232,9 +234,6 @@ export function MachinesPage() {
         const detected = detectedIn(subUnit, slot);
         const seen = detected?.state === 'loaded' ? detected : null;
         const grams = detectedGrams(seen);
-        const inGrams = item?.unitId ? catalog.unitById.get(item.unitId)?.symbol === 'g' : false;
-        // Worth offering only when the two figures really disagree, and only downward for someone who cannot add stock.
-        const differs = item && grams !== null && inGrams && Math.abs(item.quantity - grams) >= Math.max(5, (item.capacity ?? 0) * 0.02) && (canEdit || grams < item.quantity);
         return (
           <Modal
             title={`${subUnit.name} · slot ${slot.position}`}
@@ -254,7 +253,7 @@ export function MachinesPage() {
                   {canEdit && seen && (
                     <>
                       <Button onClick={() => setDialog({ kind: 'newSpool', subUnit, slot, initial: newSpoolFrom(seen, catalog, subUnit.machineId) })}>Add as a new spool</Button>
-                      <Button onClick={() => setDialog({ kind: 'spoolCatalogue', subUnit, slot, preset: { material: seen.material, colour: seen.colour, machineId: subUnit.machineId } })}>Pick from catalogue</Button>
+                      <Button onClick={() => setDialog({ kind: 'spoolCatalogue', subUnit, slot, preset: { brand: seen.brand, material: seen.material, colour: seen.colour, machineId: subUnit.machineId } })}>Pick from catalogue</Button>
                     </>
                   )}
                   <Button variant="primary" onClick={() => setDialog({ ...dialog, picking: true })}>
@@ -273,13 +272,9 @@ export function MachinesPage() {
                   <strong>{describeDetected(seen)}</strong>
                   {grams !== null && <Muted>about {grams} g of {seen.spoolWeightGrams} g</Muted>}
                 </div>
-                {differs && (
-                  <Button size="sm" onClick={() => applyPrinterFigure(item, grams!)} disabled={busy}>
-                    Set stock to {grams} g
-                  </Button>
-                )}
               </div>
             )}
+            {item && canOperate && <SetAmount item={item} catalog={catalog} detected={seen} />}
             {item ? (
               <Muted>
                 {subUnit.externalId
@@ -311,7 +306,7 @@ export function MachinesPage() {
                 itemPlace(item, catalog),
               ].filter(Boolean).join(' · ')
             }
-            onPick={(item) => setSlot(dialog.subUnit, dialog.slot, item.id)}
+            onPick={(item) => (isSpoolType(catalog.typeById.get(item.itemTypeId)) ? link : setSlot)(dialog.subUnit, dialog.slot, item.id)}
             onClose={() => setDialog(null)}
           />
         );
@@ -323,8 +318,12 @@ export function MachinesPage() {
           preset={dialog.preset}
           onClose={() => setDialog(null)}
           // The catalogue made the item; put it in the slot it was read from.
-          onAdded={(result) => (result.itemIds[0] ? void setSlot(dialog.subUnit, dialog.slot, result.itemIds[0]) : setDialog(null))}
+          onAdded={(result) => (result.itemIds[0] ? void link(dialog.subUnit, dialog.slot, result.itemIds[0]) : setDialog(null))}
         />
+      )}
+
+      {dialog?.kind === 'amount' && itemById.has(dialog.itemId) && (
+        <AmountDialog item={itemById.get(dialog.itemId)!} catalog={catalog} detected={dialog.detected} onClose={() => setDialog(null)} />
       )}
 
       {dialog?.kind === 'newSpool' && (

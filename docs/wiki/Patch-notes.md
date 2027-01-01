@@ -18,6 +18,8 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 **Changed**
 
 - **A spool is in one place at a time.** Loading it takes it off its shelf, and when it comes out it is **On the move** until you put it away. [Taking a spool out](AMS-and-spools.md#taking-a-spool-out)
+- **Adding a spool is one short page**: material, colour, brand and how much is left. Everything else can wait. [Add a spool](Inventory.md#add-a-spool)
+- **How much is left?** is asked the same way everywhere, and can take the empty spool off what your scale shows. [How much is left](Inventory.md#how-much-is-left)
 - **Wrkbench asks before moving a tag** from one spool to another.
 - **Currency is fixed once a workspace holds prices or costs.** [Workspace settings](Catalogue-and-settings.md#workspace)
 - **Getting started is now one guide**, from signing in to connected printers. Passwords, passkeys and two-step sign-in have [their own page](Signing-in.md).

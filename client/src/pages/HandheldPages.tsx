@@ -8,14 +8,15 @@ import { useScanHandler } from '@/components/scan/ScannerProvider';
 import { LoadIntoDialog } from '@/components/tags/LoadIntoDialog';
 import { TagDialog } from '@/components/tags/TagDialog';
 import { Button } from '@/components/ui/Button';
+import { SetAmount } from '@/components/items/AmountLeft';
 import { Badge, EmptyState, List, Loading, Muted, Row, SectionTitle } from '@/components/ui/Display';
-import { NumberField, SelectField, TextField } from '@/components/ui/Form';
+import { SelectField, TextField } from '@/components/ui/Form';
 import { useToast } from '@/components/ui/Toast';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { useStockChange } from '@/hooks/useUndo';
 import { api } from '@/lib/api';
-import { formatNumber, formatQuantity, isLow, itemPlace, locationPath, parseNumber, shelfOf } from '@/lib/format';
+import { formatNumber, formatQuantity, isLow, itemPlace, locationPath, shelfOf } from '@/lib/format';
 import { handheldItemPath, handheldLocationPath, readHandheldScan } from '@/lib/handheld';
 import { spoolFacts } from '@/lib/spoolMatch';
 import { refreshAll } from '@/lib/store';
@@ -170,7 +171,6 @@ function HandheldItem({ item }: { item: Item }) {
   const { items } = useItems();
   const catalog = useCatalog();
   const { locations, unitById, typeById } = catalog;
-  const [exact, setExact] = useState('');
   const [tagging, setTagging] = useState(false);
   const [loadingInto, setLoadingInto] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -219,11 +219,6 @@ function HandheldItem({ item }: { item: Item }) {
   const sortedLocations = locations.map((location) => ({ location, path: locationPath(location.id, locations) })).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
 
   const adjust = (delta: number) => stock.change(item.id, { mode: 'delta', value: delta }, `${delta < 0 ? 'Used' : 'Added'} ${formatQuantity(Math.abs(delta), unit)}`);
-  const setTo = async () => {
-    const value = parseNumber(exact);
-    if (value === null || value < 0) return;
-    if (await stock.change(item.id, { mode: 'set', value, note: 'Counted / weighed' }, 'Stock level set')) setExact('');
-  };
 
   return (
     <div className={styles.page}>
@@ -292,26 +287,7 @@ function HandheldItem({ item }: { item: Item }) {
                   </Button>
                 ))}
             </div>
-            <form
-              className={itemStyles.exact}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void setTo();
-              }}
-            >
-              <NumberField
-                label="Counted or weighed? Set the exact amount"
-                value={exact}
-                onChange={setExact}
-                suffix={unit?.symbol}
-                placeholder={String(item.quantity)}
-                data-scan="capture"
-                hint={canEdit ? undefined : 'Operators can only lower the amount. Ask an admin to add stock.'}
-              />
-              <Button type="submit" variant="primary" disabled={stock.busy || parseNumber(exact) === null}>
-                Set
-              </Button>
-            </form>
+            <SetAmount item={item} catalog={catalog} />
           </>
         )}
       </div>

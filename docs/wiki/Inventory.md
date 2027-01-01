@@ -16,6 +16,22 @@ Press **Add item**, then choose:
 - **From a spool tag**: scan an OpenSpool NFC sticker, or paste what it holds, to add the spool it describes. See [Spool tags](Spool-tags.md#add-a-spool-from-someone-elses-tag).
 - **From scratch**: type everything in yourself.
 
+### Add a spool
+
+A new spool only asks for its **Material**, **Colour**, **Brand** and [how much is left](#how-much-is-left). Wrkbench names it from those, for example "eSun PLA Black". The name, price, location, spool size, temperatures and anything else are under **More details**, and can be filled in at any time.
+
+A single spool added from the catalogue starts full, and Wrkbench then asks how much is left on it.
+
+### How much is left
+
+For a spool, the amount is always asked the same way: when you add it, when you link it to a slot, in the slot, on the item and on a handheld.
+
+- Type the grams of filament left, or press **Full**.
+- **Printer says … g** uses what the printer reads, for a spool with a tag that is loaded.
+- Tick **Weighed with the spool on** to type what the scale shows. Wrkbench takes off the **Empty spool** weight, which it fills in when it knows the brand, from your own spools or the catalogue. Check it, since a brand can change its spools.
+
+If one item stands for several spools, the shortcuts are left out and you type the total.
+
 The fields that matter most:
 
 | Field | What it does |
@@ -56,7 +72,7 @@ Open an item to see its details and history.
 ![An item opened, with quick stock buttons and its history](images/item-sheet.png)
 
 - The **plus and minus** buttons add or take away common amounts.
-- **Counted or weighed? Set the exact amount** replaces the figure with what you measured.
+- **Counted or weighed? Set the exact amount** replaces the figure with what you measured. For a spool this is [How much is left?](#how-much-is-left).
 - **History** lists the latest changes: when, by whom, and why.
 - **Delete** (admins) removes the item from inventory straight away, without asking first. A message with **Undo** stays on screen for a few seconds; press it and the item is back as if nothing happened. Past jobs and services keep their record of a deleted item.
 

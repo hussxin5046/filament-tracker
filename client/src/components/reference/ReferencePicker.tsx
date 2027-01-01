@@ -31,6 +31,7 @@ interface Props {
 }
 
 export interface SpoolPreset {
+  brand: string | null;
   material: string | null;
   /** "#rrggbb" as the printer reports it. */
   colour: string | null;
@@ -122,7 +123,7 @@ export function ReferencePicker({ kinds, onClose, onCollect, onAdded, preset }: 
           {kinds.length > 1 && <Tabs tabs={kinds.map((k) => ({ id: k, label: tabLabel(k) }))} active={kind} onChange={(k) => setKind(k)} />}
 
           {kind === 'machine' && <MachineBrowser summary={summary} onChoose={(entry) => choose({ kind: 'machine', entry })} />}
-          {kind === 'filament' && <FilamentBrowser initialQuery={preset?.material ?? ''} onChoose={(entry) => choose({ kind: 'filament', entry })} />}
+          {kind === 'filament' && <FilamentBrowser initialQuery={preset?.material ?? ''} initialBrand={preset?.brand ?? ''} onChoose={(entry) => choose({ kind: 'filament', entry })} />}
           {kind === 'endmill' && (
             <ListBrowser kind="endmill" group={(e) => e.cutType} title={(e) => e.name} subtitle={(e) => [e.toolMaterial, e.ratedFor].filter(Boolean).join(' · ')} onChoose={(entry) => choose({ kind: 'endmill', entry })} />
           )}
@@ -152,7 +153,8 @@ export function ReferencePicker({ kinds, onClose, onCollect, onAdded, preset }: 
       {selected?.kind === 'sheet' && <SheetOptions entry={selected.entry} sizes={summary?.sheetSizes ?? []} onChange={setPick} />}
       {selected?.kind === 'finish' && <FinishOptions entry={selected.entry} onChange={setPick} />}
 
-      {selected && !onCollect && <AddOptions kind={selected.kind} category={kindInfo?.category ?? null} onChange={setOptions} />}
+      {/* A spool in a printer goes with the other filament, and is where it is. */}
+      {selected && !onCollect && !preset && <AddOptions kind={selected.kind} category={kindInfo?.category ?? null} onChange={setOptions} />}
 
       {selected && attribution}
     </Modal>
@@ -268,15 +270,19 @@ function MachineBrowser({ summary, onChoose }: { summary: ReferenceSummary | nul
   );
 }
 
-function FilamentBrowser({ onChoose, initialQuery = '' }: { onChoose: (entry: FilamentLine) => void; initialQuery?: string }) {
+function FilamentBrowser({ onChoose, initialQuery = '', initialBrand = '' }: { onChoose: (entry: FilamentLine) => void; initialQuery?: string; initialBrand?: string }) {
   const [brands, setBrands] = useState<{ brand: string; lines: number }[] | null>(null);
-  const [brand, setBrand] = useState('');
+  const [brand, setBrand] = useState(initialBrand);
   const [query, setQuery] = useState(initialQuery);
   const [result, setResult] = useState<{ total: number; entries: FilamentLine[] } | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    loadFilamentBrands().then(setBrands, (e: Error) => setError(e.message));
+    loadFilamentBrands().then((list) => {
+      setBrands(list);
+      // A brand read from a tag may be spelled another way, or not be in the catalogue at all.
+      setBrand((current) => list.find((b) => b.brand.toLowerCase() === current.toLowerCase())?.brand ?? '');
+    }, (e: Error) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -465,13 +471,15 @@ function FilamentOptions({ entry, onChange, preset }: { entry: FilamentLine; onC
             </option>
           ))}
         </SelectField>
-        <SelectField label="Diameter" value={diameter} onChange={setDiameter}>
-          {entry.diameters.map((d) => (
-            <option key={d} value={d}>
-              {d} mm
-            </option>
-          ))}
-        </SelectField>
+        {!preset && (
+          <SelectField label="Diameter" value={diameter} onChange={setDiameter}>
+            {entry.diameters.map((d) => (
+              <option key={d} value={d}>
+                {d} mm
+              </option>
+            ))}
+          </SelectField>
+        )}
         {!preset && <NumberField label="Spools of each colour" value={spools} onChange={setSpools} inputMode="numeric" hint="Each spool is its own item, so it can be loaded into a feeder slot." />}
       </FormGrid>
       {preset && <Muted>{likely ? 'The colour closest to what the printer reports is chosen. Pick another if it is not the one.' : 'Choose the colour.'}</Muted>}
