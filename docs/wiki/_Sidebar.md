@@ -24,6 +24,7 @@
 - [Prints and filament use](Prints-and-filament-use.md)
 - [Bridge reference](Bridge-reference.md)
 - [Controlling printers with Claude (draft)](Controlling-printers.md)
+- [Printer control in Docker (draft)](Printer-control-in-Docker.md)
 
 **Running your own copy**
 

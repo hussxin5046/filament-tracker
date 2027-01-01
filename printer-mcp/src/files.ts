@@ -11,7 +11,7 @@ import { materialName, oneLine } from './text';
 
 /** Sliced files on this computer: only from the folders in the settings, and only once they have been sliced. */
 
-const MAX_BYTES = 500 * 1024 * 1024;
+export const MAX_BYTES = 500 * 1024 * 1024;
 const EXTENSION = /\.3mf$/i;
 
 export interface Plate extends SlicedPlate {

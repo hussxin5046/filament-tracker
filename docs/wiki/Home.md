@@ -32,6 +32,7 @@ New here? Start with **[Getting started](Getting-started.md)**.
 | [Prints and filament use](Prints-and-filament-use.md) | How prints become jobs and how the filament they use is taken from stock |
 | [Bridge reference](Bridge-reference.md) | Running, updating and moving the bridge; commands; what to do when something is wrong |
 | [Controlling printers with Claude](Controlling-printers.md) | Draft: a separate program that lets Claude start, pause and stop prints, asking you first |
+| [Printer control in Docker](Printer-control-in-Docker.md) | Draft: the same program, always on, so Claude can use your printers from any device |
 
 ## Running your own copy
 

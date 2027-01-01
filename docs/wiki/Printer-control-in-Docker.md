@@ -1,0 +1,136 @@
+# Printer control in Docker (draft)
+
+Run the [printer control program](Controlling-printers.md) in Docker and Claude can use your printers from any device: the phone app, the website or the desktop app. Your own computer can be off. Only the machine running Docker has to stay on, on the same network as the printers.
+
+> **This is an early version.** The controls it sends are the same ones that have been tried on an X2D from a computer. The Docker version has only been tested with pretend printers, and not yet with a real Claude app. Stay beside the printer the first few times.
+
+Everything in [Controlling printers with Claude](Controlling-printers.md) still applies: what it can do, what stops a print, and that the printer needs **LAN Only Mode** and **Developer Mode** on.
+
+## How it works
+
+- **Claude reaches it at a secure web address.** A tunnel gives it one without opening anything on your router. Anyone can find that address, so nothing works there without your password.
+- **Claude asks you in the chat.** Starting, resuming, cancelling and heating show a form with a box to tick. If the app does not show the form, Claude gives you a link to the same question. Sign in there with your password and answer it. Nothing is sent until you do.
+- **Sliced files are added on a web page.** Open your address in any browser, sign in and press **Add file**. Claude cannot send a file there itself. You can also save files straight into the `files` folder inside `data`.
+- **Previews come to you.** Claude shows the slicer's picture in the chat, with a link to every layer.
+- **Big files take a few minutes to copy to the printer.** Claude then tells you that the start is approved but has not happened yet. Ask it a little later. Until the copy is done, asking Claude to stop or pause calls the start off.
+
+It is separate from the [bridge](Bridge-reference.md), which still only reads your printers. Both can run on the same machine.
+
+## Before you start
+
+- **A machine with Docker** that stays on: a Windows PC or Mac with Docker Desktop, a mini PC, or a Raspberry Pi with a 64-bit system. It has not been tried on a Pi yet.
+- **Git**, and a copy of the repository on that machine.
+- **A way in from outside.** Choose one:
+  - **Tailscale Funnel.** You need a Tailscale account but no domain. Tailscale still calls Funnel a beta.
+  - **Cloudflare Tunnel.** You need a domain that Cloudflare manages.
+- Each printer's address, serial number and access code.
+
+## Set it up
+
+### 1. Get the files ready
+
+In your copy of the repository, go to the folder with the Docker files and make your own settings file. On Windows:
+
+```
+cd printer-mcp\docker
+copy .env.example .env
+mkdir data
+```
+
+On a Mac, Linux or a Pi:
+
+```
+cd printer-mcp/docker
+cp .env.example .env
+mkdir data
+```
+
+On Linux or a Pi, also let the program write there: `sudo chown 1000 data`.
+
+Open `.env` and choose a **password** of at least 14 characters that you use nowhere else. Keep it between the single quotes.
+
+### 2. Set up the address
+
+**With Tailscale Funnel,** in the Tailscale admin console:
+
+1. On the **DNS** page, turn on **MagicDNS** and **HTTPS Certificates**. Note your network's name there, which ends in `.ts.net`.
+2. On the **Access controls** page, open the **Funnel** section and choose **Add Funnel to policy**.
+3. In **Settings**, **Keys**, make an auth key and put it in `.env` as `TS_AUTHKEY`.
+4. In `.env`, set the address to `https://wrkbench-printers.` followed by your network's name.
+
+**With Cloudflare Tunnel,** in the Cloudflare dashboard:
+
+1. Under **Networking**, **Tunnels**, create a tunnel. Copy the long token from the command it shows you into `.env` as `TUNNEL_TOKEN`. You do not need to run that command.
+2. Add a route of the type **Published application**. Choose a name on your domain, and enter `http://control:8930` as the **Service URL**.
+3. In `.env`, set the address to `https://` and the name you chose.
+
+### 3. Add your printers
+
+**If you already use the program on a computer,** copy `config.json` and `certificates.json` from its settings folder into `data`. On Windows that folder is `%APPDATA%\wrkbench-printer-mcp`. The print folders in it are ignored here. The second file is how the program recognises your printers. Without it, the program trusts whatever answers at a printer's address the first time it connects, and sends it the access code.
+
+**If not,** start the program once as in the next step. It makes `data/config.json` and stops. Fill in your printers there as described in [Set it up](Controlling-printers.md#set-it-up), then start it again. On Linux you need `sudo` to edit it.
+
+### 4. Start it
+
+Use the line for the address you chose. The first time takes a few minutes:
+
+```
+docker compose -f tailscale.yml up -d --build
+docker compose -f cloudflare.yml up -d --build
+```
+
+Then see what it says, with the same file name:
+
+```
+docker compose -f tailscale.yml logs control
+```
+
+It says **Ready**, with the address to use. Open the address in a browser. You should see **Sign in to printer control**. A new Tailscale address can take ten minutes to appear.
+
+With Tailscale, open **Machines** in its admin console and choose **Disable key expiry** for `wrkbench-printers`, or it will be signed out after a while.
+
+### 5. Add it to Claude
+
+1. In Claude on the web or the desktop app, open **Customize**, **Connectors** and press **Add custom connector**.
+2. Enter your address with `/mcp` at the end.
+3. Press **Connect**, and type your password on the page that opens.
+
+It is then in the phone app too, signed in to the same account. In a new chat, ask "what is the X2D doing?", then ask it to turn the light off and on.
+
+## Move over from the version on your computer
+
+Do this once the Docker version answers. Leaving both in place means two programs can command the same printer, and a start being copied by one cannot be called off from the other.
+
+- **Claude desktop app:** quit the app fully. Take the `wrkbench-printers` part out of `claude_desktop_config.json`, and the comma before it. Keep everything else, then open the app again.
+- **Claude Code:** in the folder where you added it, run these two commands with your own address. Then type `/mcp` in Claude Code and sign in:
+
+  ```
+  claude mcp remove wrkbench-printers
+  claude mcp add --transport http wrkbench-printers https://your-address/mcp
+  ```
+
+## Look after it
+
+- **Update it:** run `git pull`, then the same start command again. Your settings and files stay in `data`.
+- **Change the password:** change it in `.env` and run the start command again. Everything is signed out, Claude included, so connect it again.
+- **Cut Claude off at once:** run `docker compose -f tailscale.yml down`, with the file name you use. A print that is already running carries on.
+- **Move it to another machine:** stop it on the old one first. Copy the `.env` file and the `data` folder across, then start it there.
+- **Try it without a printer:** add the line `command: serve --simulate` under `control:` in the file you start it with.
+
+## Keep it safe
+
+- Anyone with the password can approve prints and heat the printer. Use a password manager, and do not share it.
+- Never let Claude open or answer the approval page for you, for example through a browser it controls.
+- The `data` folder holds your printers' access codes, and `.env` holds the password. Treat both like passwords.
+- After ten wrong passwords, nobody can sign in for 15 minutes. What is already signed in keeps working.
+
+## When something is wrong
+
+| What you see | Likely cause and what to do |
+| --- | --- |
+| The address does not open | Look at the logs of `tailscale` or `cloudflared` in place of `control`. With Tailscale, check **MagicDNS**, **HTTPS Certificates** and **Funnel** are on |
+| "The settings file needs fixing" in the logs | It names the part of `data/config.json` that is wrong |
+| "Nothing was done" after typing the password | The address in `.env` is not exactly the one in your browser |
+| "Too many wrong passwords" | Wait 15 minutes |
+| Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
+| "Could not reach" the printer | The machine running Docker must be on the printer's network. Check the printer's address has not changed |

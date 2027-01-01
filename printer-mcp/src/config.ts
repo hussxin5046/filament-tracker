@@ -72,7 +72,8 @@ export function parseConfig(raw: unknown): Config {
   throw new Error(`The settings file needs fixing: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'file'}: ${issue.message}`).join('; ')}`);
 }
 
-export function loadConfig(dir: string): Config {
+/** @param printFolder used in place of the folders in the file, by the always-on service, which has one of its own */
+export function loadConfig(dir: string, printFolder?: string): Config {
   const file = path.join(dir, 'config.json');
   if (!existsSync(file)) throw new Error(`There are no settings yet. Run the "init" command, then fill in ${file}`);
   closeToOthers(file);
@@ -82,17 +83,17 @@ export function loadConfig(dir: string): Config {
   } catch {
     throw new Error(`${file} is not valid JSON`);
   }
-  return parseConfig(raw);
+  return parseConfig(printFolder && typeof raw === 'object' ? { ...raw, printFolders: [printFolder] } : raw);
 }
 
 /** A settings file to fill in. Never replaces one that is there. */
-export function initConfig(dir: string): string {
+export function initConfig(dir: string, printFolder = path.join(homedir(), 'Prints')): string {
   const file = path.join(dir, 'config.json');
   if (existsSync(file)) throw new Error(`${file} already exists`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writePrivate(file, {
     printers: [{ name: 'H2D', serial: 'YOUR-SERIAL', host: '192.168.1.50', accessCode: 'YOUR-CODE' }],
-    printFolders: [path.join(homedir(), 'Prints')],
+    printFolders: [printFolder],
     neverInfill: ['grid'],
   });
   return file;

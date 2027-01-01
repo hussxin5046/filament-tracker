@@ -9,6 +9,9 @@ import type { AddressInfo } from 'node:net';
  * The address is the key to the answer, so it goes to the browser and nowhere else: never into a tool's answer, an
  * error or the log. As with the form, this does not stop something that can already act as the person, such as a
  * Claude that can control their browser or list the programs they are running.
+ *
+ * The always-on service (service.ts) shows the same pages at its own address instead, to someone who has signed in.
+ * There the sign-in is the key, so Claude may pass the link on.
  */
 
 export type Answer = 'yes' | 'no' | null;
@@ -24,7 +27,7 @@ interface Question {
 
 const MAX_BODY = 1000;
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+export const escape = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
 const STYLE = `
 :root { --bg:#f4f5f3; --card:#fff; --ink:#1b1f1d; --line:#d9ddd8; --warn:#8a5a00; --warn-bg:#fff4dc; --go:#1d7a4c; --focus:#1f6feb; }
@@ -37,26 +40,31 @@ h1 { font-size:1.4rem; margin:0 0 12px; } p { margin:0 0 10px; }
 label { display:flex; gap:12px; align-items:flex-start; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin:18px 0; cursor:pointer; }
 input { width:24px; height:24px; margin:1px 0 0; flex:none; accent-color:var(--focus); }
 .row { display:flex; gap:12px; flex-wrap:wrap; }
+label[for] { display:block; background:none; border:0; padding:0; margin:0 0 4px; cursor:auto; }
+label[for] + input { margin:0; }
+.files { list-style:none; padding:0; margin:20px 0 0; } .files li { display:flex; gap:12px; justify-content:space-between; align-items:center; border-top:1px solid var(--line); padding:10px 0; } .files span { min-width:0; }
+input.text { width:100%; height:48px; padding:8px 12px; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
 button { font:inherit; min-height:48px; padding:8px 20px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; }
 button.yes { background:var(--go); border-color:var(--go); color:#fff; font-weight:600; }
 :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
 `;
 
-function send(response: ServerResponse, status: number, body: string): void {
+/** @param formTo where else a form on the page may end up, for a sign-in that goes back to Claude */
+export function sendPage(response: ServerResponse, status: number, body: string, { formTo = '', script = '' }: { formTo?: string; script?: string } = {}): void {
   const nonce = randomBytes(16).toString('base64');
   response.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}';${script && ` script-src 'nonce-${nonce}'; connect-src 'self';`} form-action 'self'${formTo && ` ${formTo}`}; base-uri 'none'; frame-ancestors 'none'`,
     'cache-control': 'no-store',
     'referrer-policy': 'same-origin',
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     connection: 'close',
   });
-  response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wrkbench printer approval</title><style nonce="${nonce}">${STYLE}</style></head><body><main>${body}</main></body></html>`);
+  response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wrkbench printer control</title><style nonce="${nonce}">${STYLE}</style></head><body><main>${body}</main>${script && `<script nonce="${nonce}">${script}</script>`}</body></html>`);
 }
 
-const note = (title: string, text: string) => `<h1>${escape(title)}</h1><p>${escape(text)}</p>`;
+export const note = (title: string, text: string) => `<h1>${escape(title)}</h1><p>${escape(text)}</p>`;
 const GONE = note('Nothing is waiting here', 'This question was answered, called off or ran out of time. Ask Claude again if you still want to do it.');
 
 function questionPage({ message, tick }: Question, unticked: boolean): string {
@@ -69,11 +77,11 @@ ${unticked ? '<p class="check" role="alert">Tick the box first. Nothing has been
 </form>`;
 }
 
-async function readBody(request: IncomingMessage): Promise<string | null> {
+export async function readBody(request: IncomingMessage, max = MAX_BODY): Promise<string | null> {
   let body = '';
   for await (const chunk of request) {
     body += String(chunk);
-    if (body.length > MAX_BODY) return null;
+    if (body.length > max) return null;
   }
   return body;
 }
@@ -82,7 +90,8 @@ export class BrowserApprovals {
   private readonly questions = new Map<string, Question>();
   private server: Promise<Server> | null = null;
 
-  constructor(private readonly open: (address: string) => void, private readonly ttlMs: number) {}
+  /** @param link where a question is shown, when something else serves these pages. Without it they are served to this computer only. */
+  constructor(private readonly open: (address: string) => void, private readonly ttlMs: number, readonly link: ((token: string) => string) | null = null) {}
 
   /** Opens the page for a question, and returns what to ask about it with. */
   async ask(message: string, tick: string): Promise<string> {
@@ -95,6 +104,7 @@ export class BrowserApprovals {
 
   /** Opens the page again, for someone who closed it. */
   async show(token: string): Promise<void> {
+    if (this.link) return;
     this.server ??= this.listen();
     const { port } = (await this.server).address() as AddressInfo;
     if (this.current(token)) this.open(`http://127.0.0.1:${port}/${token}`);
@@ -155,20 +165,25 @@ export class BrowserApprovals {
 
   private async handle(request: IncomingMessage, response: ServerResponse, host: string): Promise<void> {
     // A web page that points its own name at this computer would still give that name here.
-    if (request.headers.host !== host) return send(response, 403, GONE);
-    const question = this.current((request.url ?? '').slice(1));
-    if (!question || question.answer) return send(response, 404, GONE);
-    if (request.method === 'GET') return send(response, 200, questionPage(question, false));
-    if (request.method !== 'POST' || request.headers.origin !== `http://${host}`) return send(response, 403, GONE);
+    if (request.headers.host !== host) return sendPage(response, 403, GONE);
+    await this.serve(request, response, (request.url ?? '').slice(1), `http://${host}`);
+  }
+
+  /** Shows a question and takes its answer. Whoever calls this has checked that the person may see it. */
+  async serve(request: IncomingMessage, response: ServerResponse, token: string, origin: string): Promise<void> {
+    const question = this.current(token);
+    if (!question || question.answer) return sendPage(response, 404, GONE);
+    if (request.method === 'GET') return sendPage(response, 200, questionPage(question, false));
+    if (request.method !== 'POST' || request.headers.origin !== origin) return sendPage(response, 403, GONE);
     const body = await readBody(request);
-    if (body === null) return send(response, 413, GONE);
+    if (body === null) return sendPage(response, 413, GONE);
     // It may have been answered or called off while the answer was arriving.
-    if (!this.current(question.token) || question.answer) return send(response, 404, GONE);
+    if (!this.current(question.token) || question.answer) return sendPage(response, 404, GONE);
     const form = new URLSearchParams(body);
     const approve = form.get('answer') === 'yes';
-    if (approve && form.get('confirm') !== 'on') return send(response, 200, questionPage(question, true));
+    if (approve && form.get('confirm') !== 'on') return sendPage(response, 200, questionPage(question, true));
     question.answer = approve ? 'yes' : 'no';
-    send(response, 200, approve
+    sendPage(response, 200, approve
       ? note('Approved', 'Go back to Claude. If it has stopped waiting, tell it that you have approved. Nothing is sent if the printer has changed since you were asked.')
       : note('Not approved', 'Nothing is sent. You can close this page.'));
     question.settled.forEach((finish) => finish());
