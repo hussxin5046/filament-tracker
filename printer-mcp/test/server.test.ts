@@ -6,9 +6,10 @@ import { InMemoryTransport, type McpServer, type ServerContext } from '@modelcon
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { Confirmations } from '../src/confirm';
 import { simDocument } from '@filament-tracker/protocol/fixtures';
+import type { Outcome } from '../src/printer';
 import { serverFactory } from '../src/server';
 import { SimPrinters } from '../src/simulate';
-import { readStatus } from '../src/status';
+import { readStatus, type Status } from '../src/status';
 import { temporaryFolder, writeSliced } from './helpers';
 
 type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string | number | boolean | string[]> };
@@ -297,6 +298,48 @@ describe('the rest of the tools', () => {
     expect((await call('set_temperature', { printer: 'X1C Sim', heater: 'bed', celsius: 0 })).text).toMatch(/busy/);
     expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/accepted 60/);
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'bed', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 60 }]);
+  });
+  it('turn both nozzles of an H2D off, and say what the printer reports for each', async () => {
+    const { call, printers, h2d } = await join('newer', () => yes);
+    printers.heat.set(h2d.serial, { nozzles: [210, 220] });
+    const result = await call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 0 });
+    expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'nozzle', celsius: 0, tools: [0, 1] }]);
+    expect(result).toEqual({ isError: false, text: 'H2D Sim reports off: right nozzle (26 °C now), left nozzle (26 °C now). Anything hot stays hot until it has cooled.' });
+  });
+  it.each<[string, (status: Status) => Status, RegExp]>([
+    ['is still set to heat', (status) => ({ ...status, nozzles: [status.nozzles[0], { ...status.nozzles[1], now: 219, target: 220 }] }), /left nozzle is still set to 220 °C \(219 °C now\)/],
+    ['is not reported', (status) => ({ ...status, nozzles: [status.nozzles[0], { ...status.nozzles[1], now: null, target: null }] }), /left nozzle is not reported/],
+    ['and every other are not reported', (status) => ({ ...status, nozzles: [] }), /nozzle is not reported/],
+  ])('do not call the heaters off when a nozzle %s', async (_what, change, expected) => {
+    const { call, printers } = await join('newer', () => yes);
+    const connect = printers.connect.bind(printers);
+    printers.connect = async (printer) => {
+      const link = await connect(printer);
+      const status = async () => change(await link.status());
+      return { ...link, status, waitFor: status };
+    };
+    const result = await call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 0 });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/^Turning off was sent, but H2D Sim does not report everything off/);
+    expect(result.text).toMatch(expected);
+  });
+  it('leave a one-nozzle printer\'s command as it was, and read the bed back too', async () => {
+    const { call, printers } = await join('newer', () => yes);
+    const p1s = [...printers.fleet.values()].find((printer) => printer.productName === 'P1S')!;
+    printers.heat.set(p1s.serial, { bed: 60, nozzles: [200] });
+    expect((await call('set_temperature', { printer: 'P1S Sim', heater: 'nozzle', celsius: 0 })).text).toMatch(/^P1S Sim reports off: nozzle \(/);
+    expect((await call('set_temperature', { printer: 'P1S Sim', heater: 'bed', celsius: 0 })).text).toMatch(/^P1S Sim reports off: bed \(/);
+    expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'nozzle', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 0 }]);
+  });
+  it('say so when the printer never answers or refuses, whatever it reports', async () => {
+    const { call, printers } = await join('newer', () => yes);
+    const connect = printers.connect.bind(printers);
+    let outcome: Outcome = { result: 'refused', reason: 'not now' };
+    printers.connect = async (printer) => ({ ...(await connect(printer)), send: async () => outcome });
+    const off = () => call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 0 });
+    expect(await off()).toMatchObject({ isError: true, text: expect.stringMatching(/did not do it: not now/) });
+    outcome = { result: 'unknown' };
+    expect(await off()).toMatchObject({ isError: true, text: expect.stringMatching(/gave no answer/) });
   });
   it('copy and send nothing when asked to start on a model that is not allowed yet', async () => {
     const { start, printers, questions } = await join('newer', () => yes);

@@ -135,6 +135,14 @@ describe('checking a print', () => {
   it('warns when it cannot tell which printer the file is for', () => {
     expect(plan({ printerCode: 'ZZ9' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/Could not check which printer/)] });
   });
+  it('never reads a heater the printer leaves out as off, and knows an H2D has two nozzles', () => {
+    const document = (print: object) => ({ print: { gcode_state: 'IDLE', ...print }, info: { module: [{ name: 'ota', product_name: 'H2D' }] } });
+    const read = (print: object) => readStatus(document(print) as never, h2d().serial);
+    const missing = { now: null, target: null, diameter: null };
+    expect(read({ nozzle_temper: 200, nozzle_target_temper: 0, bed_temper: 50 })).toMatchObject({ bed: { now: 50, target: null }, nozzles: [{ name: 'right', ...missing }, { name: 'left', ...missing }] });
+    expect(read({ device: { extruder: { info: [{ id: 0, temp: 30 }] } } }).nozzles).toMatchObject([{ name: 'right', now: 30, target: 0 }, { name: 'left', ...missing }]);
+    expect(read({ device: { extruder: { info: [{ id: 0, temp: 30 }, { id: 1 }] } } }).nozzles[1]).toMatchObject({ name: 'left', ...missing });
+  });
   it.each<[string, string | undefined]>([['P1S', 'C12'], ['X1 Carbon', 'BL-P001'], ['H2D Pro', 'O1E'], ['X2D', undefined], ['', 'ZZ9']])('will not start on a printer the start message is not for: "%s"', (productName, code) => {
     const printer = { ...h2d(), productName, modelCode: code ?? '', serial: '99900A000000004' };
     const { problems, start } = plan({ printerCode: code ?? 'X2' }, { 1: '0:0' }, statusOf(printer));
@@ -169,6 +177,14 @@ describe('commands', () => {
   it('cannot be built with a temperature outside the limits or anything but a number', () => {
     for (const celsius of [-1, 301, 20.5, NaN, '60\nM112' as unknown as number]) expect(() => buildCommand({ kind: 'heat', heater: 'nozzle', celsius }, '1')).toThrow();
     expect(buildCommand({ kind: 'heat', heater: 'bed', celsius: 60 }, '1')).toEqual({ print: { sequence_id: '1', command: 'gcode_line', param: 'M140 S60\n' } });
+  });
+  it('name every nozzle when turning more than one off', () => {
+    const off = (tools?: number[]) => (buildCommand({ kind: 'heat', heater: 'nozzle', celsius: 0, tools }, '1').print as { param: string }).param;
+    expect(off([0, 1])).toBe('M104 T0 S0\nM104 T1 S0\n');
+    expect(off()).toBe('M104 S0\n');
+    for (const tools of [[2], [-1], [0.5], ['0\nM112' as unknown as number]]) expect(() => off(tools)).toThrow();
+    // Which number is which nozzle is not confirmed, so numbers are only used when every nozzle is turned off.
+    expect(() => buildCommand({ kind: 'heat', heater: 'nozzle', celsius: 200, tools: [1] }, '1')).toThrow();
   });
   it('point the printer at the file that was uploaded', () => {
     expect(buildCommand({ kind: 'print', model: 'H2D', remoteName: 'lid-1.gcode.3mf', title: 'lid', plate: 2, slots: [{ feeder: 1, tray: 2 }] }, '1').print).toMatchObject({

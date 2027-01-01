@@ -2,7 +2,7 @@ import { simDocument, simFleet, type SimPrinter } from '@filament-tracker/protoc
 import type { Command } from './commands';
 import type { Config } from './config';
 import type { Outcome, PrinterLink, Printers } from './printer';
-import { readStatus } from './status';
+import { readStatus, type Status } from './status';
 
 /**
  * Pretend printers for `--simulate` and the tests: the same made-up fleet the bridge uses. They obey commands in the
@@ -12,6 +12,8 @@ export class SimPrinters implements Printers {
   readonly fleet = new Map(simFleet().map((printer) => [printer.serial, printer]));
   /** Everything sent, for the tests. */
   readonly sent: Array<{ serial: string; command: Command }> = [];
+  /** What each heater has been set to, in °C, where that differs from the made-up status. */
+  readonly heat = new Map<string, { bed?: number; nozzles: number[] }>();
   readonly files = new Map<string, number>();
 
   config(printFolders: string[]): Config {
@@ -21,7 +23,7 @@ export class SimPrinters implements Printers {
   async connect({ serial }: { serial: string }): Promise<PrinterLink> {
     const printer = this.fleet.get(serial);
     if (!printer) throw new Error('No such pretend printer');
-    const status = async () => readStatus(simDocument(printer), serial);
+    const status = async () => this.heated(serial, readStatus(simDocument(printer), serial));
     return {
       status,
       waitFor: status,
@@ -40,11 +42,28 @@ export class SimPrinters implements Printers {
     return 'sent';
   }
 
+  private heated(serial: string, status: Status): Status {
+    const set = this.heat.get(serial);
+    if (!set) return status;
+    return {
+      ...status,
+      bed: status.bed && { ...status.bed, target: set.bed ?? status.bed.target },
+      nozzles: status.nozzles.map((nozzle, index) => ({ ...nozzle, target: set.nozzles[index] ?? nozzle.target })),
+    };
+  }
+
   private obey(printer: SimPrinter, command: Command): Outcome {
     if (command.kind === 'pause') printer.state = 'PAUSE';
     if (command.kind === 'resume') printer.state = 'RUNNING';
     if (command.kind === 'stop') printer.state = 'FAILED';
+    if (command.kind === 'heat') {
+      const set = this.heat.get(printer.serial) ?? { nozzles: [] };
+      if (command.heater === 'bed') set.bed = command.celsius;
+      else for (const tool of command.tools ?? [0]) set.nozzles[tool] = command.celsius;
+      this.heat.set(printer.serial, set);
+    }
     if (command.kind === 'print') {
+      this.heat.delete(printer.serial);
       if (!this.files.has(`${printer.serial}/${command.remoteName}`)) return { result: 'refused', reason: 'no such file' };
       printer.state = 'RUNNING';
       printer.job = { name: command.title, percent: 0, remainingMinutes: 100, layer: 0, totalLayers: 200 };

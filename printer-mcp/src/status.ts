@@ -31,8 +31,10 @@ export interface Status {
   job: { name: string; percent: number | null; layer: number | null; layers: number | null; minutesLeft: number | null } | null;
   /** A laser or cutting tool is fitted, so a 3D print must not be started. */
   toolFitted: boolean;
-  bed: { now: number; target: number } | null;
-  nozzles: Array<{ name: string; now: number; target: number; diameter: number | null }>;
+  /** A null temperature or target is one the printer did not report, which is not the same as off. */
+  bed: { now: number; target: number | null } | null;
+  /** Every nozzle the printer has, also ones it reports nothing about. `id` is its own number for it. */
+  nozzles: Array<{ id: number; name: string; now: number | null; target: number | null; diameter: number | null }>;
   trays: LoadedTray[];
   /** The codes of the errors the printer is showing, written as on its screen. Information-only notices are left out. */
   errors: string[];
@@ -77,19 +79,26 @@ function readTrays(print: Doc, dual: boolean): LoadedTray[] {
   });
 }
 
-function readNozzles(print: Doc): Status['nozzles'] {
+/** Models we know have two nozzles, so a report that leaves one out is not taken for a printer with one. */
+const TWO_NOZZLES: readonly string[] = ['H2D', 'H2D Pro', 'X2D'];
+
+function readNozzles(print: Doc, model: string | null): Status['nozzles'] {
   const device = obj(print.device);
-  const extruders = list(obj(device.extruder).info);
+  const reported = list(obj(device.extruder).info).map((extruder, index) => ({ id: num(extruder.id) ?? index, packed: num(extruder.temp) }));
+  const unreported = model !== null && TWO_NOZZLES.includes(model) ? [0, 1].filter((id) => !reported.some((extruder) => extruder.id === id)) : [];
+  const extruders = [...reported, ...unreported.map((id) => ({ id, packed: null }))];
   if (extruders.length >= 2) {
     const fitted = list(obj(device.nozzle).info);
-    return extruders.map((extruder, index) => {
-      const id = num(extruder.id) ?? index;
-      const packed = num(extruder.temp) ?? 0;
-      return { name: ['right', 'left'][id] ?? `nozzle ${id + 1}`, now: packed & 0xffff, target: (packed >>> 16) & 0xffff, diameter: num(fitted.find((entry) => num(entry.id) === id)?.diameter) };
-    });
+    return extruders.map(({ id, packed }) => ({
+      id,
+      name: ['right', 'left'][id] ?? `nozzle ${id + 1}`,
+      now: packed === null ? null : packed & 0xffff,
+      target: packed === null ? null : (packed >>> 16) & 0xffff,
+      diameter: num(fitted.find((entry) => num(entry.id) === id)?.diameter),
+    }));
   }
   const now = num(print.nozzle_temper);
-  return now === null ? [] : [{ name: 'nozzle', now, target: num(print.nozzle_target_temper) ?? 0, diameter: num(print.nozzle_diameter) }];
+  return now === null ? [] : [{ id: 0, name: 'nozzle', now, target: num(print.nozzle_target_temper), diameter: num(print.nozzle_diameter) }];
 }
 
 const group = (value: number) => (value & 0xffff).toString(16).toUpperCase().padStart(4, '0');
@@ -114,7 +123,7 @@ export function readStatus(doc: Doc, serial: string): Status {
   const model = text(ota?.product_name)?.replace(/^Bambu Lab\s+/i, '') ?? (bambuModelName(text(ota?.project_name), serial) || null);
   const state = (text(print.gcode_state) ?? 'UNKNOWN').toUpperCase();
   const free = ['IDLE', 'FINISH', 'FAILED'].includes(state);
-  const nozzles = readNozzles(print);
+  const nozzles = readNozzles(print, model);
   const name = text(print.subtask_name) ?? text(print.gcode_file);
   const bed = num(print.bed_temper);
   return {
@@ -126,7 +135,7 @@ export function readStatus(doc: Doc, serial: string): Status {
     job: name && !free ? { name, percent: num(print.mc_percent), layer: num(print.layer_num), layers: num(print.total_layer_num), minutesLeft: num(print.mc_remaining_time) } : null,
     // 0 is none, and our H2D recording with its laser says 1. Any other number is taken to be a tool too.
     toolFitted: (num(obj(obj(print.device).ext_tool).mount) ?? 0) !== 0,
-    bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) ?? 0 },
+    bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
     errors: readErrors(print),

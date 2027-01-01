@@ -54,7 +54,8 @@ export type Command =
   | { kind: 'pause' | 'resume' | 'stop' }
   | { kind: 'speed'; speed: keyof typeof SPEEDS }
   | { kind: 'light'; on: boolean }
-  | { kind: 'heat'; heater: Heater; celsius: number }
+  /** `tools`: every nozzle of a printer with more than one, to turn them all off. 0 is right and 1 is left. */
+  | { kind: 'heat'; heater: Heater; celsius: number; tools?: number[] }
   | ({ kind: 'print' } & PrintStart);
 
 /** The printer's own number for a tray: counted across four-tray feeders; an AMS HT unit is its own number. */
@@ -73,8 +74,13 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
         system: { sequence_id: sequenceId, command: 'ledctrl', led_node: 'chamber_light', led_mode: command.on ? 'on' : 'off', led_on_time: 500, led_off_time: 500, loop_times: 0, interval_time: 0 },
       };
     case 'heat': {
-      const { heater, celsius } = command;
+      const { heater, celsius, tools } = command;
       if (!Number.isInteger(celsius) || celsius < 0 || celsius > HEAT_LIMITS[heater]) throw new Error(`${heater} temperature must be a whole number from 0 to ${HEAT_LIMITS[heater]}`);
+      if (tools) {
+        // Which number is which nozzle is not confirmed on hardware. Turning all of them off does not depend on it; heating one would.
+        if (heater !== 'nozzle' || celsius !== 0 || !tools.length || !tools.every((tool) => tool === 0 || tool === 1)) throw new Error('Nozzles can only be named to turn them off');
+        return { print: { sequence_id: sequenceId, command: 'gcode_line', param: tools.map((tool) => `M104 T${tool} S0\n`).join('') } };
+      }
       // With no tool number, M104 sets the nozzle in use.
       return { print: { sequence_id: sequenceId, command: 'gcode_line', param: `${heater === 'bed' ? 'M140' : 'M104'} S${celsius}\n` } };
     }

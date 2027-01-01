@@ -19,6 +19,8 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 
 None of the tools this program gives Claude can fill in that form. It is not a lock on the printer, though: see [What the form does not protect against](#what-the-form-does-not-protect-against). An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
 
+**Turning the nozzle off** turns off both nozzles on a printer with two. Claude then tells you what the printer reports for each one. If one is not reported as off, treat it as hot and use the printer's screen. A nozzle or bed that was hot takes a while to cool.
+
 If the printer is showing an error, the form gives its code. Look at the printer's screen before you tick the box.
 
 It cannot see whether the plate is empty, so look before you tick the box.
