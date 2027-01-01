@@ -287,7 +287,7 @@ export function JobsPage() {
             )}
           </div>
 
-          {viewing.unlinked.length > 0 && (
+          {viewing.status !== 'cancelled' && viewing.unlinked.length > 0 && (
             <div>
               <SectionTitle count={viewing.unlinked.length}>Not linked to stock</SectionTitle>
               <Muted>
