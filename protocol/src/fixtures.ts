@@ -92,6 +92,7 @@ export function simDocument(printer: SimPrinter): Doc {
     bed_target_temper: printer.state === 'RUNNING' ? 60 : 0,
     chamber_temper: 31,
     spd_lvl: 2,
+    lights_report: [{ node: 'chamber_light', mode: 'on' }],
     home_flag: 7,
     cooling_fan_speed: printer.state === 'RUNNING' ? '15' : '0',
     big_fan1_speed: '0',

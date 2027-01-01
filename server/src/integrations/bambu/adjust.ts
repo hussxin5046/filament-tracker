@@ -9,6 +9,8 @@ import { FANS, SPEEDS, type Doc, type Fan, type Speed } from '@filament-tracker/
  */
 export interface Adjust {
   speed: Speed | null;
+  /** Whether the light inside is on. Null when the printer does not say. */
+  light: boolean | null;
   /** `adjustable` is false while the printer runs that fan by itself. */
   fans: Array<{ fan: Fan; percent: number; adjustable: boolean }>;
   /** What goes up and down: the bed in an enclosed printer, the nozzle on an A series one. Null for a model we do not know, which is never moved. */
@@ -47,6 +49,11 @@ function readFans(print: Doc, vertical: Adjust['vertical']): Adjust['fans'] {
   });
 }
 
+function readLight(print: Doc): boolean | null {
+  const mode = list(print.lights_report).map(obj).find((light) => light.node === 'chamber_light')?.mode;
+  return typeof mode === 'string' ? mode !== 'off' : null;
+}
+
 export function readAdjust(print: Doc, modelName: string | null): Adjust {
   const vertical = /^A\d/i.test(modelName ?? '') ? 'nozzle' : /^(X1|X2|P1|P2|H2)/i.test(modelName ?? '') ? 'bed' : null;
   const level = int(print.spd_lvl);
@@ -54,6 +61,7 @@ export function readAdjust(print: Doc, modelName: string | null): Adjust {
   const home = int(print.home_flag) ?? 0;
   return {
     speed: level === null ? null : (SPEEDS[level - 1] ?? null),
+    light: readLight(print),
     fans: readFans(print, vertical),
     vertical,
     homed: { x: (home & 1) !== 0, y: (home & 2) !== 0, z: (home & 4) !== 0 },

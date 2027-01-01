@@ -762,6 +762,8 @@ export interface PrinterState {
   /** Null when the printer has told us nothing; missing on readings saved by older versions. */
   adjust?: {
     speed: PrinterSpeed | null;
+    /** Whether the light inside is on; null when the printer does not say. */
+    light: boolean | null;
     /** `adjustable` is false while the printer runs that fan by itself. */
     fans: Array<{ fan: PrinterFan; percent: number; adjustable: boolean }>;
     /** What goes up and down. Null for a model that cannot be moved from here. */

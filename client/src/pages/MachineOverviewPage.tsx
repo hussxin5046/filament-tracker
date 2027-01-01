@@ -50,6 +50,10 @@ function MachineOverview({ machine }: { machine: Machine }) {
   const attention = related.filter((item) => isLow(item) || isWorn(item));
   const categories = catalog.types.map((type) => ({ type, items: related.filter((item) => item.itemTypeId === type.id) })).filter((group) => group.items.length > 0);
   const attached = subUnits.data.filter((subUnit) => subUnit.machineId === machine.id);
+  const holding = attached.filter((subUnit) => subUnit.slots.length > 0);
+  const renderSubUnit = (subUnit: SubUnit) => (
+    <SubUnitPanel key={subUnit.id} subUnit={subUnit} catalog={catalog} itemById={itemById} canEdit={false} onEdit={noop} onSlot={noop} feeder={feederFor(subUnit, printer)} />
+  );
 
   const schedule = maintenance.data.schedule.filter((entry) => entry.machineId === machine.id).sort((a, b) => DUE_ORDER[a.status] - DUE_ORDER[b.status]);
   const overdue = schedule.filter((entry) => entry.status === 'overdue').length;
@@ -94,7 +98,7 @@ function MachineOverview({ machine }: { machine: Machine }) {
 
       {machine.notes && <p className={styles.notes}>{machine.notes}</p>}
 
-      {printer && <PrinterPanel state={printer} name={machine.name} />}
+      {printer && <PrinterPanel state={printer} name={machine.name} filament={holding.length > 0 && holding.map(renderSubUnit)} />}
 
       {/* Full width: what is in the machine right now is the first thing to check. */}
       {attached.length > 0 && (
@@ -103,9 +107,7 @@ function MachineOverview({ machine }: { machine: Machine }) {
             Attached hardware
           </SectionTitle>
           <Grid>
-            {attached.map((subUnit) => (
-              <SubUnitPanel key={subUnit.id} subUnit={subUnit} catalog={catalog} itemById={itemById} canEdit={false} onEdit={noop} onSlot={noop} feeder={feederFor(subUnit, printer)} />
-            ))}
+            {attached.map(renderSubUnit)}
           </Grid>
         </Stack>
       )}

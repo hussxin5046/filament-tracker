@@ -86,14 +86,14 @@ export function MachinesPage() {
     if (result.machines.length === 1) setJustAdded(result.machines[0].id);
   };
 
-  const renderSubUnit = (subUnit: SubUnit) => (
+  const renderSubUnit = (subUnit: SubUnit, canChange = true) => (
     <SubUnitPanel
       key={subUnit.id}
       subUnit={subUnit}
       catalog={catalog}
       itemById={itemById}
-      canEdit={canEdit}
-      canLoad={canOperate}
+      canEdit={canChange && canEdit}
+      canLoad={canChange && canOperate}
       feeder={feederFor(subUnit, subUnit.machineId ? printers.get(subUnit.machineId) : undefined)}
       onEdit={() => setDialog({ kind: 'subUnit', subUnit })}
       // An empty slot goes straight to choosing; one the printer sees a spool in first shows what it sees.
@@ -135,6 +135,7 @@ export function MachinesPage() {
         {machines.map((machine) => {
           const machineType = machine.machineTypeId ? catalog.machineTypeById.get(machine.machineTypeId) : undefined;
           const attached = subUnits.data!.filter((s) => s.machineId === machine.id);
+          const holding = attached.filter((s) => s.slots.length > 0);
           const due = (maintenance.data?.schedule ?? []).filter((e) => e.machineId === machine.id);
           const overdue = due.filter((e) => e.status === 'overdue').length;
           const soon = due.filter((e) => e.status === 'soon').length;
@@ -175,9 +176,9 @@ export function MachinesPage() {
 
               {machine.notes && <p className={styles.notes}>{machine.notes}</p>}
 
-              {printer && <PrinterPanel state={printer} name={machine.name} />}
+              {printer && <PrinterPanel state={printer} name={machine.name} filament={holding.length > 0 && holding.map((subUnit) => renderSubUnit(subUnit, false))} />}
 
-              {attached.length > 0 && <div className={styles.subUnits}>{attached.map(renderSubUnit)}</div>}
+              {attached.length > 0 && <div className={styles.subUnits}>{attached.map((subUnit) => renderSubUnit(subUnit))}</div>}
 
               {parts.length > 0 && (
                 <div className={styles.parts}>
@@ -210,7 +211,7 @@ export function MachinesPage() {
       {unattached.length > 0 && (
         <>
           <SectionTitle count={unattached.length}>Not attached to a machine</SectionTitle>
-          <Grid>{unattached.map(renderSubUnit)}</Grid>
+          <Grid>{unattached.map((subUnit) => renderSubUnit(subUnit))}</Grid>
         </>
       )}
 

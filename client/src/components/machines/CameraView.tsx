@@ -17,8 +17,9 @@ const TRIES = 3;
 export function CameraView({ printerId }: { printerId: string }) {
   const { wsPath } = useWorkspace();
   const path = wsPath(`/printers/${printerId}/camera`);
-  const [picture, setPicture] = useState<{ url: string; at: number } | null>(null);
+  const [picture, setPicture] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [late, setLate] = useState(false);
   const [round, setRound] = useState(0);
 
   useEffect(() => {
@@ -38,12 +39,14 @@ export function CameraView({ printerId }: { printerId: string }) {
         failures = 0;
         const old = url;
         url = URL.createObjectURL(blob);
-        setPicture({ url, at: Date.now() });
+        setPicture(url);
+        setLate(false);
         setProblem(null);
         if (old) URL.revokeObjectURL(old);
       } catch (cause) {
         if (gone) return;
         failures += 1;
+        setLate(true);
         // With a picture on screen, a hiccup is given a chance to pass. Without one, say what is wrong at once.
         if (!url || failures >= TRIES) {
           setProblem((cause as Error).message);
@@ -72,27 +75,32 @@ export function CameraView({ printerId }: { printerId: string }) {
 
   if (problem) {
     return (
-      <div role="alert" className={styles.cameraProblem}>
+      <div role="alert" className={styles.camera}>
         <Muted>{problem}</Muted>
-        <div>
-          <Button
-            size="sm"
-            onClick={() => {
-              setProblem(null);
-              setRound(round + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setProblem(null);
+            setRound(round + 1);
+          }}
+        >
+          Try again
+        </Button>
       </div>
     );
   }
-  if (!picture) return <p role="status" className={styles.cameraWait}>Connecting to the camera. This can take up to half a minute.</p>;
   return (
-    <figure className={styles.cameraFigure}>
-      <img className={styles.cameraPicture} src={picture.url} alt="What the printer's camera sees" />
-      <figcaption className={styles.cameraCaption}>Picture from {new Date(picture.at).toLocaleTimeString()}. A new one comes about every 2 seconds.</figcaption>
-    </figure>
+    <div className={styles.camera}>
+      {picture ? (
+        <>
+          <img className={styles.cameraPicture} src={picture} alt="What the printer's camera sees" />
+          <span className={styles.cameraNote}>{late ? 'Waiting for the next picture' : 'Live, every 2 seconds'}</span>
+        </>
+      ) : (
+        <p role="status">
+          <Muted>Connecting to the camera. This can take up to half a minute.</Muted>
+        </p>
+      )}
+    </div>
   );
 }

@@ -188,7 +188,7 @@ describe('a real X2D (recorded, see test/fixtures/x2d.json)', () => {
 
   it('reads the speed, each fan and where it can move', () => {
     const fan = (name: string, percent: number) => ({ fan: name, percent, adjustable: true });
-    expect(readBambu(doc).adjust).toEqual({ speed: 'standard', fans: [fan('part', 0), fan('aux', 40), fan('aux2', 40), fan('exhaust', 60)], vertical: 'bed', homed: { x: true, y: true, z: true } });
+    expect(readBambu(doc).adjust).toEqual({ speed: 'standard', light: null, fans: [fan('part', 0), fan('aux', 40), fan('aux2', 40), fan('exhaust', 60)], vertical: 'bed', homed: { x: true, y: true, z: true } });
   });
   const reading = readBambu(doc);
 

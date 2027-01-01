@@ -99,7 +99,7 @@ It is then in the phone app too, signed in to the same account. In a new chat, a
 
 ## Pause and light from Wrkbench (optional)
 
-Connect the same program to your workspace, and each printer in Wrkbench gets **Pause**, **Light on** / **Light off**, print speed, fans and moving by hand. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
+Connect the same program to your workspace, and each printer in Wrkbench gets **Pause**, a **Light** switch, print speed, fans and moving by hand. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
 
 > **This is new.** It has been connected to a real workspace, but pausing a real print from Wrkbench has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Speed, fans and moving send what Bambu Studio sends, but have only been tried with pretend printers. Stay beside the printer the first time.
 
@@ -111,16 +111,18 @@ You need an admin or owner account, and the printers must already be connected t
 
 It then says **Connected to** and your workspace's name. In Wrkbench the badge changes to **Connected**.
 
-![A printer's controls: the camera, the print, Pause and the light beside the temperatures, speed and fans](images/printer-controls.png)
+![A printer's controls: the camera, the print, Pause and the light on one side, and the Print, Filament and Move tabs on the other](images/printer-controls.png)
 
 - **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
 - **When they show:** only while the program is connected and the printer is reporting. **Pause** shows only while something is printing.
-- **Speed** shows while something is printing: **Silent**, **Standard**, **Sport** or **Ludicrous**.
-- **Fans** go from **Off** to 100 % in steps of 10. Only the fans your printer reports are listed. One the printer is running by itself says **set by the printer**. Changing a fan during a print can spoil it, and the print may set it back.
-- **Move** shows between prints. Choose **1 mm** or **10 mm**, then press an arrow, or **Bed up** and **Bed down** (**Nozzle up** and **Nozzle down** on an A1). The house sends the printer home, and asks you first. If the arrows are greyed out, the printer does not know where it is: send it home.
+- **Light** is a switch. If your printer does not tell Wrkbench whether its light is on, there are **On** and **Off** buttons instead.
+- **Print** tab, **Speed**: **Silent**, **Standard**, **Sport** or **Ludicrous**, while something is printing.
+- **Print** tab, **Fans**: slide to change one, in steps of 10%. It is sent when you let go. Only the fans your printer reports are listed, and one the printer runs by itself is greyed out. Changing a fan during a print can spoil it, and the print may set it back.
+- **Filament** tab: what is loaded in each slot. To change what is linked, use the pictures on the printer's card.
+- **Move** tab, between prints: choose **1 mm** or **10 mm**, then press an arrow for the print head or the bed (the nozzle on an A1). The house sends the printer home, and asks you first. If only the arrows are greyed out, the printer does not know where it is: send it home.
 - **Look at the plate before you move anything.** Wrkbench cannot tell that a finished print is still on it, and the nozzle can hit it.
 - **Everything but the house acts straight away,** with no question first.
-- **If speed, fans and Move are missing,** [update the program](#look-after-it).
+- **If speed, fans and Move are greyed out** and it says to update the printer control program, [update the program](#look-after-it).
 - **Nothing else can be done to a printer this way.** The program refuses any other command from Wrkbench. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
 - **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. It stays on the printer's card after you close the controls. Wrkbench never sends it again by itself. Look before you press again.
 - **Pause is not an emergency stop.** If something is wrong, use the printer's own screen or its power switch.
