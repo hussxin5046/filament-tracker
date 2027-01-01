@@ -131,7 +131,8 @@ export interface PrinterAdapter {
   vendor: string;
   /** How the bridge should replicate this make's status document. */
   telemetry: TelemetryConfig;
-  read(doc: Doc): PrinterReading;
+  /** `known` is what its link already says, for when the printer leaves its model out. */
+  read(doc: Doc, known?: { serial: string; modelName: string }): PrinterReading;
   /** The id a feeder or holder keeps on a sub-unit ("bambu:<serial>:ams:0"). */
   externalId(serial: string, feederKey: string): string;
 }

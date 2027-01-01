@@ -37,6 +37,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - Numbers such as 1,000 are read as a thousand. In imports, a date that could be read two ways is refused.
 - Logging a service with more parts than you have now says that stock ran short.
 
+- A printer that leaves its model out of its reports can now be moved and printed to from Wrkbench. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Pause** no longer stops working after the printer's connection drops, and it can be pressed while the light is switching.
 - "Not known, look at the printer" stays on the card when the connection goes.
 - A printer's access code is no longer kept when its address changes without a new code.

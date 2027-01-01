@@ -402,7 +402,7 @@ function followPrint(entry: Entry): void {
 
 function accept(entry: Entry, doc: Doc): void {
   entry.doc = doc;
-  const reading = entry.adapter.read(doc);
+  const reading = entry.adapter.read(doc, entry);
   const now = Date.now();
   const before = entry.reading;
   entry.reading = reading;
