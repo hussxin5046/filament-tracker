@@ -137,7 +137,7 @@ Members can turn on [two-step sign-in](Signing-in.md#two-step-sign-in) for their
   npm run account:two-step-off -- someone@example.com
   ```
 
-- **Changing `JWT_SECRET`** also stops every member's authenticator codes from working, because the app's secret is stored locked with a key made from it. Their recovery codes still work. After such a change, expect to run the command above for members who have none left.
+- **Changing `JWT_SECRET`** also stops notifications, until each person turns them off and on again on each device, and every member's authenticator codes, because the app's secret is stored locked with a key made from it. Their recovery codes still work. After such a change, expect to run the command above for members who have none left.
 
 ### Uploads from job requests
 

@@ -89,6 +89,9 @@ export function readHms(attr: number, code: number, modelName: string | null): P
   return { kind: 'hms', code: display, severity, message, url: link ? `${WIKI}${link}` : WIKI_HOME };
 }
 
+/** Every code whose text says that spaghetti was seen. Others only say that the printer cannot look for it. */
+export const SPAGHETTI_CODES = new Set(['0C00_0300_0003_0008', '0C00_0300_0003_001B', '0300_8003', '0C00_8042', '0C00_C004']);
+
 /** Values of `print_error` that only say what someone did. Shown as a note, never as a fault. */
 const NOTES = new Set(['0300400C', '0500400E', '03008001']);
 

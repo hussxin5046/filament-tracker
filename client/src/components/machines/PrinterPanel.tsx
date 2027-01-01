@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FileBox, SlidersHorizontal } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Badge, ErrorNote, Meter, Muted, Readout, Tabs } from '@/components/ui/Display';
 import { Modal } from '@/components/ui/Modal';
@@ -178,7 +178,13 @@ interface PrinterPanelProps {
 export function PrinterPanel({ state, name, filament }: PrinterPanelProps) {
   const { canOperate } = useWorkspace();
   const controls = usePrinterControls(state);
-  const [open, setOpen] = useState(false);
+  // A notification links here with the printer to open.
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState(params.get('printer') === state.machineId);
+  const close = () => {
+    setOpen(false);
+    if (params.has('printer')) setParams({}, { replace: true });
+  };
   const act = canOperate && Boolean(state.control);
   const label = act ? (state.camera ? 'Controls and camera' : 'Controls') : state.camera ? 'Camera and temperatures' : 'Temperatures';
 
@@ -195,7 +201,7 @@ export function PrinterPanel({ state, name, filament }: PrinterPanelProps) {
           {label}
         </Button>
       )}
-      {open && <PrinterDialog state={state} name={name} filament={filament} act={act} controls={controls} onClose={() => setOpen(false)} />}
+      {open && <PrinterDialog state={state} name={name} filament={filament} act={act} controls={controls} onClose={close} />}
       {controls.approval && <ApproveDialog {...controls.approval} printerId={state.printerLinkId} onClose={() => controls.approve(null)} />}
     </section>
   );

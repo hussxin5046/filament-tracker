@@ -1,3 +1,5 @@
+import { alertFor } from '@/integrations/alerts';
+import { notifyWorkspace } from '@/services/push';
 import { applyMergePatch, deepEqual, type CodeState, type ControlStart, type Doc, type LinkStatus, type PrinterReport, type PrinterStatus, type ReportAck } from '@filament-tracker/protocol';
 import { prisma, type Json } from '@/db';
 import { syncFeeders, type PendingOutcome } from '@/integrations/amsSync';
@@ -56,6 +58,12 @@ interface Entry {
   thumbnailRunId: string | null;
   /** A spool scanned to go into this printer next (see PendingSpool in amsSync.ts). Never saved: it lasts two minutes. */
   pendingSpool: Pending | null;
+  /** The reading people have been told about, and when each fault was last mentioned. */
+  told: PrinterReading | null;
+  toldCodes: Map<string, number>;
+  alertTimer: ReturnType<typeof setTimeout> | null;
+  /** When a pause was last asked for in Wrkbench. */
+  pauseAskedAt: number;
 }
 
 interface Pending {
@@ -105,6 +113,7 @@ interface Controlled {
   canAdjust: boolean;
   canApprove: boolean;
   canDry: boolean;
+  canWatch: boolean;
 }
 /** The serial numbers each workspace's printer control service may command, while it is connected, and the prints it is starting. */
 const controlled = new Map<string, Controlled & { starts: Map<string, ControlStart['start']> }>();
@@ -141,6 +150,7 @@ function stateOf(entry: Entry): PrinterState {
     canAdjust: control && service!.canAdjust,
     canApprove: control && service!.canApprove,
     canDry: control && service!.canDry,
+    canWatch: control && service!.canWatch,
     start: (control && service!.starts.get(entry.serial.toUpperCase())) || null,
   };
 }
@@ -190,6 +200,7 @@ interface Saved {
 
 export function trackPrinter(link: LinkRow): void {
   const previous = entries.get(link.id);
+  if (previous?.alertTimer) clearTimeout(previous.alertTimer);
   const saved = link.lastState as Saved | null;
   entries.set(link.id, {
     linkId: link.id, workspaceId: link.workspaceId, machineId: link.machineId, machineName: link.machine.name,
@@ -206,6 +217,7 @@ export function trackPrinter(link: LinkRow): void {
     emptySince: previous?.emptySince ?? new Map(),
     runSignature: previous?.runSignature ?? null, runPending: false, thumbnailRunId: previous?.thumbnailRunId ?? null,
     pendingSpool: previous?.pendingSpool ?? null,
+    told: previous?.told ?? saved?.reading ?? null, toldCodes: previous?.toldCodes ?? new Map(), alertTimer: null, pauseAskedAt: previous?.pauseAskedAt ?? 0,
   });
 }
 
@@ -227,6 +239,7 @@ export function forgetPrinter(linkId: string): void {
   if (!entry) return;
   if (entry.emitTimer) clearTimeout(entry.emitTimer);
   if (entry.syncTimer) clearTimeout(entry.syncTimer);
+  if (entry.alertTimer) clearTimeout(entry.alertTimer);
   if (entry.pendingSpool) clearTimeout(entry.pendingSpool.timer);
   entries.delete(linkId);
 }
@@ -400,6 +413,41 @@ function followPrint(entry: Entry): void {
     });
 }
 
+// ---- Telling people ----------------------------------------------------------------
+
+/** A pause and its reason can come in separate reports, so both are waited for. */
+const ALERT_WAIT_MS = 5000;
+/** A fault that comes and goes is mentioned once in this time. */
+const ALERT_QUIET_MS = 30 * 60_000;
+
+const alertNow = (entry: Entry) =>
+  entry.told && entry.reading && alertFor(entry.told, entry.reading, { machine: entry.machineName, asked: Date.now() - entry.pauseAskedAt < 60_000, quiet: (code) => Date.now() - (entry.toldCodes.get(code) ?? 0) < ALERT_QUIET_MS });
+
+/** Looks at each new reading, and a few seconds later tells people if there is still something to tell. */
+function watchPrint(entry: Entry): void {
+  if (entry.alertTimer) return;
+  if (!alertNow(entry)) {
+    entry.told = entry.reading;
+    return;
+  }
+  entry.alertTimer = setTimeout(() => {
+    entry.alertTimer = null;
+    const alert = alertNow(entry);
+    entry.told = entry.reading;
+    if (!alert) return;
+    for (const code of alert.codes) entry.toldCodes.set(code, Date.now());
+    notifyWorkspace(entry.workspaceId, alert.kinds, { title: alert.title, body: alert.body, path: `/machines?workspace=${entry.workspaceId}&printer=${entry.machineId}`, tag: entry.linkId })
+      .catch((cause: unknown) => console.error('Could not tell anyone about a print', cause));
+  }, ALERT_WAIT_MS);
+  entry.alertTimer.unref();
+}
+
+/** Someone pressed Pause in Wrkbench, so the pause that follows is no news. */
+export function pauseAsked(linkId: string): void {
+  const entry = entries.get(linkId);
+  if (entry) entry.pauseAskedAt = Date.now();
+}
+
 // ---- What bridges tell us ------------------------------------------------------------
 
 function accept(entry: Entry, doc: Doc): void {
@@ -410,6 +458,7 @@ function accept(entry: Entry, doc: Doc): void {
   entry.reading = reading;
   entry.asOf = now;
   entry.endsAt = reading.print?.remainingMinutes != null && (reading.phase === 'printing' || reading.phase === 'paused') ? now + reading.print.remainingMinutes * 60_000 : null;
+  watchPrint(entry);
   if (reading.modelName && reading.modelName !== entry.modelName) entry.modelName = reading.modelName;
   if (reading.firmware && reading.firmware !== entry.firmware) entry.firmware = reading.firmware;
   if (!deepEqual(before, reading)) {

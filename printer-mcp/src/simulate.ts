@@ -83,6 +83,7 @@ export class SimPrinters implements Printers {
       feeder.dryMinutes = command.kind === 'dry' ? command.hours * 60 : 0;
       feeder.drySetting = command.kind === 'dry' ? { dry_filament: command.filament, dry_temperature: command.celsius, dry_duration: command.hours } : undefined;
     }
+    if (command.kind === 'spaghetti') printer.spaghetti = command.level;
     if (command.kind === 'print') {
       this.heat.delete(printer.serial);
       if (!this.files.has(`${printer.serial}/${command.remoteName}`)) return { result: 'refused', reason: 'no such file' };

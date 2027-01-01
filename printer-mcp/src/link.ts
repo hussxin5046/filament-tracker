@@ -4,7 +4,7 @@ import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import {
-  CAN_ADJUST, CAN_APPROVE, CAN_DRY, CONTROL_NAMESPACE, controlApproval, controlFileRequest, controlPairResponse, controlRequest,
+  CAN_ADJUST, CAN_APPROVE, CAN_DRY, CAN_WATCH, CONTROL_NAMESPACE, controlApproval, controlFileRequest, controlPairResponse, controlRequest,
   type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlStart, type StartDetails, type ControlToServerEvents, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { checkServer } from '../../bridge/src/config';
@@ -118,7 +118,7 @@ export class WrkbenchLink {
     };
     socket.on('connect', () => {
       this.refused = null;
-      socket.emit('control.hello', { serials: this.serials, can: ['files', CAN_ADJUST, CAN_APPROVE, CAN_DRY] });
+      socket.emit('control.hello', { serials: this.serials, can: ['files', CAN_ADJUST, CAN_APPROVE, CAN_DRY, CAN_WATCH] });
       for (const [serial, told] of this.starts) socket.emit('control.start', { serial, ...told });
     });
     socket.on('connect_error', (error) => {

@@ -50,6 +50,7 @@ model User {
   activities       ActivityLog[]
   recoveryCodes    RecoveryCode[]
   passkeys         Passkey[]
+  pushDevices      PushDevice[]
   aiUsage          AiUsage[]
   invitationsSent  Invitation[]
 }
@@ -747,6 +748,24 @@ model PrinterLink {
 
   @@unique([workspaceId, serial])
   @@index([bridgeId])
+}
+
+/// A browser that gets notifications about printers. The browser made the address and the keys.
+model PushDevice {
+  id           String   @id @default(cuid())
+  userId       String
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  /// Comma-separated: "spaghetti", "fault", "paused", "finished".
+  kinds        String
+  /// The user's when it was last signed in there. Signing out everywhere raises theirs, which silences this one.
+  tokenVersion Int
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// The workspace's printer control service (printer-mcp): the one thing that can pause a print or switch a light.

@@ -15,7 +15,7 @@ This page is about running it on your own computer. **To use it from your phone 
 | Show what a printer is doing, or what a sliced file needs | Straight away |
 | Preview a sliced file: its layers, AMS slots and settings | Straight away. A page opens in your browser and nothing starts |
 | Look up stock, loaded spools or the queue in Wrkbench | Straight away. It can never change them |
-| Pause a print, stop drying in an AMS, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
+| Pause a print, stop drying in an AMS, turn heaters off when nothing is printing, change the light or the print speed, set spaghetti detection to low, medium or high | Straight away |
 | Copy a sliced file to the printer | Straight away. Nothing starts |
 | **Start or resume a print, cancel one, heat the nozzle or bed, or dry filament in an AMS** | **You are shown a form, in Claude or in your browser, and must tick the box first** |
 

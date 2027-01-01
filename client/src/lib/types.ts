@@ -740,6 +740,7 @@ export interface ControlQuestion {
   trays: Array<{ slot: string; label: string; material: string | null; colour: string | null }>;
 }
 
+export type SpaghettiLevel = 'off' | 'low' | 'medium' | 'high';
 export type PrinterFan = 'part' | 'aux' | 'aux2' | 'exhaust';
 
 export interface PrinterTemp {
@@ -792,6 +793,7 @@ export interface PrinterState {
   /** Whether it takes what a passkey approves: starting, stopping, heating and changing filament. */
   canApprove?: boolean;
   canDry?: boolean;
+  canWatch?: boolean;
   /** A print on its way to the printer (`going`), or why one was not started. */
   start?: { title: string; going: boolean; message: string } | null;
   /** Null when the printer has told us nothing; missing on readings saved by older versions. */
@@ -801,6 +803,8 @@ export interface PrinterState {
     light: boolean | null;
     /** `adjustable` is false while the printer runs that fan by itself. */
     fans: Array<{ fan: PrinterFan; percent: number; adjustable: boolean }>;
+    /** The printer's own camera check for spaghetti; null or missing when it has none. */
+    spaghetti?: { level: SpaghettiLevel } | null;
     /** What goes up and down. Null for a model that cannot be moved from here. */
     vertical: 'bed' | 'nozzle' | null;
     /** Which directions it knows its place in; it is not moved in the others. */

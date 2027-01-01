@@ -7,11 +7,11 @@ import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { api } from '@/lib/api';
-import type { ControlReply, PrinterFan, PrinterHeater, PrinterSpeed, PrinterState, PrinterTemp } from '@/lib/types';
+import type { ControlReply, PrinterFan, PrinterHeater, PrinterSpeed, PrinterState, PrinterTemp, SpaghettiLevel } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
 /** What can be asked for, and what its message starts with when it did not plainly work. */
-const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move', cool: 'Heater', 'stop-drying': 'Drying' } as const;
+const ACTIONS = { pause: 'Pause', light: 'Light', speed: 'Speed', fan: 'Fan', home: 'Home', move: 'Move', cool: 'Heater', 'stop-drying': 'Drying', spaghetti: 'Spaghetti detection' } as const;
 type Action = keyof typeof ACTIONS;
 
 /**
@@ -264,6 +264,25 @@ function FanSlider({ fan, percent, disabled, send }: { fan: PrinterFan; percent:
   );
 }
 
+const WATCHING: Array<{ id: SpaghettiLevel; label: string }> = [{ id: 'off', label: 'Off' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }];
+
+/** The printer's own camera check, for printers that have one. */
+function Spaghetti({ state, controls: { busy, send } }: { state: PrinterState; controls: Pick<Controls, 'busy' | 'send'> }) {
+  const [level, setLevel] = useAsked(state.adjust?.spaghetti?.level ?? null);
+  if (level === null) return null;
+  const change = async (next: SpaghettiLevel) => {
+    setLevel(next);
+    if (!(await send('spaghetti', { level: next }))) setLevel(null);
+  };
+  return (
+    <>
+      <SectionTitle>Spaghetti detection</SectionTitle>
+      <Segments label="Spaghetti detection" options={WATCHING} value={level} onChange={change} disabled={!state.canWatch || busy.spaghetti} />
+      <Muted>{state.canWatch ? 'The printer watches with its own camera. Higher notices more, and is wrong more often.' : 'Update the printer control program to change this from here.'}</Muted>
+    </>
+  );
+}
+
 /** Speed and fans. Always in the same place, and greyed out when the printer would not take them. */
 export function PrinterAdjust({ state, controls: { busy, send } }: { state: PrinterState; controls: Controls }) {
   const { adjust } = state;
@@ -294,6 +313,7 @@ export function PrinterAdjust({ state, controls: { busy, send } }: { state: Prin
               adjust.fans.some((fan) => !fan.adjustable) ? 'The printer runs the greyed out fans by itself.' : '',
             ].filter(Boolean).join(' ')}
       </Muted>
+      <Spaghetti state={state} controls={{ busy, send }} />
     </>
   );
 }

@@ -1,10 +1,11 @@
 import { Router, raw } from 'express';
 import { z } from 'zod';
-import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, HEATERS, SPEEDS, controlTask, pairRequest, passkeyAnswer, type ControlQuestion, type ControlRequest } from '@filament-tracker/protocol';
+import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, HEATERS, SPAGHETTI_LEVELS, SPEEDS, controlTask, pairRequest, passkeyAnswer, type ControlQuestion, type ControlRequest } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { askApproval, askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
 import { bambuModelName } from '@/integrations/bambu/models';
+import { pauseAsked } from '@/integrations/registry';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { PAIRING_MINUTES, requireEnabled } from '@/routes/printers';
@@ -93,7 +94,9 @@ export function registerControlRoutes(router: Router): void {
 
   // PUT, not POST: the browser gives a POST a retry key, and a repeat could then be answered with an older success.
   router.put('/printers/:id/pause', async (req, res) => {
-    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'pause', serial }), (name) => `Paused the print on ${name}`, (name) => `Asked ${name} to pause`));
+    const answer = await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'pause', serial }), (name) => `Paused the print on ${name}`, (name) => `Asked ${name} to pause`);
+    if (answer.result !== 'refused') pauseAsked(param(req, 'id'));
+    res.json(answer);
   });
 
   router.put('/printers/:id/light', async (req, res) => {
@@ -131,6 +134,11 @@ export function registerControlRoutes(router: Router): void {
     const { unit } = parse(dryInput, req.body);
     const ams = unit >= 128 ? `AMS HT ${unit - 127}` : `AMS ${unit + 1}`;
     res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'stop_drying', serial, unit }), (name) => `Stopped drying in ${ams} of ${name}`, (name) => `Asked ${name} to stop drying in ${ams}`));
+  });
+
+  router.put('/printers/:id/spaghetti', async (req, res) => {
+    const { level } = parse(z.object({ level: z.enum(SPAGHETTI_LEVELS) }), req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'spaghetti', serial, level }), (name) => `Set spaghetti detection on ${name} to ${level}`, (name) => `Asked ${name} to set spaghetti detection to ${level}`));
   });
 
   // ---- With a passkey: first the service's question, then the person's signed answer ----

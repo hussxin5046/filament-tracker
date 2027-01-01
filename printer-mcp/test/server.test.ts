@@ -371,7 +371,7 @@ describe('the rest of the tools', () => {
     const names = (hint: 'readOnlyHint' | 'destructiveHint') => tools.filter((tool) => tool.annotations?.[hint]).map((tool) => tool.name).sort();
     expect(names('readOnlyHint')).toEqual(['inspect_print_file', 'list_print_files', 'list_printers', 'printer_status']);
     expect(names('destructiveHint')).toEqual(['dry_filament', 'resume_print', 'set_temperature', 'start_print', 'stop_print']);
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     expect(JSON.stringify(tools)).not.toMatch(/g-?code_line|\braw\b/i);
   });
   it('turn heaters off without asking, and never heat past the limit or during a print', async () => {
@@ -399,6 +399,16 @@ describe('the rest of the tools', () => {
       expect.objectContaining({ command: 'ams_filament_drying', ams_id: 0, zone_id: 0, mode: 1, filament: 'PLA', temp: 65, duration: 12, cooling_temp: 50 }),
       expect.objectContaining({ command: 'ams_filament_drying', ams_id: 0, mode: 0, temp: 0, duration: 0 }),
     ]);
+  });
+
+  it('set the check for spaghetti without asking, on a printer that has one, and never switch it off', async () => {
+    const { call, printers, questions } = await join('newer', () => yes);
+    expect((await call('set_spaghetti_detection', { printer: 'H2D Sim', level: 'off' })).isError).toBe(true);
+    expect((await call('set_spaghetti_detection', { printer: 'H2D Sim', level: 'high' })).isError).toBe(false);
+    expect(questions).toEqual([]);
+    expect(printers.sent.map(({ command }) => buildCommand(command, '1'))).toEqual([{ xcam: {
+      sequence_id: '1', command: 'xcam_control_set', module_name: 'spaghetti_detector', control: true, enable: true, print_halt: true, halt_print_sensitivity: 'high',
+    } }]);
   });
 
   it('turn both nozzles of an H2D off, and say what the printer reports for each', async () => {

@@ -127,6 +127,30 @@ Then open **Machines** and press **Controls and camera** on the printer's card. 
 
 To stop, press **Switch camera off**. To be sure no picture can leave your network, start the bridge without its camera option.
 
+## Get alerts on your phone (optional)
+
+Wrkbench can send a notification when a printer needs you, even while it is closed. Each phone or computer is switched on by itself, and makes its own choices.
+
+1. **On an iPhone or iPad only:** open Wrkbench in Safari, press **Share**, then **Add to Home Screen**, and open it from there. Apple allows notifications only that way.
+2. In **Settings**, **Your account**, find **Notifications on this device** and press **Turn on notifications**. Allow them when your device asks. A notification says that they are on.
+3. Tick what you want to hear about:
+
+| Choice | When it is sent |
+| --- | --- |
+| **Possible spaghetti** | The printer itself says it has seen a failed print |
+| **A print paused by itself** | For example when a spool runs out. Not when someone pressed pause |
+| **A fault or a failed print** | The printer shows a serious fault during a print, or the print fails. Not when someone cancelled it |
+| **A print has finished** | Off until you tick it |
+
+Press a notification to open that printer's controls, with its camera if that is switched on. **Pause** and **Stop** are beside it with [printer control](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional) connected.
+
+- **Wrkbench never pauses a print by itself.** Some printers do when they see spaghetti, and the notification says which it was.
+- **Not every printer looks for spaghetti.** The X1, H2 and X2 series can. Wrkbench does not study the pictures itself, so a P1 is covered for pauses, faults and finished prints only.
+- **You hear about every workspace you are in.** Signing out on a device stops its notifications, and signing out everywhere stops them all.
+- **They need the bridge running.** If it is off, nothing is sent, so an alert is a help and not a safety device.
+
+So far this has only been tried with pretend printers.
+
 ## Pause a print, switch the light or add sliced files (optional)
 
 The bridge only reads. To control a printer from Wrkbench, and have a place for sliced files you can print, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
