@@ -345,7 +345,7 @@ describe('the rest of the tools', () => {
     const { start, printers, questions } = await join('newer', () => yes);
     const result = await start({ printer: 'P1S Sim', slots: { 1: '0:1' } });
     expect(result.isError).toBe(true);
-    expect(result.text).toMatch(/only starts prints on: H2D\. .*reports itself as P1S/);
+    expect(result.text).toMatch(/only starts prints on: H2D, X2D\. .*reports itself as P1S/);
     expect([questions.length, printers.sent.length, printers.files.size]).toEqual([0, 0, 0]);
   });
   it('open the preview before asking, and ask nothing when there is none to look at', async () => {

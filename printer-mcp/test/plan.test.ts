@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { simDocument, simFleet } from '@filament-tracker/protocol/fixtures';
 import h2dLaser from '../../server/test/fixtures/h2d-laser.json';
+import x2dPrinting from '../../server/test/fixtures/x2d.json';
 import { buildCommand } from '../src/commands';
 import { Pins, initConfig, loadConfig, parseConfig } from '../src/config';
 import { allowedFile, readPlateDetails, readSlicedFile } from '../src/files';
@@ -143,12 +144,23 @@ describe('checking a print', () => {
     expect(read({ device: { extruder: { info: [{ id: 0, temp: 30 }] } } }).nozzles).toMatchObject([{ name: 'right', now: 30, target: 0 }, { name: 'left', ...missing }]);
     expect(read({ device: { extruder: { info: [{ id: 0, temp: 30 }, { id: 1 }] } } }).nozzles[1]).toMatchObject({ name: 'left', ...missing });
   });
-  it.each<[string, string | undefined]>([['P1S', 'C12'], ['X1 Carbon', 'BL-P001'], ['H2D Pro', 'O1E'], ['X2D', undefined], ['', 'ZZ9']])('will not start on a printer the start message is not for: "%s"', (productName, code) => {
+  it.each<[string, string | undefined]>([['P1S', 'C12'], ['X1 Carbon', 'BL-P001'], ['H2D Pro', 'O1E'], ['', 'ZZ9']])('will not start on a printer the start message is not for: "%s"', (productName, code) => {
     const printer = { ...h2d(), productName, modelCode: code ?? '', serial: '99900A000000004' };
     const { problems, start } = plan({ printerCode: code ?? 'X2' }, { 1: '0:0' }, statusOf(printer));
-    expect(problems).toEqual([expect.stringMatching(/^This version only starts prints on: H2D\. /)]);
+    expect(problems).toEqual([expect.stringMatching(/^This version only starts prints on: H2D, X2D\. /)]);
     // Even if something skipped the check above, the message itself cannot be made.
-    expect(() => buildCommand({ kind: 'print', ...start }, '1')).toThrow(/only starts prints on: H2D/);
+    expect(() => buildCommand({ kind: 'print', ...start }, '1')).toThrow(/only starts prints on: H2D, X2D/);
+  });
+  it('starts on an X2D as a real one describes itself, and only with a file sliced for it', () => {
+    const { ams } = simDocument(h2d()).print as { ams: object };
+    const recording = { ...x2dPrinting, print: { ...x2dPrinting.print, gcode_state: 'IDLE', ams } };
+    const status = readStatus(recording as never, '20P00A000000005');
+    const sliced = { printerCode: 'N6', nozzles: '0.4,0.4' };
+    const { problems, warnings, start } = plan(sliced, { 1: '0:0' }, status);
+    expect([status.model, problems, warnings]).toEqual(['X2D', [], [expect.stringMatching(/showing an error \(0501_0400_0003_0002, /)]]);
+    expect(buildCommand({ kind: 'print', ...start }, '1').print).toMatchObject({ command: 'project_file' });
+    expect(plan({ ...sliced, printerCode: 'O1D' }, { 1: '0:0' }, status).problems).toEqual(['The file was sliced for a H2D, and this printer is a X2D']);
+    expect(plan(sliced, { 1: '0:0' }).problems).toContain('The file was sliced for a X2D, and this printer is a H2D');
   });
   it('starts on an H2D', () => {
     const { problems, start } = plan({}, { 1: '0:0' });

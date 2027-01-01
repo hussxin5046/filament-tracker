@@ -22,10 +22,11 @@ export type Heater = keyof typeof HEAT_LIMITS;
  * to want another file address and other values, and a wrong one could do anything from nothing to spoiling a print.
  *
  * To add a model: try a start on a real one with someone beside it, give it its own values below if it needs them,
- * and only then list it here, by the exact name readStatus gives it. The H2D is first because it is the one being
- * tried under supervision. Being listed does NOT mean that trial has passed.
+ * and only then list it here, by the exact name readStatus gives it. The H2D and X2D are the exceptions: they are
+ * listed so that they can be tried under supervision. Being listed does NOT mean that trial has passed, and that the
+ * X2D takes the same message as the H2D is a guess from both having two nozzles.
  */
-const START_MODELS: readonly string[] = ['H2D'];
+const START_MODELS: readonly string[] = ['H2D', 'X2D'];
 
 /** Why a print must not be started on this model, or null when it may be. */
 export function cannotStart(model: string | null): string | null {
