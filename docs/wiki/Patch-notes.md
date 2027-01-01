@@ -12,6 +12,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Pause a print and switch the light** from a printer's card, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.
 - **Each AMS is drawn with its spools in their slots**, on **Machines** and **Locations**. [Reading the picture](AMS-and-spools.md#reading-the-picture)
+- **Job costs without pricing every spool.** Set a **Default filament price** in **Settings**, and new spools take the last price you paid for that brand and material. **Update costs** in **History** fills in jobs that had no price. [What a job costs](Jobs-and-queue.md#finish-a-job)
 - **People are invited to a workspace** and choose whether to join, instead of being added without being asked. [Invite someone](Members-and-roles.md#invite-someone)
 
 **Changed**
