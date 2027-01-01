@@ -52,7 +52,11 @@ A failed run still uses its materials, so they are taken from stock too. Edit th
 
 Machine time is the run time multiplied by the machine's running cost per hour. If that is not set, the job says **No running cost set**: edit the machine to add it, and it counts for jobs that finish afterwards.
 
-**No price set** beside a material means the item has no price, so the job's cost leaves it out. Add a price to the item and it counts for jobs that finish afterwards. **Tool wear** is shown only when a tool with a set life was used.
+**Estimated price** beside a filament means the spool has no price of its own, so the job used your [Default filament price](Catalogue-and-settings.md#workspace). **No price set** means there was neither, so the job's cost leaves that material out.
+
+Once you price a spool or set the default, **History** says how many finished jobs can be priced now. An admin presses **Update costs** to add the missing costs, and to replace estimates with the spool's own price. Jobs already costed from a real price never change. Cancelled jobs are left alone.
+
+**Tool wear** is shown only when a tool with a set life was used.
 
 ### Add material to a finished job
 

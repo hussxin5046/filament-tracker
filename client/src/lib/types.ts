@@ -32,6 +32,8 @@ export interface Workspace {
   currency: string;
   /** Profit wanted on a project, as a percentage of its price. Used to recommend a price. */
   targetMargin: number;
+  /** Price of a kilogram of filament, for spools with no price of their own. 0 when not set. */
+  filamentPrice: number;
   role: Role;
   counts?: { items: number; machines: number; members: number };
 }
@@ -276,6 +278,12 @@ export interface JobUsage {
   quantity: number;
   hours: number;
   cost: number;
+  /** Costed from the workspace's default filament price. */
+  estimated: boolean;
+  /** Left out of the job's cost because there was no price. */
+  unpriced: boolean;
+  /** A finished job's line that can be given a price now. */
+  canPrice: boolean;
   item: { id: string; name: string; unitCost: number; lifeHours: number | null; quantity: number; unitId: string | null; itemTypeId: string };
 }
 

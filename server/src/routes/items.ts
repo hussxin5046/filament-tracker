@@ -5,6 +5,7 @@ import { prisma, type Json } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { describeActivity } from '@/services/activity';
 import { endFind, findItem } from '@/services/find';
+import { lastPaid } from '@/services/prices';
 import { assertInWorkspace, moveItems, moveStock, round, takeOut } from '@/services/stock';
 import { assignTag, TAG_PATTERN } from '@/services/tags';
 
@@ -128,13 +129,18 @@ export function registerItemRoutes(router: Router): void {
     });
     const type = await prisma.itemType.findUniqueOrThrow({ where: { id: data.itemTypeId }, include: { fields: true } });
 
+    const unitId = data.unitId === undefined ? type.defaultUnitId : data.unitId;
+    const values = normalizeFields(type.fields, fields) as Json;
+
     const item = await prisma.$transaction(async (tx) => {
       const created = await tx.item.create({
         data: {
           ...data,
           workspaceId,
-          unitId: data.unitId === undefined ? type.defaultUnitId : data.unitId,
-          fields: normalizeFields(type.fields, fields) as Json,
+          unitId,
+          // Left out, a spool's price is what the last one like it cost.
+          unitCost: data.unitCost ?? (await lastPaid(tx, { itemTypeId: type.id, unitId, fields: values })),
+          fields: values,
           compatibleMachines: { connect: compatibleMachineIds.map((id) => ({ id })) },
         },
       });

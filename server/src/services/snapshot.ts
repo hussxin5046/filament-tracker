@@ -180,7 +180,7 @@ export const snapshotSchema = z.object({
         completedAt: z.string().nullish(),
         usages: z
           // `name` is only there for an item the file leaves out (one deleted since), so that an import can say what is missing.
-          .array(z.object({ item: ref, name: z.string().optional(), quantity: z.number().min(0).default(0), hours: z.number().min(0).default(0), cost: z.number().min(0).default(0) }))
+          .array(z.object({ item: ref, name: z.string().optional(), quantity: z.number().min(0).default(0), hours: z.number().min(0).default(0), cost: z.number().min(0).default(0), estimated: z.boolean().optional() }))
           .default([]),
       }),
     )
@@ -516,8 +516,8 @@ export async function importSnapshot(db: Db, workspaceId: string, snapshot: Snap
   for (const job of snapshot.jobs) {
     const { machine, project, usages, createdAt, completedAt, ...data } = job;
     const lines = usages
-      .map((u) => ({ itemId: ids.item.get(u.item), quantity: u.quantity, hours: u.hours, cost: u.cost }))
-      .filter((u): u is { itemId: string; quantity: number; hours: number; cost: number } => Boolean(u.itemId));
+      .map((u) => ({ itemId: ids.item.get(u.item), quantity: u.quantity, hours: u.hours, cost: u.cost, estimated: u.estimated }))
+      .filter((u): u is typeof u & { itemId: string } => Boolean(u.itemId));
     for (const { item, name, quantity, hours, cost } of usages) {
       if (!ids.item.has(item)) (summary.droppedMaterials ??= []).push({ job: job.name, material: name ?? null, quantity, hours, cost });
     }
@@ -643,7 +643,7 @@ export async function exportSnapshot(db: Db, workspaceId: string, parts?: Iterab
       name: j.name, machine: j.machineId, project: j.projectId, status: j.status, durationHours: j.durationHours, notes: j.notes,
       extraCost: j.extraCost, materialCost: j.materialCost, toolingCost: j.toolingCost, machineCost: j.machineCost,
       totalCost: j.totalCost, createdAt: j.createdAt.toISOString(), completedAt: j.completedAt?.toISOString() ?? null,
-      usages: j.usages.map((u) => ({ item: u.itemId, ...(u.item.archived ? { name: u.item.name } : {}), quantity: u.quantity, hours: u.hours, cost: u.cost })),
+      usages: j.usages.map((u) => ({ item: u.itemId, ...(u.item.archived ? { name: u.item.name } : {}), quantity: u.quantity, hours: u.hours, cost: u.cost, ...(u.estimated ? { estimated: true } : {}) })),
     })),
   });
 }

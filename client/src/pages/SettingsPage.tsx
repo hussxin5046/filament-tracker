@@ -245,15 +245,17 @@ function GeneralSection() {
   const [name, setName] = useState(workspace?.name ?? '');
   const [description, setDescription] = useState(workspace?.description ?? '');
   const [currency, setCurrency] = useState(workspace?.currency ?? 'GBP');
+  const [filament, setFilament] = useState(workspace?.filamentPrice ? String(workspace.filamentPrice) : '');
   const [margin, setMargin] = useState(String(workspace?.targetMargin ?? 40));
 
   if (!workspace) return null;
 
   const targetMargin = parseNumber(margin);
+  const filamentPrice = filament.trim() ? parseNumber(filament) : 0;
   const marginOk = targetMargin !== null && targetMargin >= 0 && targetMargin <= 95;
 
   const save = () => run(async () => {
-    await api.patch(wsPath('')!, { name: name.trim(), description: description.trim(), currency: currency.trim().toUpperCase(), targetMargin });
+    await api.patch(wsPath('')!, { name: name.trim(), description: description.trim(), currency: currency.trim().toUpperCase(), targetMargin, filamentPrice });
     await reload();
   }, 'Workspace saved');
 
@@ -286,6 +288,15 @@ function GeneralSection() {
           <TextField label="Name" value={name} onChange={setName} disabled={!isOwner} />
           <TextField label="Currency" value={currency} onChange={setCurrency} maxLength={3} disabled={!isOwner} hint="3-letter code, e.g. GBP, EUR, USD. Cannot change once a price or cost is stored." />
           <NumberField
+            label="Default filament price"
+            value={filament}
+            onChange={setFilament}
+            suffix="per kg"
+            placeholder="0.00"
+            disabled={!isOwner}
+            hint="Used to estimate job costs for spools with no price of their own."
+          />
+          <NumberField
             label="Target margin"
             value={margin}
             onChange={setMargin}
@@ -297,7 +308,7 @@ function GeneralSection() {
         </FormGrid>
         {isOwner ? (
           <div>
-            <Button type="submit" variant="primary" disabled={busy || !name.trim() || !marginOk}>
+            <Button type="submit" variant="primary" disabled={busy || !name.trim() || !marginOk || filamentPrice === null || filamentPrice < 0}>
               Save
             </Button>
           </div>

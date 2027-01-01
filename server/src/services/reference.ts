@@ -5,6 +5,7 @@ import { HttpError } from '@/http';
 import { getEntry, KIND_CATEGORY, type ItemKind } from '@/reference';
 import type { FilamentLine, ReferenceEndmill, ReferenceFastener, ReferenceFinish, ReferenceMachine, ReferenceSheet } from '@/reference/types';
 import { normalizeFields } from '@/routes/items';
+import { lastPaid } from '@/services/prices';
 import { importSnapshot, snapshotSchema } from '@/services/snapshot';
 import { assertInWorkspace } from '@/services/stock';
 import { machineTypes, tasks, units } from '@/templates/library';
@@ -375,6 +376,7 @@ async function addItems(db: Db, workspaceId: string, picks: Exclude<Pick, { kind
     const values = coerceFields(fields, draft.fields);
     const gap = required.find((f) => values[f.key] === undefined);
     if (gap) throw new HttpError(400, `"${target.name}" requires ${gap.label}, which the catalogue cannot fill in. Make it optional in Settings, or add these by hand.`);
+    const unitId = unitIds.get(units[draft.unit].symbol) ?? target.defaultUnitId;
     const created = await db.item.create({
       data: {
         workspaceId,
@@ -382,7 +384,8 @@ async function addItems(db: Db, workspaceId: string, picks: Exclude<Pick, { kind
         name: draft.name,
         quantity: draft.quantity,
         capacity: draft.capacity,
-        unitId: unitIds.get(units[draft.unit].symbol) ?? target.defaultUnitId,
+        unitId,
+        unitCost: await lastPaid(db, { itemTypeId: target.id, unitId, fields: values }),
         locationId: input.locationId ?? null,
         fields: values as Json,
         ...(input.machineIds?.length ? { compatibleMachines: { connect: input.machineIds.map((machineId) => ({ id: machineId })) } } : {}),

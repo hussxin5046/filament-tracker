@@ -20,6 +20,8 @@ Press **Add item**, then choose:
 
 A new spool only asks for its **Material**, **Colour**, **Brand** and [how much is left](#how-much-is-left). Wrkbench names it from those, for example "eSun PLA Black". The name, price, location, spool size, temperatures and anything else are under **More details**, and can be filled in at any time.
 
+You do not have to enter a price. A new spool takes the price of the last one you added of the same brand and material, whether you type it in, link it from a slot or pick it from the catalogue. If you have never priced one, jobs use your [Default filament price](Catalogue-and-settings.md#workspace).
+
 A single spool added from the catalogue starts full, and Wrkbench then asks how much is left on it.
 
 ### How much is left

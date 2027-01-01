@@ -115,6 +115,8 @@ model Workspace {
   currency    String   @default("GBP")
   /// Profit wanted on a project, as a percentage of its price. Used to recommend a price from its cost.
   targetMargin Float   @default(40)
+  /// Price of a kilogram of filament, for spools with no price of their own. 0 when not set.
+  filamentPrice Float  @default(0)
   /// Secret part of the public "request a job" link. Null while outside requests are switched off.
   requestToken String? @unique
   createdAt   DateTime @default(now())
@@ -621,6 +623,8 @@ model JobUsage {
   hours    Float  @default(0)
   /// Snapshot written on completion.
   cost     Float  @default(0)
+  /// Whether that cost came from the workspace's default filament price.
+  estimated Boolean @default(false)
 
   job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
   item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)

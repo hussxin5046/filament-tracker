@@ -168,7 +168,8 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
       minQuantity: Math.max(0, parseNumber(minQuantity) ?? 0),
       // A spool that holds more than was thought is a bigger spool.
       capacity: (simple && capacity && Math.max(parseNumber(capacity) ?? 0, qty ?? 0)) || parseNumber(capacity) || null,
-      unitCost: Math.max(0, paid / per),
+      // Left blank for a new spool, the server uses what the last one like it cost.
+      unitCost: simple && !price.trim() ? undefined : Math.max(0, paid / per),
       supplierId: supplierId || null,
       locationId: locationId || null,
       notes,
@@ -201,7 +202,7 @@ export function ItemForm({ catalog, item, initial, onClose, onSaved }: Props) {
       <FormGrid>
         <NumberField label="Minimum stock level" value={minQuantity} onChange={setMinQuantity} suffix={unit?.symbol} hint="Below this it joins the reorder list." placeholder="0" />
         <NumberField label="Full / pack size" value={capacity} onChange={(value) => { setCapacity(value); if (!price) setPriceQty(value || '1'); }} suffix={unit?.symbol} hint="Optional. Shows a fill gauge and sets the reorder amount." />
-        <NumberField label={`Price (${workspace?.currency ?? ''})`} value={price} onChange={setPrice} placeholder="0.00" />
+        <NumberField label={`Price (${workspace?.currency ?? ''})`} value={price} onChange={setPrice} placeholder="0.00" hint={simple ? 'Leave blank to use what you last paid for this brand and material.' : undefined} />
         <NumberField label="Price is for" value={priceQty} onChange={setPriceQty} suffix={unit?.symbol} hint={pricePerUnitHint(price, priceQty, unit?.symbol)} />
         <SelectField label="Supplier" value={supplierId} onChange={setSupplierId}>
           <option value="">None</option>

@@ -37,7 +37,9 @@ Found under **Settings**, **Lists**. Where you buy from, with an optional websit
 
 ## Workspace
 
-The workspace's name, description, **Currency** and **Target margin**. Only an owner can change these.
+The workspace's name, description, **Currency**, **Default filament price** and **Target margin**. Only an owner can change these.
+
+**Default filament price** is what a kilogram of filament usually costs you. Jobs use it to estimate the cost of any spool that has no price of its own. Leave it empty and those spools show **No price set** instead. See [what a job costs](Jobs-and-queue.md#finish-a-job).
 
 **Target margin** is the share of a project's price you want left as profit, from 0 to 95%. It starts at 40%. Wrkbench uses it to recommend a price for any project that has none yet. See [Projects](Jobs-and-queue.md#projects).
 

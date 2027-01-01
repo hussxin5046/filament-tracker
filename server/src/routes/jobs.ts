@@ -3,7 +3,7 @@ import type { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
-import { addUsageToFinishedJob, cancelJob, endOfQueue, finishJob, isOpen, jobInclude, presentJob, startJob } from '@/services/jobs';
+import { addUsageToFinishedJob, cancelJob, endOfQueue, finishJob, isOpen, jobInclude, presentJob, priceFinishedJobs, startJob } from '@/services/jobs';
 import { assertInWorkspace } from '@/services/stock';
 
 const usageInput = z.object({
@@ -68,6 +68,11 @@ export function registerJobRoutes(router: Router): void {
       include: jobInclude,
     });
     res.status(201).json(presentJob(job));
+  });
+
+  /** Admins only: adds the cost of material that had no price when these jobs finished. */
+  router.post('/jobs/prices', async (req, res) => {
+    res.json({ jobs: await priceFinishedJobs(req.workspaceId) });
   });
 
   router.patch('/jobs/:id', async (req, res) => {

@@ -18,14 +18,12 @@ import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
 import { formatDate, formatHours, formatNumber, formatQuantity } from '@/lib/format';
 import { JOB_STATUS, PRIORITY } from '@/lib/status';
-import type { Job, JobRequest, JobUsage, MachineQueue, Project, ProjectStage, RequestLink, UnlinkedFilament } from '@/lib/types';
+import type { Job, JobRequest, MachineQueue, Project, ProjectStage, RequestLink, UnlinkedFilament } from '@/lib/types';
 import styles from '@/components/jobs/Jobs.module.css';
 
 type Tab = 'open' | 'requests' | 'history' | 'projects';
 const isOpen = (job: Job) => job.status === 'planned' || job.status === 'in_progress';
-/** Material that costs nothing only because it has no price, or had none when the job finished. */
-const isUnpriced = (job: Job, usage: JobUsage) => usage.quantity > 0 && (usage.item.unitCost === 0 ? usage.cost === 0 : !isOpen(job) && usage.cost === 0 && usage.quantity * usage.item.unitCost >= 0.01);
-const hasUnpriced = (job: Job) => job.status !== 'cancelled' && job.usages.some((usage) => isUnpriced(job, usage));
+const hasUnpriced = (job: Job) => job.usages.some((usage) => usage.unpriced);
 
 export function JobsPage() {
   const { canEdit, canOperate, wsPath, money } = useWorkspace();
@@ -61,6 +59,7 @@ export function JobsPage() {
   const requests = (allRequests ?? []).filter((request) => !machine || request.machine?.id === machine.id);
   const open = jobs.filter(isOpen);
   const history = jobs.filter((j) => !isOpen(j));
+  const canPrice = allJobs.filter((j) => j.usages.some((usage) => usage.canPrice)).length;
   const viewing = allJobs.find((j) => j.id === viewId);
   const viewingProject = projectView && projectView !== 'new' ? projects?.find((p) => p.id === projectView.id) : undefined;
 
@@ -93,6 +92,8 @@ export function JobsPage() {
       }));
     if (ok) await act(job, 'cancel', {}, 'Job cancelled');
   };
+
+  const addPrices = () => run(() => api.post(wsPath('/jobs/prices')!), 'Job costs updated');
 
   const remove = async (job: Job) => {
     const ok = await confirm({
@@ -167,25 +168,35 @@ export function JobsPage() {
           Finished, failed and cancelled jobs appear here with their cost.
         </EmptyState>
       ) : (
-        <List>
-          {history.map((job) => {
-            const context = [job.machine?.name, formatHours(job.durationHours), formatDate(job.completedAt ?? job.createdAt), job.request ? `for ${job.request.requesterName}` : '', job.project?.name].filter(Boolean).join(' · ');
-            return (
-              <Row
-                key={job.id}
-                onClick={() => setViewId(job.id)}
-                title={job.name}
-                subtitle={context}
-                trailing={
-                  <>
-                    {job.totalCost === 0 && hasUnpriced(job) ? <Muted>No price set</Muted> : <Figure>{money(job.totalCost)}</Figure>}
-                    <Badge tone={JOB_STATUS[job.status].tone}>{JOB_STATUS[job.status].label}</Badge>
-                  </>
-                }
-              />
-            );
-          })}
-        </List>
+        <>
+          {canEdit && canPrice > 0 && (
+            <div className={styles.pricing}>
+              <Muted>{canPrice === 1 ? '1 finished job used' : `${canPrice} finished jobs used`} material that can be priced now.</Muted>
+              <Button size="sm" onClick={addPrices} disabled={busy}>
+                Update costs
+              </Button>
+            </div>
+          )}
+          <List>
+            {history.map((job) => {
+              const context = [job.machine?.name, formatHours(job.durationHours), formatDate(job.completedAt ?? job.createdAt), job.request ? `for ${job.request.requesterName}` : '', job.project?.name].filter(Boolean).join(' · ');
+              return (
+                <Row
+                  key={job.id}
+                  onClick={() => setViewId(job.id)}
+                  title={job.name}
+                  subtitle={context}
+                  trailing={
+                    <>
+                      {job.totalCost === 0 && hasUnpriced(job) ? <Muted>No price set</Muted> : <Figure>{money(job.totalCost)}</Figure>}
+                      <Badge tone={JOB_STATUS[job.status].tone}>{JOB_STATUS[job.status].label}</Badge>
+                    </>
+                  }
+                />
+              );
+            })}
+          </List>
+        </>
       )}
 
       {viewing && !form && !projectView && !addingUsed && (
@@ -278,7 +289,8 @@ export function JobsPage() {
                         {usage.quantity > 0 && <Figure>{formatQuantity(usage.quantity, unit)}</Figure>}
                         {usage.hours > 0 && <Figure>{formatHours(usage.hours)}</Figure>}
                         {!isOpen(viewing) && usage.cost > 0 && <Muted>{money(usage.cost)}</Muted>}
-                        {viewing.status !== 'cancelled' && isUnpriced(viewing, usage) && <Muted>{usage.item.unitCost === 0 ? 'No price set' : 'No price when it finished'}</Muted>}
+                        {usage.estimated && <Muted>Estimated price</Muted>}
+                        {usage.unpriced && <Muted>{usage.canPrice ? 'No price when it finished' : 'No price set'}</Muted>}
                       </span>
                     </li>
                   );
