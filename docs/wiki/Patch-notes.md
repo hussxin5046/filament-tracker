@@ -10,6 +10,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 - **See a printer's camera in Wrkbench.** It is off until you switch it on, on the bridge and for each printer. [See the camera](Connecting-printers.md#see-the-camera-optional)
 - **Change the print speed and the fans, and move the printer by hand**, from the same window. Update the printer control program first. Only tried with pretend printers so far. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
+- **Start, resume and stop prints, set temperatures, and load or unload filament from Wrkbench**, each approved with your passkey. Update the printer control program first. Only tried with pretend printers so far. [Approve with a passkey](Printer-control-in-Docker.md#approve-with-a-passkey)
 - **Pause a print and switch the light** from **Machines**, with the separate printer control program connected. [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional)
 - **Add sliced files from any device**, and see the picture, time and filament of each, with printer control connected. [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench)
 - **Ask Claude to start, pause and stop prints** (draft). You approve every start yourself. It runs on [one computer](Controlling-printers.md), or [in Docker](Printer-control-in-Docker.md) for use from any device.
@@ -42,7 +43,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 
 **Running your own copy**
 
-- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.3.0 for these fixes and for sliced files.
+- [Update the bridge](Bridge-reference.md#everyday-tasks) to 0.4.1 and [printer control](Printer-control-in-Docker.md#look-after-it) to 0.5.0 for these fixes, sliced files and all the printer controls.
 - `JWT_SECRET` must be at least 32 characters and not the example value, or the server does not start. [Settings](Self-hosting.md#required)
 - Node.js 22.12 or newer is needed.
 - The camera needs bridge version 0.4.0. [Update the bridge](Bridge-reference.md#everyday-tasks)

@@ -247,7 +247,7 @@ describe('what needs a passkey', () => {
     printers.upload = (_printer, _name, _bytes, cancel?: AbortSignal) => new Promise((_resolve, reject) => cancel!.addEventListener('abort', () => reject(new Error('stopped'))));
     expect(await does(printer.serial, task)).toMatchObject({ result: 'accepted' });
     expect((await ask({ action: 'pause', serial: printer.serial })).message).toContain('Called off');
-    await vi.waitFor(() => expect(told.at(-1)).toMatchObject({ serial: printer.serial, start: { going: false, message: expect.stringContaining('called off') } }));
+    await vi.waitFor(() => expect(told.map(({ start }) => start?.going)).toEqual([true, undefined]));
     expect(printers.sent).toEqual([]);
 
     printers.upload = upload;

@@ -64,7 +64,7 @@ function PrinterSummary({ state, nothing }: { state: PrinterState; nothing?: Rea
 
       {live && state.start && (state.start.going
         ? <p role="status"><strong>{state.start.title}</strong> <Muted>{state.start.message}</Muted></p>
-        : <ErrorNote>{`${state.start.title} was not started. ${state.start.message}`}</ErrorNote>)}
+        : <ErrorNote>{`${state.start.title}: ${state.start.message}`}</ErrorNote>)}
       {nothing}
       {!nothing && !waiting && state.print && (
         <div className={styles.printJob}>

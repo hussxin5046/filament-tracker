@@ -53,7 +53,7 @@ export function PrinterControlSection() {
       <SectionTitle>Printer control</SectionTitle>
       <Muted>
         Optional. With the separate printer control program running in your workshop, operators, admins and owners can pause a print, switch a
-        printer's light and add sliced files. Wrkbench cannot start, resume, cancel or heat anything through it. The printer must be in LAN Only Mode with Developer Mode on, which switches Bambu Handy off.{' '}
+        printer's light and add sliced files. Starting, resuming, stopping, heating and changing filament also need a passkey that is trusted on the program&apos;s own page. The printer must be in LAN Only Mode with Developer Mode on, which switches Bambu Handy off.{' '}
         <a href="https://github.com/hussxin5046/filament-tracker/wiki/Printer-control-in-Docker" target="_blank" rel="noreferrer noopener">
           How to set the program up
         </a>

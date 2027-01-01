@@ -47,6 +47,8 @@ Your password keeps working alongside it. If you lose the device, sign in with y
 3. Your device asks for your fingerprint, face or screen lock. Follow what it shows.
 4. Give the passkey a name you will recognise, such as **Bench laptop**, and press **Done**.
 
+A passkey can also [approve starting, stopping and heating a printer](Printer-control-in-Docker.md#approve-with-a-passkey).
+
 Wrkbench emails you whenever a passkey is added or removed. You can have up to 10. You must have [confirmed your email](#sign-in-or-try-it-as-a-guest) first, and a guest session cannot have one.
 
 **Sign in with it.** On the sign-in page press **Sign in with a passkey** and follow what your device shows. You do not need to type your email. A passkey counts as both steps of two-step sign-in, so you are not asked for a code.

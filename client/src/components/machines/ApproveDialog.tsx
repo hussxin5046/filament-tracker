@@ -134,7 +134,7 @@ export function ApproveDialog({ printerId, task, yes, no, danger, children, onCl
           ) : clear && asked.approve && supported ? (
             <Button variant={danger ? 'danger' : 'primary'} icon={Fingerprint} onClick={() => approve(asked.approve!)} disabled={busy}>{yes}</Button>
           ) : clear && supported && !asked.hasPasskey ? (
-            <Button variant="primary" onClick={() => navigate('/settings')}>Add a passkey</Button>
+            <Button variant="primary" onClick={() => navigate('/settings?tab=account')}>Add a passkey</Button>
           ) : clear && supported && !asked.approve ? (
             <Button variant="primary" onClick={offer} disabled={busy}>Send my passkey</Button>
           ) : null}

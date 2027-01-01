@@ -329,11 +329,12 @@ export function serverFactory({ config, printers, wrkbench, previewFolder, openP
       tell(true, 'Copying the file to the printer. It starts by itself once it is there.');
       try {
         const result = await run();
-        if (result.isError) tell(false, plainly(result).message);
+        // Whoever called it off has been told.
+        if (result.isError && !start.cancel.signal.aborted) tell(false, plainly(result).message);
         else hosted?.onStart(printer.serial, null);
         return result;
       } catch (cause) {
-        tell(false, `Nothing is known to have started: ${(cause as Error).message}`);
+        tell(false, `${start.sent ? 'It is not known whether the print has started. Look at the printer' : 'Nothing was started'}. ${(cause as Error).message}`);
         throw cause;
       } finally {
         starting.delete(printer.serial);
