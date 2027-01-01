@@ -38,10 +38,10 @@ export class ApiError extends Error {
 
 export const AUTH_EXPIRED_EVENT = 'filament-tracker:auth-expired';
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const token = tokenStore.get();
-  // Uploads go as multipart: the browser sets that content type, boundary included.
-  const form = body instanceof FormData;
+  // Uploads go as multipart or as plain bytes: the browser sets that content type, boundary included.
+  const form = body instanceof FormData || body instanceof Blob;
   const json = form || body === undefined ? undefined : JSON.stringify(body);
   // Every POST carries a key, and the same one again when its earlier try got no answer, so that pressing Save
   // twice after a dropped connection makes one record (see lib/idempotency.ts). Uploads are left out.
@@ -56,6 +56,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
       body: form ? body : json,
+      signal,
       // A delete held back for its Undo toast may be sent as the page closes; this lets it finish.
       keepalive: method === 'DELETE',
     });
@@ -101,6 +102,8 @@ export const api = {
   },
   /** Send fields and files together. */
   upload: <T>(path: string, form: FormData) => request<T>('POST', path, form),
+  /** Send part of a file. Given up after a minute, so that a connection that died quietly is noticed. */
+  piece: async <T>(path: string, part: Blob) => (await (await send('PUT', path, part, AbortSignal.timeout(60_000))).json()) as T,
   /** Fetch a file with the auth header and hand it to the browser as a download. */
   download: async (path: string, filename: string) => {
     const response = await send('GET', path);

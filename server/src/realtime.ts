@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import { Server } from 'socket.io';
 import { env } from '@/env';
 import { getRole, userForSession } from '@/auth';
+import { changesNothing } from '@/http';
 
 let io: Server | null = null;
 
@@ -118,8 +119,7 @@ export function onWatchersChanged(listener: (workspaceId: string) => void): void
 
 /** Tell everyone looking at a workspace that its data changed, after any successful write. */
 export const broadcastChanges: RequestHandler = (req, res, next) => {
-  // A question to the assistant is a POST but changes nothing, so nobody needs to reload.
-  if (req.method !== 'GET' && !req.path.startsWith('/ai/')) {
+  if (req.method !== 'GET' && !changesNothing(req.path)) {
     res.on('finish', () => {
       if (res.statusCode < 400) {
         io?.to(room(req.workspaceId)).emit('workspace:changed', { by: req.userId, at: Date.now() });

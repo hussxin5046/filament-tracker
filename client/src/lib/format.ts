@@ -68,6 +68,14 @@ export function parseNumber(text: string, locale?: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** "1 h 34 min", "12 min", "under a minute". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
 /** "840 KB", "12.4 MB" */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
