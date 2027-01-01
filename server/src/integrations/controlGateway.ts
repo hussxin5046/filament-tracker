@@ -89,7 +89,8 @@ export async function askControl(workspaceId: string, request: ControlRequest): 
   const socket = sockets.get(workspaceId);
   const current = await prisma.printerControl.findUnique({ where: { workspaceId }, select: { tokenHash: true } });
   if (!socket?.connected || current?.tokenHash !== socket.data.tokenHash) {
-    throw new HttpError(503, 'Printer control is not connected right now, so nothing was sent. Check that it is running, or use the printer\'s own screen.');
+    // Not a 5xx: the app reads those as "it may have been sent", which is true of one from the hosting in between.
+    throw new HttpError(409, 'Printer control is not connected right now, so nothing was sent. Check that it is running, or use the printer\'s own screen.');
   }
   if (!socket.data.serials.has(request.serial.toUpperCase())) {
     throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');

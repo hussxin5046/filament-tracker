@@ -8,6 +8,10 @@ import { api, ApiError } from '@/lib/api';
 import type { ControlReply, PrinterState } from '@/lib/types';
 import styles from '@/components/machines/Machines.module.css';
 
+/** No answer, or a 5xx from Wrkbench or its hosting, is not the same as "no": the request may have got through. */
+const failed = (error: unknown): string =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 ? error.message : 'Not known, look at the printer. Wrkbench did not answer, so it may or may not have happened.';
+
 /**
  * Pause and light, sent straight away through the workspace's printer control program. Both ways of switching the
  * light are offered because Wrkbench does not read whether it is on.
@@ -27,9 +31,7 @@ export function PrinterControls({ state }: { state: PrinterState }) {
       if (result === 'accepted') toast(message);
       else setProblem(result === 'unknown' ? `Not known, look at the printer. ${message}` : message);
     } catch (error) {
-      // No answer from Wrkbench is not the same as "no": the request may have got through.
-      const unanswered = !(error instanceof ApiError) || error.status === 0;
-      setProblem(unanswered ? 'Not known, look at the printer. The connection to Wrkbench dropped before it answered.' : error.message);
+      setProblem(failed(error));
     } finally {
       setBusy(false);
     }

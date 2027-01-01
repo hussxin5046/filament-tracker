@@ -105,7 +105,7 @@ describe('pairing printer control', () => {
 describe('pausing and switching the light', () => {
   it('sends nothing, and says so, when printer control is not connected', async () => {
     const reply = await pause('operator');
-    expect(reply.status).toBe(503);
+    expect(reply.status).toBe(409);
     expect(reply.body!.error).toContain('nothing was sent');
   });
 
@@ -148,7 +148,7 @@ describe('pausing and switching the light', () => {
     const socket = await connect(token, ['SERIAL0001']);
     expect((await app.call('DELETE', `/workspaces/${wid}/printer-control`, tokens.admin)).status).toBe(204);
     await expect.poll(() => socket.connected).toBe(false);
-    expect((await pause('admin')).status).toBe(503);
+    expect((await pause('admin')).status).toBe(409);
     await expect(connect(token, ['SERIAL0001'])).rejects.toThrow('unauthorized');
   });
 });
