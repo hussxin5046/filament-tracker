@@ -35,6 +35,10 @@ Give it **slots** if it holds material or tooling: a 4-spool feeder has 4 slots,
 
 Connected Bambu Lab printers fill in their AMS units and slots by themselves. See [AMS and spools](AMS-and-spools.md).
 
+## Sliced files
+
+If [printer control](Printer-control-in-Docker.md#sliced-files-from-wrkbench) is connected, **Sliced files** at the top of this screen lists the files waiting in your workshop, with a picture, the time and the filament each needs. Operators, admins and owners can add one there.
+
 ## A machine's own page
 
 Use **Whole workshop** at the top right to pick one machine. Overview then becomes that machine's page: its status and hours, what is loaded, what is low or worn, its maintenance and its jobs. Inventory, Jobs, Maintenance and Reorder narrow to that machine until you switch back to **Whole workshop**.

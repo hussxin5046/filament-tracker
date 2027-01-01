@@ -10,7 +10,7 @@ Everything in [Controlling printers with Claude](Controlling-printers.md) still 
 
 - **Claude reaches it at a secure web address.** A tunnel gives it one without opening anything on your router. Anyone can find that address, so nothing works there without your password.
 - **Claude asks you in the chat.** Starting, resuming, cancelling and heating show a form with a box to tick. If the app does not show the form, Claude gives you a link to the same question. Sign in there with your password and answer it. Nothing is sent until you do.
-- **Sliced files are added on a web page.** Open your address in any browser, sign in and press **Add file**. Claude cannot send a file there itself. You can also save files straight into the `files` folder inside `data`.
+- **Sliced files are added on a web page.** Open your address in any browser, sign in and press **Add file**. Or add them [from Wrkbench](#sliced-files-from-wrkbench). Claude cannot send a file there itself. You can also save files straight into the `files` folder inside `data`.
 - **Previews come to you.** Claude shows the slicer's picture in the chat, with a link to every layer.
 - **Big files take a few minutes to copy to the printer.** Claude then tells you that the start is approved but has not happened yet. Ask it a little later. Until the copy is done, asking Claude to stop or pause calls the start off.
 
@@ -114,9 +114,29 @@ It then says **Connected to** and your workspace's name. In Wrkbench the badge c
 - **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
 - **When they show:** only while the program is connected and the printer is reporting. **Pause** shows only while something is printing.
 - **They act straight away,** with no question first.
-- **Nothing else can be done this way.** The program refuses anything from Wrkbench except pausing and the light. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
+- **Nothing else can be done to a printer this way.** The program refuses any command from Wrkbench except pausing and the light. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
 - **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. Wrkbench never sends it again by itself. Look before you press again.
 - **Pause is not an emergency stop.** If something is wrong, use the printer's own screen or its power switch.
+
+### Sliced files from Wrkbench
+
+With the program connected, you can add a sliced file from any device without opening the program's own address.
+
+> **New, and only tried with pretend printers so far.**
+
+1. In Bambu Studio, slice the plate and use **Export plate sliced file**.
+2. In Wrkbench, open **Machines** and press **Sliced files**, then **Add file**.
+3. Keep Wrkbench open until it says **Added**. You can move to other screens in it meanwhile. On a phone, keep the screen on.
+
+Each file shows the slicer's picture, the printer it was sliced for, the time, the weight and the filaments. **Look at every layer** opens the program's own page, which asks for its password.
+
+- **Adding a file does not print it.** Ask Claude to print it, as before.
+- **If the connection drops,** it carries on from where it stopped. After about a minute without a connection it gives up, and you add the file again.
+- **The file stays in your workshop.** It passes through Wrkbench on its way to the program, and Wrkbench keeps no copy.
+- **A file is never replaced.** A second one with the same name gets a number, such as "Bracket (2)".
+- **Limits:** 500 MB for one file and 5 GB for all of them. One file is added at a time.
+- **To delete a file,** open the program's own address and press **Delete**. Wrkbench cannot delete one.
+- **Who can add files:** operators, admins and owners. Viewers can see the list. Guest sessions can do neither.
 
 One workspace has one printer control program. To stop it, press **Disconnect** in Wrkbench or on the program's own page. Connecting another one with a new code replaces the first.
 
@@ -157,6 +177,7 @@ Do this once the Docker version answers. Leaving both in place means two program
 | "Too many wrong passwords" | Wait 15 minutes |
 | Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
 | Wrkbench has no **Pause** or light buttons | In **Settings**, **Printers**, check **Printer control** says **Connected**. The printer must be in the program's own settings with the same serial number, and your role must be operator or above |
+| **Sliced files** says printer control needs an update | The program is older than this feature. [Update it](#look-after-it) |
 | **No longer accepted by** on the program's page | It was disconnected in Wrkbench, or another one took its place. Press **Disconnect**, then connect it with a new code |
 | **Not connected to**, and "Another copy of this program" | The program is running in two places with the same `data` folder. Stop the one you do not need |
 | "Could not reach" the printer | The machine running Docker must be on the printer's network. Check the printer's address has not changed |
