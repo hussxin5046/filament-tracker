@@ -100,6 +100,16 @@ function connectionOf(entry: Entry): PrinterConnection {
   return entry.reading ? 'printer_unreachable' : entry.link === 'connecting' || entry.link === null ? 'never_seen' : 'printer_unreachable';
 }
 
+/** The serial numbers each workspace's printer control service may command, while it is connected. */
+const controlled = new Map<string, Set<string>>();
+
+/** The service connected, or went away (null): the buttons appear or go for everyone looking. */
+export function setControlled(workspaceId: string, serials: string[] | null): void {
+  if (serials) controlled.set(workspaceId, new Set(serials.map((serial) => serial.toUpperCase())));
+  else controlled.delete(workspaceId);
+  for (const entry of entries.values()) if (entry.workspaceId === workspaceId) emitSoon(entry);
+}
+
 function stateOf(entry: Entry): PrinterState {
   return {
     ...(entry.reading ?? emptyReading()),
@@ -111,6 +121,7 @@ function stateOf(entry: Entry): PrinterState {
     endsAt: entry.endsAt,
     thumbnailRunId: entry.reading?.print ? entry.thumbnailRunId : null,
     camera: entry.cameraOn,
+    control: controlled.get(entry.workspaceId)?.has(entry.serial.toUpperCase()) ?? false,
   };
 }
 

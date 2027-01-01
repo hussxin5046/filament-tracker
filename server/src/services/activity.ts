@@ -86,6 +86,7 @@ const NOUNS: Record<string, string> = {
   'request-link': 'request link',
   bridges: 'bridge',
   printers: 'printer connection',
+  'printer-control': 'printer control',
   devices: 'display',
   reference: 'catalogue',
 };
@@ -128,6 +129,8 @@ const ACTIONS: Record<string, string> = {
   review: 'Reviewed',
   comments: 'Commented on',
   status: 'Changed status of',
+  pause: 'Paused',
+  light: 'Switched the light of',
 };
 
 function describe(method: string, segments: string[], name: string, body: Record<string, unknown> | undefined) {

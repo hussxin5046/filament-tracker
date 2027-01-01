@@ -18,6 +18,7 @@ import { registerJobRoutes } from '@/routes/jobs';
 import { deviceRouter, registerDeviceRoutes } from '@/routes/devices';
 import { registerMachineRoutes } from '@/routes/machines';
 import { registerMaintenanceRoutes } from '@/routes/maintenance';
+import { controlRouter, registerControlRoutes } from '@/routes/control';
 import { bridgeRouter, registerPrinterRoutes } from '@/routes/printers';
 import { registerProjectRoutes } from '@/routes/projects';
 import { registerQueueRoutes } from '@/routes/queue';
@@ -72,6 +73,7 @@ export function createApp(): express.Express {
   registerQueueRoutes(workspaceScope);
   registerReferenceAddRoute(workspaceScope);
   registerPrinterRoutes(workspaceScope);
+  registerControlRoutes(workspaceScope);
   registerDeviceRoutes(workspaceScope);
   registerAiRoutes(workspaceScope);
 
@@ -81,6 +83,7 @@ export function createApp(): express.Express {
   app.use('/api/public', publicRequestsRouter);
   // A bridge swapping its one-time code for a token. Mounted before the signed-in routes, which would refuse it.
   app.use('/api/bridge', bridgeRouter);
+  app.use('/api/control', controlRouter);
   // Location displays: pairing, and the reads and taps made with a display's own token (never a user's).
   app.use('/api/device', deviceRouter);
   app.use('/api', workspacesRouter);

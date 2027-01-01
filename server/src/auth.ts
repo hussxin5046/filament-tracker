@@ -35,6 +35,7 @@ const OPERATOR_WRITES: Array<[method: string, path: RegExp]> = [
   ['PUT', /^\/sub-units\/[^/]+\/slots\/\d+$/],
   ['PUT', /^\/printers\/by-machine\/[^/]+\/pending-spool$/], // "this spool goes in next"
   ['DELETE', /^\/printers\/by-machine\/[^/]+\/pending-spool$/],
+  ['PUT', /^\/printers\/[^/]+\/(pause|light)$/], // through the printer control service; nothing that starts, resumes or heats
   ['DELETE', /^\/unknown-tags\/[^/]+$/], // "that spool read at a display is not ours"
   ['POST', /^\/job-requests\/[^/]+\/comments$/],
   ['POST', /^\/job-requests\/[^/]+\/status$/],
