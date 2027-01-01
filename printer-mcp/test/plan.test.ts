@@ -135,6 +135,18 @@ describe('checking a print', () => {
   it('warns when it cannot tell which printer the file is for', () => {
     expect(plan({ printerCode: 'ZZ9' }, { 1: '0:0' })).toMatchObject({ problems: [], warnings: [expect.stringMatching(/Could not check which printer/)] });
   });
+  it.each<[string, string | undefined]>([['P1S', 'C12'], ['X1 Carbon', 'BL-P001'], ['H2D Pro', 'O1E'], ['X2D', undefined], ['', 'ZZ9']])('will not start on a printer the start message is not for: "%s"', (productName, code) => {
+    const printer = { ...h2d(), productName, modelCode: code ?? '', serial: '99900A000000004' };
+    const { problems, start } = plan({ printerCode: code ?? 'X2' }, { 1: '0:0' }, statusOf(printer));
+    expect(problems).toEqual([expect.stringMatching(/^This version only starts prints on: H2D\. /)]);
+    // Even if something skipped the check above, the message itself cannot be made.
+    expect(() => buildCommand({ kind: 'print', ...start }, '1')).toThrow(/only starts prints on: H2D/);
+  });
+  it('starts on an H2D', () => {
+    const { problems, start } = plan({}, { 1: '0:0' });
+    expect(problems).toEqual([]);
+    expect(buildCommand({ kind: 'print', ...start }, '1').print).toMatchObject({ command: 'project_file' });
+  });
   it('keeps a gap for a filament number the plate does not use, and knows an AMS HT', () => {
     const { start, problems } = plan({ filaments: [{ id: 3, type: 'PA-CF', color: '#111111' }] }, { 3: '128:0' });
     expect(problems).toEqual([]);
@@ -159,7 +171,7 @@ describe('commands', () => {
     expect(buildCommand({ kind: 'heat', heater: 'bed', celsius: 60 }, '1')).toEqual({ print: { sequence_id: '1', command: 'gcode_line', param: 'M140 S60\n' } });
   });
   it('point the printer at the file that was uploaded', () => {
-    expect(buildCommand({ kind: 'print', remoteName: 'lid-1.gcode.3mf', title: 'lid', plate: 2, slots: [{ feeder: 1, tray: 2 }] }, '1').print).toMatchObject({
+    expect(buildCommand({ kind: 'print', model: 'H2D', remoteName: 'lid-1.gcode.3mf', title: 'lid', plate: 2, slots: [{ feeder: 1, tray: 2 }] }, '1').print).toMatchObject({
       command: 'project_file', url: 'ftp:///lid-1.gcode.3mf', param: 'Metadata/plate_2.gcode', use_ams: true, ams_mapping: [6], ams_mapping2: [{ ams_id: 1, slot_id: 2 }],
     });
   });

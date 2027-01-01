@@ -25,6 +25,8 @@ It cannot see whether the plate is empty, so look before you tick the box.
 
 **To call off a start you have approved,** cancel it in Claude, or ask Claude to stop or pause, while the file is still being copied. Nothing is started, and you are not asked to confirm. Once the copy is finished the start has been sent: use the stop button on the printer's screen, or ask Claude to cancel the print.
 
+**Starting a print works on the H2D only for now.** On any other model, including the H2D Pro, nothing is copied or started. The other things in the table are not limited to the H2D.
+
 ## Checking a print before it starts
 
 Each time you ask to start a print, a preview page opens in your browser before the form appears. You can also ask for the page on its own, for example "preview the bracket with the black PLA from slot 3". Nothing can be started from the page.
@@ -39,6 +41,7 @@ It shows:
 Some things stop the print, and you are told why:
 
 - the printer is busy, or has a laser or cutting tool fitted;
+- the printer is not an **H2D**. Other models are reported to need a different start message, so each is added only after it has been tried on a real one;
 - the file was sliced for another printer model, or for a different nozzle size than the one fitted on that side;
 - a slot is empty or holds a different material, or a filament has no slot chosen;
 - the plate, or a part or height range on it, uses an infill you never want. This is **grid** to start with; change the `neverInfill` list in the settings file.

@@ -17,6 +17,22 @@ export const SPEEDS = { quiet: 1, standard: 2, sport: 3, ludicrous: 4 } as const
 export const HEAT_LIMITS = { nozzle: 300, bed: 110 } as const;
 export type Heater = keyof typeof HEAT_LIMITS;
 
+/**
+ * The models a print may be started on. The start message below is written for these only: other models are reported
+ * to want another file address and other values, and a wrong one could do anything from nothing to spoiling a print.
+ *
+ * To add a model: try a start on a real one with someone beside it, give it its own values below if it needs them,
+ * and only then list it here, by the exact name readStatus gives it. The H2D is first because it is the one being
+ * tried under supervision. Being listed does NOT mean that trial has passed.
+ */
+const START_MODELS: readonly string[] = ['H2D'];
+
+/** Why a print must not be started on this model, or null when it may be. */
+export function cannotStart(model: string | null): string | null {
+  if (model !== null && START_MODELS.includes(model)) return null;
+  return `This version only starts prints on: ${START_MODELS.join(', ')}. ${model ? `This printer reports itself as ${model}` : 'This printer does not say which model it is'}. Start this one from its screen or Bambu Studio`;
+}
+
 export interface TraySlot {
   /** 0-15 for a feeder with four trays, 128 and up for a single-spool AMS HT. */
   feeder: number;
@@ -25,6 +41,8 @@ export interface TraySlot {
 }
 
 export interface PrintStart {
+  /** What the printer calls itself. See START_MODELS. */
+  model: string | null;
   remoteName: string;
   title: string;
   plate: number;
@@ -60,7 +78,9 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
       // With no tool number, M104 sets the nozzle in use.
       return { print: { sequence_id: sequenceId, command: 'gcode_line', param: `${heater === 'bed' ? 'M140' : 'M104'} S${celsius}\n` } };
     }
-    case 'print':
+    case 'print': {
+      const refusal = cannotStart(command.model);
+      if (refusal) throw new Error(refusal);
       return {
         print: {
           sequence_id: sequenceId,
@@ -81,5 +101,6 @@ export function buildCommand(command: Command, sequenceId: string): Doc {
           ams_mapping2: command.slots.map((slot) => (slot ? { ams_id: slot.feeder, slot_id: slot.tray } : { ams_id: 255, slot_id: 255 })),
         },
       };
+    }
   }
 }

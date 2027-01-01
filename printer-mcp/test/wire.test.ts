@@ -134,7 +134,7 @@ describe.skipIf(!hasOpenssl)('talking to a printer', () => {
     const fake = await fakePrinter();
     const link = await talk(fake).connect(printer);
     expect(await link.status()).toMatchObject({ model: 'H2D', state: 'FINISH', free: true });
-    const outcome = await link.send({ kind: 'print', remoteName: 'lid.gcode.3mf', title: 'lid', plate: 1, slots: [{ feeder: 0, tray: 0 }] });
+    const outcome = await link.send({ kind: 'print', model: 'H2D', remoteName: 'lid.gcode.3mf', title: 'lid', plate: 1, slots: [{ feeder: 0, tray: 0 }] });
     expect(outcome).toEqual({ result: 'accepted' });
     expect((await link.waitFor((status) => !status.free, 1000)).state).toBe('PREPARE');
     link.close();

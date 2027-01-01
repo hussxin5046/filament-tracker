@@ -298,6 +298,13 @@ describe('the rest of the tools', () => {
     expect((await call('set_temperature', { printer: 'H2D Sim', heater: 'bed', celsius: 60 })).text).toMatch(/accepted 60/);
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'heat', heater: 'bed', celsius: 0 }, { kind: 'heat', heater: 'bed', celsius: 60 }]);
   });
+  it('copy and send nothing when asked to start on a model that is not allowed yet', async () => {
+    const { start, printers, questions } = await join('newer', () => yes);
+    const result = await start({ printer: 'P1S Sim', slots: { 1: '0:1' } });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/only starts prints on: H2D\. .*reports itself as P1S/);
+    expect([questions.length, printers.sent.length, printers.files.size]).toEqual([0, 0, 0]);
+  });
   it('open the preview before asking, and ask nothing when there is none to look at', async () => {
     const session = await join('newer', () => {
       expect(readFileSync(session.opened[0], 'utf8')).toContain('"title":"lid"');

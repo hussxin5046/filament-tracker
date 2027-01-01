@@ -1,5 +1,5 @@
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
-import type { PrintStart, TraySlot } from './commands';
+import { cannotStart, type PrintStart, type TraySlot } from './commands';
 import type { PlateDetails, SlicedFile } from './files';
 import { errorWarning, type LoadedTray, type Status } from './status';
 import { knownBedType, knownInfill, percentage } from './text';
@@ -81,6 +81,8 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
   const filaments: PlannedFilament[] = [];
   const mapping: Array<TraySlot | null> = [];
 
+  const refusal = cannotStart(status.model);
+  if (refusal) problems.push(refusal);
   if (!status.free) problems.push(`The printer is busy (it says ${status.state})`);
   if (status.toolFitted) problems.push('A laser or cutting tool is fitted. This only starts 3D prints');
   const showing = errorWarning(status);
@@ -167,5 +169,5 @@ export function planPrint(file: SlicedFile, plateNumber: number, slots: Record<s
       if (partInfills.unchecked.length) warnings.push(`Infill could not be fully checked: ${partInfills.unchecked.join(', and ')}. Look at the layers`);
     }
   }
-  return { problems, warnings, summary, filaments, start: { remoteName: file.remoteName, title: file.title, plate: plateNumber, slots: mapping } };
+  return { problems, warnings, summary, filaments, start: { model: status.model, remoteName: file.remoteName, title: file.title, plate: plateNumber, slots: mapping } };
 }
