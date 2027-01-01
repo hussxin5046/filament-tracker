@@ -17,7 +17,7 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 | Copy a sliced file to the printer | Straight away. Nothing starts |
 | **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form and must tick the box first** |
 
-Claude cannot fill in that form for you. An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
+None of the tools this program gives Claude can fill in that form. It is not a lock on the printer, though: see [What the form does not protect against](#what-the-form-does-not-protect-against). An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
 
 If the printer is showing an error, the form gives its code. Look at the printer's screen before you tick the box.
 
@@ -66,6 +66,22 @@ Bambu Lab printers only take commands like these with **LAN Only Mode** and **De
 - **Filament is not taken from stock by itself.** The bridge still follows prints as jobs, but in LAN mode it cannot read what they use, so enter the material by hand. See [Prints and filament use](Prints-and-filament-use.md#good-to-know).
 
 You can turn both off again to go back.
+
+## What the form does not protect against
+
+The form covers what Claude does through this program. It does not cover everything else Claude, or any other program, can do on your computer. If Claude can run commands as you, as it can in Claude Code, those commands could in principle:
+
+- read the settings file, which holds the printer's access code, and talk to the printer directly;
+- start the printer control program themselves and answer the form.
+
+To lower that risk:
+
+- **Read each command before you allow it.** Do not skip permission prompts, or use a mode that approves commands for you, in the sessions where you control printers.
+- **Use Claude Code's own rules to deny access** to the settings folder and to the printer control program's folder. This stops Claude opening the files itself. It does not stop a script that Claude writes and runs, so treat it as a help and not a wall. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
+- **For a real separation, let Claude do its other work somewhere else:** under another account on the computer, or in a [container or virtual machine](https://code.claude.com/docs/en/sandbox-environments) that cannot open the settings file or reach the printer. Claude Code's command sandbox helps against mistakes, but its makers say it is not a security boundary.
+- **Turn Developer Mode off** on the printer when you are not using this.
+
+On a Mac or Linux, the program keeps the settings file closed to other accounts on the computer, and closes it again if it finds it open. On Windows, keep the file inside your own user folder.
 
 ## Before you start
 

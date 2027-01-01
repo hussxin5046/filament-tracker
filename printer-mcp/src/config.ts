@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
@@ -9,8 +9,9 @@ import { privateHost } from '../../bridge/src/safety';
  * What this program knows: the printers it may command, the folders it may take sliced files from, and
  * (optionally) a Wrkbench account to read stock and the queue with.
  *
- * It holds access codes and a password, so the file is written for its owner only, and nothing in it is ever
- * put in a tool's answer.
+ * It holds access codes and a password, so the file is kept readable by its owner only, and nothing in it is ever
+ * put in a tool's answer. That keeps out other accounts on the computer. It does not keep out other programs run by
+ * the same person, including commands Claude runs for them.
  */
 
 export const VERSION = '0.1.0';
@@ -52,6 +53,18 @@ function writePrivate(file: string, value: unknown): void {
   }
 }
 
+/** Settings copied or edited by hand may have been left open to other accounts. Windows has no such setting to check. */
+function closeToOthers(file: string): void {
+  if (process.platform === 'win32') return;
+  const mode = statSync(file).mode & 0o777;
+  if (!(mode & 0o077)) return;
+  try {
+    chmodSync(file, mode & 0o700);
+  } catch {
+    console.error(`Other accounts on this computer can open ${file}, which holds your access codes, and its permissions could not be changed.`);
+  }
+}
+
 export function parseConfig(raw: unknown): Config {
   const parsed = configFile.safeParse(raw);
   if (parsed.success) return parsed.data;
@@ -62,6 +75,7 @@ export function parseConfig(raw: unknown): Config {
 export function loadConfig(dir: string): Config {
   const file = path.join(dir, 'config.json');
   if (!existsSync(file)) throw new Error(`There are no settings yet. Run the "init" command, then fill in ${file}`);
+  closeToOthers(file);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'));
@@ -75,7 +89,7 @@ export function loadConfig(dir: string): Config {
 export function initConfig(dir: string): string {
   const file = path.join(dir, 'config.json');
   if (existsSync(file)) throw new Error(`${file} already exists`);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   writePrivate(file, {
     printers: [{ name: 'H2D', serial: 'YOUR-SERIAL', host: '192.168.1.50', accessCode: 'YOUR-CODE' }],
     printFolders: [path.join(homedir(), 'Prints')],
@@ -99,7 +113,7 @@ export class Pins {
     const key = `${serial}:${service}`;
     if (this.data[key]) return this.data[key] === fingerprint;
     this.data[key] = fingerprint;
-    mkdirSync(this.dir, { recursive: true });
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     writePrivate(this.file, this.data);
     return true;
   }

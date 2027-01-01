@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { simDocument, simFleet } from '@filament-tracker/protocol/fixtures';
@@ -31,6 +31,23 @@ describe('settings', () => {
     initConfig(dir);
     expect(() => loadConfig(dir)).toThrow(/serial/);
     expect(() => initConfig(dir)).toThrow(/already exists/);
+  });
+  it.skipIf(process.platform === 'win32')('closes the settings to other accounts on the computer, however the file was made', () => {
+    const mode = (file: string) => statSync(file).mode & 0o777;
+    const dir = path.join(temporaryFolder(), 'settings');
+    const file = initConfig(dir);
+    expect([mode(dir), mode(file)]).toEqual([0o700, 0o600]);
+    // As left by an editor, or copied from another computer.
+    writeFileSync(file, JSON.stringify(good));
+    chmodSync(file, 0o644);
+    // A folder that was already there may be shared with other things, so it is left alone.
+    chmodSync(dir, 0o755);
+    expect(loadConfig(dir).printers).toHaveLength(1);
+    expect([mode(dir), mode(file)]).toEqual([0o755, 0o600]);
+    // Settings kept read-only on purpose stay that way.
+    chmodSync(file, 0o400);
+    loadConfig(dir);
+    expect(mode(file)).toBe(0o400);
   });
   it('remembers the first certificate and refuses another', () => {
     const dir = temporaryFolder();

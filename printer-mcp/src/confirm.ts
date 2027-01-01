@@ -9,10 +9,14 @@ import { z } from 'zod';
  * The step where a person, not Claude, says yes.
  *
  * The question goes to the app the person is using (an MCP "elicitation" form) and the answer comes back from it,
- * so there is no tool Claude could call to approve something itself. Each question can be answered once, within ten
+ * so none of this program's own tools can approve something. Each question can be answered once, within ten
  * minutes, and only for exactly what it described: if anything is different by then, nothing is sent.
  *
- * This trusts the app to show the form to a person. An app set up to answer forms by itself defeats it.
+ * What it does not stop. It trusts the app to show the form to a person: an app set up to answer forms by itself
+ * defeats it. And it guards this program's tools only. Anything that can run commands or read files as the same
+ * person, Claude in a terminal included, could start this program itself and answer its own form, or read the access
+ * code and talk to the printer directly. Keeping that out is the job of the computer, not of this code; the guide
+ * (docs/wiki/Controlling-printers.md) says how.
  */
 
 interface Asked {
