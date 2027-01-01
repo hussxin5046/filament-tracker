@@ -99,9 +99,9 @@ It is then in the phone app too, signed in to the same account. In a new chat, a
 
 ## Pause and light from Wrkbench (optional)
 
-Connect the same program to your workspace, and each printer in Wrkbench gets **Pause** and **Light on** / **Light off**. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
+Connect the same program to your workspace, and each printer in Wrkbench gets **Pause**, a **Light** switch, print speed, fans and moving by hand. With [a passkey](#approve-with-a-passkey) you can also start, resume and stop prints, set temperatures, and load and unload filament. Open **Machines** and press **Controls and camera** on the printer's card (**Controls** if its camera is off). Claude is not needed for this.
 
-> **This is new.** It has been connected to a real workspace, but pausing a real print from Wrkbench has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Stay beside the printer the first time.
+> **This is new.** It has been connected to a real workspace, but pausing a real print from Wrkbench has not been confirmed yet. The pause and light commands are the ones Claude already uses, which have worked on an X2D. Everything else sends what Bambu Studio sends, but from Wrkbench it has only been tried with pretend printers. Stay beside the printer the first time.
 
 You need an admin or owner account, and the printers must already be connected to Wrkbench through a [bridge](Connecting-printers.md). The two are matched by serial number. Each printer needs **LAN Only Mode** and **Developer Mode** on, as for Claude.
 
@@ -111,14 +111,38 @@ You need an admin or owner account, and the printers must already be connected t
 
 It then says **Connected to** and your workspace's name. In Wrkbench the badge changes to **Connected**.
 
-![A printer's controls: the camera, the print, Pause and the light beside the temperatures](images/printer-controls.png)
+![A printer's controls: the camera, the print, Pause, Stop and the light on one side, and the Print, Filament and Move tabs on the other](images/printer-controls.png)
 
 - **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
-- **When they show:** only while the program is connected and the printer is reporting. **Pause** shows only while something is printing.
-- **They act straight away,** with no question first.
-- **Nothing else can be done to a printer this way.** The program refuses any command from Wrkbench except pausing and the light. Starting, resuming, cancelling and heating still go through Claude or the printer's own screen.
+- **When they show:** only while the program is connected and the printer is reporting. **Pause** and **Stop** show only while something is printing, and **Resume** when it is paused.
+- **Light** is a switch. If your printer does not tell Wrkbench whether its light is on, there are **On** and **Off** buttons instead.
+- **Print** tab, **Temperature**: tap a nozzle, the bed or the chamber, choose a temperature with **-** and **+**, and press **Set**. **Turn off** needs no passkey, and shows between prints. The chamber can be set on the H2D, H2D Pro, H2S, X2D and X1E, between prints.
+- **Print** tab, **Speed**: **Silent**, **Standard**, **Sport** or **Ludicrous**, while something is printing.
+- **Print** tab, **Fans**: slide to change one, in steps of 10%. It is sent when you let go. Only the fans your printer reports are listed, and one the printer runs by itself is greyed out. Changing a fan during a print can spoil it, and the print may set it back.
+- **Filament** tab: what is in each slot. Between prints, tap a slot of an AMS, then press **Load** to feed it into the nozzle or **Unload** to take it back. An outside spool is loaded at the printer. To change which stock a slot is linked to, use the pictures on the printer's card.
+- **Move** tab, between prints: choose **1 mm** or **10 mm**, then press an arrow for the print head or the bed (the nozzle on an A1). The house sends the printer home, and asks you first. If only the arrows are greyed out, the printer does not know where it is: send it home.
+- **Look at the plate before you move anything.** Wrkbench cannot tell that a finished print is still on it, and the nozzle can hit it.
+- **Pause, light, speed, fans and the arrows act straight away,** with no question first.
+- **If something is missing or greyed out,** [update the program](#look-after-it).
+- **Nothing else can be done to a printer this way.** The program refuses any other command from Wrkbench.
 - **"Not known, look at the printer"** means no answer came back, so it may or may not have happened. It stays on the printer's card after you close the controls. Wrkbench never sends it again by itself. Look before you press again.
 - **Pause is not an emergency stop.** If something is wrong, use the printer's own screen or its power switch.
+
+### Approve with a passkey
+
+Starting, resuming and stopping a print, setting a temperature, and loading or unloading filament each show you what will happen first. You then approve with your fingerprint, face or PIN. The printer control program checks that approval itself, so Wrkbench cannot start anything without you.
+
+The first time, on each device that has its own passkey:
+
+1. Add a passkey to your account, if you have none: see [Passkeys](Signing-in.md#passkeys).
+2. Press something that needs approving, such as **Stop** or **Set**, then press **Send my passkey**.
+3. Press **Open printer control** and sign in with that program's password. Under **Passkeys that can approve**, press **Trust** beside your passkey.
+4. Go back to Wrkbench and press **I have trusted it**.
+
+- **Only trust a passkey you are expecting.** Whoever holds it can start and heat your printers.
+- **To stop someone approving,** press **Remove** beside their passkey on the program's page. Removing the passkey from their Wrkbench account, or making them a viewer, stops them in Wrkbench too.
+- **A question is open for 3 minutes** and counts once. If the printer has changed since you were asked, nothing is sent.
+- **Read the question before you approve.** Your passkey proves it was you, not that you read it.
 
 ### Sliced files from Wrkbench
 
@@ -132,13 +156,26 @@ With the program connected, you can add a sliced file from any device without op
 
 Each file shows the slicer's picture, the printer it was sliced for, the time, the weight and the filaments. **Look at every layer** opens the program's own page, which asks for its password.
 
-- **Adding a file does not print it.** Ask Claude to print it, as before.
+- **To print one,** press **Print** beside it. See [Print a sliced file](#print-a-sliced-file). You can also ask Claude, as before.
 - **If the connection drops,** it carries on from where it stopped. After about a minute without a connection it gives up, and you add the file again.
 - **The file stays in your workshop.** It passes through Wrkbench on its way to the program, and Wrkbench keeps no copy.
 - **A file is never replaced.** A second one with the same name gets a number, such as "Bracket (2)".
 - **Limits:** 500 MB for one file and 5 GB for all of them. One file is added at a time.
 - **To delete a file,** open the program's own address and press **Delete**. Wrkbench cannot delete one.
 - **Who can add files:** operators, admins and owners. Viewers can see the list. Guest sessions can do neither.
+
+### Print a sliced file
+
+> **New, and only tried with pretend printers so far.** Starting works on the H2D and X2D only. Use a small print first and stay beside the printer.
+
+1. Open **Machines**, press **Sliced files**, then **Print** beside the plate. If more than one printer fits, choose one.
+2. Check the spool chosen for each filament. They are matched by material and colour, and you can pick another.
+3. Look at the plate, yourself or through the camera. It must be empty and clean. Wrkbench cannot tell.
+4. Press **Print** and approve with your passkey.
+
+![The question before a print: what the file says, the spool for each filament, the camera and the Print button](images/print-a-file.png)
+
+The file is then copied to the printer, which can take a few minutes, and starts by itself. The printer's card says how it is going. Until it starts, **Call off the print** under **Controls and camera** stops it. If anything about the printer changes during the copy, nothing starts and the card says why.
 
 One workspace has one printer control program. To stop it, press **Disconnect** in Wrkbench or on the program's own page. Connecting another one with a new code replaces the first.
 
@@ -164,7 +201,7 @@ Do this once the Docker version answers. Leaving both in place means two program
 
 ## Keep it safe
 
-- Anyone with the password can approve prints and heat the printer. Use a password manager, and do not share it.
+- Anyone with the password can approve prints, heat the printer and choose whose passkeys are trusted. Use a password manager, and do not share it.
 - Never let Claude open or answer the approval page for you, for example through a browser it controls.
 - The `data` folder holds your printers' access codes, and `.env` holds the password. Treat both like passwords.
 - After ten wrong passwords, nobody can sign in for 15 minutes. What is already signed in keeps working.
@@ -179,6 +216,8 @@ Do this once the Docker version answers. Leaving both in place means two program
 | "Too many wrong passwords" | Wait 15 minutes |
 | Claude says it cannot connect | Open the address yourself first. If that works, check the connector ends in `/mcp`, then disconnect and connect it again |
 | Wrkbench has no **Pause** or light buttons | In **Settings**, **Printers**, check **Printer control** says **Connected**. The printer must be in the program's own settings with the same serial number, and your role must be operator or above |
+| "Nothing was sent: that took too long" | More than 3 minutes passed, or someone else asked about the same printer. Press **Try again** |
+| "The passkey's answer does not hold up" | Press **Try again**. If it keeps happening, press **Remove** beside the passkey on the program's page and send it again |
 | **Sliced files** says printer control needs an update | The program is older than this feature. [Update it](#look-after-it) |
 | **No longer accepted by** on the program's page | It was disconnected in Wrkbench, or another one took its place. Press **Disconnect**, then connect it with a new code |
 | **Not connected to**, and "Another copy of this program" | The program is running in two places with the same `data` folder. Stop the one you do not need |

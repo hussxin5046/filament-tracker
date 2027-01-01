@@ -6,13 +6,15 @@ import styles from '@/components/ui/Modal.module.css';
 
 interface ModalProps {
   title: string;
+  /** Beside the title: what state the thing shown is in. */
+  badge?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   /** Sticky action row. */
   footer?: ReactNode;
   /** When set, the body is a form and Enter submits. */
   onSubmit?: () => void;
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
 }
 
 /**
@@ -57,7 +59,7 @@ function leaveBehind(dialog: HTMLDialogElement) {
 }
 
 /** Native <dialog>: focus trapping and Escape for free. On phones it is a sheet that slides up, and can be swiped down by its top bar. */
-export function Modal({ title, onClose, children, footer, onSubmit, size = 'md' }: ModalProps) {
+export function Modal({ title, badge, onClose, children, footer, onSubmit, size = 'md' }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -97,7 +99,10 @@ export function Modal({ title, onClose, children, footer, onSubmit, size = 'md' 
   const content = (
     <>
       <header className={styles.header} {...swipe}>
-        <h2 className={styles.title}>{title}</h2>
+        <div className={styles.heading}>
+          <h2 className={styles.title}>{title}</h2>
+          {badge}
+        </div>
         <IconButton icon={X} label="Close" onClick={onClose} />
       </header>
       <div className={styles.body}>{children}</div>

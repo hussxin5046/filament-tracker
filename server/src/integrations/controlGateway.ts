@@ -1,12 +1,12 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
-  CONTROL_NAMESPACE, controlAuth, controlFileReplies, controlHello, controlReply,
-  type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
+  CAN_ADJUST, CAN_APPROVE, CONTROL_NAMESPACE, controlApprovalReplies, controlAuth, controlFileReplies, controlHello, controlReply, controlStart,
+  type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlToServerEvents, type FileRefusal, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { env } from '@/env';
 import { HttpError } from '@/http';
-import { setControlled } from '@/integrations/registry';
+import { setControlled, setStart } from '@/integrations/registry';
 import { tokenBucket } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { hashSecret } from '@/services/tokens';
@@ -73,7 +73,11 @@ export function attachControlGateway(io: Server): void {
       if (!hello.success || sockets.get(workspaceId) !== socket) return;
       socket.data.serials = new Set(hello.data.serials.map((serial) => serial.toUpperCase()));
       socket.data.can = hello.data.can;
-      setControlled(workspaceId, hello.data.serials);
+      setControlled(workspaceId, { serials: socket.data.serials, canAdjust: hello.data.can.includes(CAN_ADJUST), canApprove: hello.data.can.includes(CAN_APPROVE) });
+    });
+    socket.on('control.start', (raw) => {
+      const start = controlStart.safeParse(raw);
+      if (start.success && sockets.get(workspaceId) === socket) setStart(workspaceId, start.data);
     });
     socket.on('disconnect', () => {
       if (sockets.get(workspaceId) !== socket) return;
@@ -128,8 +132,30 @@ export async function askControl(workspaceId: string, request: ControlRequest): 
   if (!socket.data.serials.has(request.serial.toUpperCase())) {
     throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
   }
+  if (request.action !== 'pause' && request.action !== 'light' && !socket.data.can?.includes(CAN_ADJUST)) {
+    throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
+  }
   const reply = controlReply.safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.do', request)));
   return reply.success ? reply.data : NOT_KNOWN;
+}
+
+/**
+ * Pass on a question, a person's signed answer, or a passkey to trust. The service checks the answer itself. No reply
+ * to an answer means it is not known what happened; the others never do anything to a printer.
+ */
+export async function askApproval<A extends ControlApproval['action']>(workspaceId: string, request: Extract<ControlApproval, { action: A }>): Promise<Exclude<ApprovalReply<A>, { ok: false }>> {
+  const socket = await connected(workspaceId, 'so nothing was sent. Check that it is running, or use the printer\'s own screen.');
+  if ('serial' in request && !socket.data.serials.has(request.serial.toUpperCase())) {
+    throw new HttpError(409, 'This printer is not in the settings of printer control, so nothing was sent.');
+  }
+  if (!socket.data.can?.includes(CAN_APPROVE)) throw new HttpError(422, 'This version of printer control cannot do that yet, so nothing was sent. Update it first.');
+  const reply = controlApprovalReplies[request.action].safeParse(await answerTo(socket, (waiting) => waiting.emitWithAck('control.approval', request)));
+  if (!reply.success) {
+    if (request.action === 'answer') return NOT_KNOWN as Exclude<ApprovalReply<A>, { ok: false }>;
+    throw new HttpError(502, 'Printer control did not answer. Nothing was sent to the printer. Try again in a moment.');
+  }
+  if ('ok' in reply.data && !reply.data.ok) throw new HttpError(422, reply.data.message);
+  return reply.data as Exclude<ApprovalReply<A>, { ok: false }>;
 }
 
 /**

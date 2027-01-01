@@ -42,7 +42,15 @@ export function SlotSummary({ item, catalog }: { item: Item | undefined; catalog
   );
 }
 
+/** Choosing a slot by the printer's own number for it: "1:0" is the second AMS, first slot. */
+export interface SlotPicking {
+  picked: string | null;
+  onPick: (slot: string) => void;
+}
+
 interface SubUnitPanelProps {
+  /** Pressing a slot of an AMS picks it, in place of linking stock to it. */
+  picking?: SlotPicking;
   subUnit: SubUnit;
   catalog: Catalog;
   itemById: Map<string, Item>;
@@ -74,7 +82,9 @@ function dryingNote(feeder: PrinterFeeder): string {
   return `${what}, about ${left} left`;
 }
 
-export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = canEdit, onEdit, onSlot, feeder }: SubUnitPanelProps) {
+export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = canEdit, onEdit, onSlot, feeder, picking }: SubUnitPanelProps) {
+  const ams = picking && feeder?.key.startsWith('ams:') ? feeder.key.slice(4) : null;
+  const numberOf = (slot: Slot) => `${ams}:${slot.position - 1}`;
   const readings = feeder ? liveReadings(feeder) : subUnit.readings;
   const note = feeder ? dryingNote(feeder) : subUnit.statusNote;
   return (
@@ -98,7 +108,8 @@ export function SubUnitPanel({ subUnit, catalog, itemById, canEdit, canLoad = ca
           subUnit={subUnit}
           views={slotViews(subUnit, itemById, catalog, feeder)}
           catalog={catalog}
-          onSlot={canLoad ? onSlot : undefined}
+          onSlot={ams !== null ? (slot) => picking!.onPick(numberOf(slot)) : canLoad ? onSlot : undefined}
+          isPicked={ams !== null ? (slot) => picking!.picked === numberOf(slot) : undefined}
           caption={({ item, detected, unlinked, feeding }) => (
             <>
               {item || unlinked ? <strong>{item ? item.name : (detected!.subType ?? detected!.material)}</strong> : <span className={styles.slotEmpty}>Empty</span>}

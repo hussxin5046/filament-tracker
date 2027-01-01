@@ -126,12 +126,12 @@ Read the table in [step 5](#5-connect-your-printers) first, because of what you 
 
 | You want | Run it | Guide |
 | --- | --- | --- |
-| **Pause** and light buttons in Wrkbench, Claude on any device, or both | In Docker, on a machine that stays on | [Printer control in Docker](Printer-control-in-Docker.md) |
+| Printer buttons in Wrkbench, Claude on any device, or both | In Docker, on a machine that stays on | [Printer control in Docker](Printer-control-in-Docker.md) |
 | Claude on one computer only | On that computer | [Controlling printers with Claude](Controlling-printers.md) |
 
 For the buttons, finish with **Connect printer control** under **Settings**, **Printers**: see [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional). The buttons are under **Controls and camera** on the printer's card. Try the light first, then pause a small print while you stand beside the printer. To add a sliced file, open **Machines** and press **Sliced files**: see [Sliced files from Wrkbench](Printer-control-in-Docker.md#sliced-files-from-wrkbench).
 
-The only commands Wrkbench itself can give a printer are pause and light. Starting, resuming, cancelling and heating go through Claude, which shows you a form to approve first, or the printer's own screen.
+To start, resume and stop prints, set temperatures or change filament from Wrkbench, your passkey has to be trusted once on the program's own page: see [Approve with a passkey](Printer-control-in-Docker.md#approve-with-a-passkey).
 
 ## 10. Labels, tags and displays (optional)
 

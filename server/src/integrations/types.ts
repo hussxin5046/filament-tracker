@@ -1,4 +1,5 @@
-import type { Doc, TelemetryConfig } from '@filament-tracker/protocol';
+import type { Adjust } from '@/integrations/bambu/adjust';
+import type { ControlStart, Doc, TelemetryConfig } from '@filament-tracker/protocol';
 
 /**
  * What the app knows about a connected printer right now, whatever make it is.
@@ -95,6 +96,8 @@ export interface PrinterReading {
   /** Filament feeders in the printer's own order, then outside spool holders. */
   feeders: Feeder[];
   errors: PrinterError[];
+  /** Speed, fans and movement. Null when the printer has told us nothing; readings saved before it existed lack it. */
+  adjust: Adjust | null;
   wifiSignal: number | null;
   firmware: string | null;
   modelName: string | null;
@@ -115,6 +118,12 @@ export interface PrinterState extends PrinterReading {
   camera: boolean;
   /** Whether the printer control service is connected and may command this printer: see routes/control.ts. */
   control: boolean;
+  /** Whether that service is new enough to change what `adjust` shows. */
+  canAdjust: boolean;
+  /** Whether it takes what a passkey approves: starting, resuming, stopping, heating and changing filament. */
+  canApprove: boolean;
+  /** A print on its way to the printer, or what came of one that was not started. Null otherwise. */
+  start: ControlStart['start'];
 }
 
 /** Everything the server needs to know about one make of printer. */
@@ -128,6 +137,6 @@ export interface PrinterAdapter {
 }
 
 export const emptyReading = (): PrinterReading => ({
-  phase: 'unknown', rawState: '', print: null, tool: null, bed: null, chamber: null, extruders: [], feeders: [], errors: [],
+  phase: 'unknown', rawState: '', print: null, tool: null, bed: null, chamber: null, extruders: [], feeders: [], errors: [], adjust: null,
   wifiSignal: null, firmware: null, modelName: null,
 });

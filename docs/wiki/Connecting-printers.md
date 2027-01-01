@@ -129,7 +129,7 @@ To stop, press **Switch camera off**. To be sure no picture can leave your netwo
 
 ## Pause a print, switch the light or add sliced files (optional)
 
-The bridge only reads. To get **Pause** and light buttons for a printer, and a place for sliced files, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
+The bridge only reads. To control a printer from Wrkbench, and have a place for sliced files you can print, connect the separate printer control program. See [Pause and light from Wrkbench](Printer-control-in-Docker.md#pause-and-light-from-wrkbench-optional).
 
 ## What is stored where
 
@@ -150,4 +150,4 @@ The bridge only reads. To get **Pause** and light buttons for a printer, and a p
 
 - This reads the printer the same way community tools do, not through an official Bambu Lab interface. A printer firmware update can change or break it.
 - The reading was written from public notes on how the printers report, and has since been checked against recordings from a real X2D (with an AMS 2 Pro, an AMS HT and two outside spool holders) and a real H2D with a 40 W laser. Other models, and automatic discovery, are not yet confirmed on real hardware. If something on screen does not match the printer, the [record command](Bridge-reference.md#recording-what-a-printer-reports) captures what is needed to fix it.
-- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench and the bridge only read printers. A separate program can pause a print, switch the light, and let Claude start prints: see [step 9 of Getting started](Getting-started.md#9-pause-lights-and-claude-optional) for what it needs and what you give up.
+- Prints are followed as jobs and the filament they use is taken from stock: see [Prints and filament use](Prints-and-filament-use.md). Wrkbench and the bridge only read printers. A separate program can control printers, from Wrkbench or through Claude: see [step 9 of Getting started](Getting-started.md#9-pause-lights-and-claude-optional) for what it needs and what you give up.

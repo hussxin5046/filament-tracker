@@ -3,10 +3,14 @@ import type { AddressInfo } from 'node:net';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Server, type Socket } from 'socket.io';
-import { afterEach, describe, expect, it } from 'vitest';
+import { verifyRegistrationResponse } from '@simplewebauthn/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApprovalReply, ControlStart, ControlTask } from '@filament-tracker/protocol';
+import { FakePasskey } from '../../server/test/fakeAuthenticator';
 import { simulated, startService } from '../src/service';
 import type { SimPrinters } from '../src/simulate';
 import { temporaryFolder, writeSliced } from './helpers';
+import { buildCommand } from '../src/commands';
 
 /** The always-on service connected to a pretend Wrkbench. */
 
@@ -60,7 +64,7 @@ async function connected() {
   const ask = (request: unknown) => socket.timeout(5000).emitWithAck('control.do', request) as Promise<{ result: string; message: string }>;
   const printing = [...control.printers.fleet.values()].find(({ state }) => state === 'RUNNING')!;
   const files = (request: unknown) => socket.timeout(5000).emitWithAck('control.files', request) as Promise<{ ok: boolean; message?: string; [key: string]: unknown }>;
-  return { ...control, serials, ask, files, printing };
+  return { ...control, socket, serials, ask, files, printing };
 }
 
 describe('the connection to Wrkbench', () => {
@@ -91,6 +95,27 @@ describe('the connection to Wrkbench', () => {
     expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'pause' }, { kind: 'light', on: false }]);
   });
 
+  it('changes speed only during a print, and moves a printer only between prints and where it knows its place', async () => {
+    const { ask, printing, printers } = await connected();
+    const idle = [...printers.fleet.values()].find(({ name }) => name === 'P1S Sim')!.serial;
+    const a1 = [...printers.fleet.values()].find(({ name }) => name === 'A1 Sim')!.serial;
+    const { serial } = printing;
+    for (const request of [
+      { action: 'speed', serial: idle, speed: 'sport' }, { action: 'home', serial }, { action: 'move', serial, direction: 'up', mm: 10 },
+      { action: 'move', serial: idle, direction: 'up', mm: 50 }, { action: 'fan', serial: idle, fan: 'part', percent: 55 }, { action: 'fan', serial: a1, fan: 'aux', percent: 50 },
+    ]) expect(await ask(request)).toMatchObject({ result: 'refused' });
+    expect(printers.sent).toEqual([]);
+    for (const request of [
+      { action: 'speed', serial, speed: 'sport' }, { action: 'fan', serial, fan: 'aux', percent: 50 }, { action: 'home', serial: idle },
+      { action: 'move', serial: idle, direction: 'up', mm: 10 }, { action: 'move', serial: a1, direction: 'up', mm: 1 },
+    ]) expect(await ask(request)).toMatchObject({ result: 'accepted' });
+    // Up is a smaller Z where the bed rises, and a larger one where the nozzle does.
+    expect(printers.sent.map(({ command }) => JSON.stringify(buildCommand(command, '1')))).toEqual([
+      expect.stringContaining('"print_speed","param":"3"'), expect.stringContaining('M106 P2 S127'), expect.stringContaining('G28'),
+      expect.stringContaining('G1 Z-10.0 F900'), expect.stringContaining('G1 Z1.0 F900'),
+    ]);
+  });
+
   it('refuses everything outside its fixed list, whatever Wrkbench sends', async () => {
     const { ask, printing, printers } = await connected();
     const { serial } = printing;
@@ -100,6 +125,135 @@ describe('the connection to Wrkbench', () => {
     ];
     for (const request of requests) expect(await ask(request)).toMatchObject({ result: 'refused' });
     expect(printers.sent).toEqual([]);
+  });
+});
+
+/** As `connected`, with a passkey offered by Wrkbench and trusted on the service's page. */
+async function approving() {
+  const control = await connected();
+  const origin = 'https://wrkbench.example';
+  const passkey = new FakePasskey({ origin, site: 'wrkbench.example' });
+  const made = await verifyRegistrationResponse({ response: passkey.create({ challenge: 'AAAA', user: { id: 'AAAA' } }) as never, expectedChallenge: 'AAAA', expectedOrigin: origin, expectedRPID: 'wrkbench.example' });
+  const { id, publicKey } = made.registrationInfo!.credential;
+  const approval = <T>(request: unknown) => control.socket.timeout(5000).emitWithAck('control.approval', request) as Promise<T>;
+  const question = async (serial: string, task: unknown) => approval<Extract<ApprovalReply<'ask'>, { ok: true }> & { message?: string }>({ action: 'ask', serial, task, passkeys: [id] });
+  const answer = (asked: { id: string; challenge: string }, by = passkey) => approval<{ result: string; message: string }>({ action: 'answer', id: asked.id, passkey: by.get(asked) });
+  const offer = (key = publicKey) => approval({ action: 'offer', id, publicKey: Buffer.from(key).toString('base64url'), site: 'wrkbench.example', origins: [origin], name: '<i>Phone</i>', person: 'Sam' });
+  const change = (action: 'trust' | 'remove', headers: Record<string, string> = { cookie: control.cookie }) => control.post(`/passkeys/${action}`, { id }, headers);
+  const does = async (serial: string, task: ControlTask) => {
+    const asked = await question(serial, task);
+    return asked.approve ? answer(asked.approve) : { result: 'refused', message: asked.question.problems.join() };
+  };
+  const at = (name: string) => [...control.printers.fleet.values()].find((printer) => printer.name === name)!;
+  return { ...control, passkey, question, answer, offer, change, does, at };
+}
+
+describe('what needs a passkey', () => {
+  it('counts only once the passkey is trusted on the service\'s own page, and each answer once', async () => {
+    const { printing, printers, passkey, question, answer, offer, change, page } = await approving();
+    const { serial } = printing;
+    expect((await question(serial, { do: 'stop' })).approve).toBeNull();
+    await offer();
+    expect((await question(serial, { do: 'stop' })).approve).toBeNull();
+    expect(await page()).toContain('&#60;i&#62;Phone');
+    await change('trust', {});
+    expect((await question(serial, { do: 'stop' })).approve).toBeNull();
+    await change('trust');
+    // Another key offered under the same id changes nothing.
+    await offer(new Uint8Array(77));
+
+    const first = (await question(serial, { do: 'stop' })).approve!;
+    const second = (await question(serial, { do: 'stop' })).approve!;
+    expect(await answer(first)).toMatchObject({ result: 'refused' });
+    expect(await answer({ id: second.id, challenge: first.challenge })).toMatchObject({ result: 'refused' });
+    const stranger = new FakePasskey(passkey.options);
+    stranger.id.set(passkey.id);
+    expect(await answer((await question(serial, { do: 'stop' })).approve!, stranger)).toMatchObject({ result: 'refused' });
+    passkey.options.verifiesUser = false;
+    expect(await answer((await question(serial, { do: 'stop' })).approve!)).toMatchObject({ result: 'refused' });
+    passkey.options.verifiesUser = true;
+    const late = (await question(serial, { do: 'stop' })).approve!;
+    vi.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + 4 * 60_000);
+    expect(await answer(late)).toMatchObject({ result: 'refused' });
+    vi.restoreAllMocks();
+    const removed = (await question(serial, { do: 'stop' })).approve!;
+    await change('remove');
+    expect(await answer(removed)).toMatchObject({ result: 'refused' });
+    expect(printers.sent).toEqual([]);
+
+    await offer();
+    await change('trust');
+    const good = (await question(serial, { do: 'stop' })).approve!;
+    expect(await answer(good)).toMatchObject({ result: 'accepted' });
+    expect(await answer(good)).toMatchObject({ result: 'refused' });
+    expect(printers.sent.map(({ command }) => command)).toEqual([{ kind: 'stop' }]);
+  });
+
+  it('is refused when the printer has changed since the question', async () => {
+    const { printing, printers, question, answer, offer, change } = await approving();
+    await offer();
+    await change('trust');
+    const asked = (await question(printing.serial, { do: 'stop' })).approve!;
+    printing.job = { ...printing.job!, name: 'Another print' };
+    expect(await answer(asked)).toMatchObject({ result: 'refused' });
+    expect(printers.sent).toEqual([]);
+  });
+
+  it('sets temperatures and changes filament within what the printer can do', async () => {
+    const { ask, printing, printers, does, offer, change, at } = await approving();
+    await offer();
+    await change('trust');
+    const [h2d, p1s] = [at('H2D Sim'), at('P1S Sim')].map(({ serial }) => serial);
+    for (const printer of [at('H2D Sim'), at('P1S Sim')]) printer.state = 'IDLE';
+    const load = await does(p1s, { do: 'load', slot: '0:0' });
+    expect(load).toMatchObject({ result: 'accepted' });
+    expect(await does(p1s, { do: 'load', slot: '0:0' })).toMatchObject({ result: 'refused' });
+    for (const task of [{ do: 'unload', slot: '0:0' }, { do: 'heat', heater: 'bed', celsius: 60 }] as const) expect(await does(p1s, task)).toMatchObject({ result: 'accepted' });
+    for (const task of [{ do: 'heat', heater: 'left', celsius: 220 }, { do: 'heat', heater: 'chamber', celsius: 50 }] as const) expect(await does(h2d, task)).toMatchObject({ result: 'accepted' });
+    for (const task of [{ do: 'heat', heater: 'bed', celsius: 101 }, { do: 'heat', heater: 'chamber', celsius: 40 }, { do: 'heat', heater: 'left', celsius: 200 }, { do: 'unload', slot: '0:1' }, { do: 'load', slot: '254:0' }] as const) {
+      expect(await does(p1s, task)).toMatchObject({ result: 'refused' });
+    }
+    expect(await ask({ action: 'cool', serial: h2d, heater: 'left' })).toMatchObject({ result: 'accepted' });
+    at('H2D Sim').state = 'RUNNING';
+    expect(await ask({ action: 'cool', serial: h2d, heater: 'left' })).toMatchObject({ result: 'refused' });
+    expect(printing).toBeDefined();
+    expect(printers.sent.map(({ command }) => buildCommand(command, '1'))).toEqual([
+      { print: { sequence_id: '1', command: 'ams_change_filament', curr_temp: -1, tar_temp: -1, ams_id: 0, target: 0, slot_id: 0 } },
+      { print: { sequence_id: '1', command: 'ams_change_filament', curr_temp: 210, tar_temp: 210, ams_id: 0, target: 255, slot_id: 255 } },
+      { print: { sequence_id: '1', command: 'gcode_line', param: 'M140 S60\n' } },
+      { print: { sequence_id: '1', command: 'set_nozzle_temp', extruder_index: 1, target_temp: 220 } },
+      { print: { sequence_id: '1', command: 'set_ctt', ctt_val: 50 } },
+      { print: { sequence_id: '1', command: 'set_nozzle_temp', extruder_index: 1, target_temp: 0 } },
+    ]);
+  });
+
+  it('prints a sliced file, telling the app how the copy goes, and is called off by Pause', async () => {
+    const { ask, files, dir, socket, printers, does, question, offer, change, at } = await approving();
+    await offer();
+    await change('trust');
+    const told: ControlStart[] = [];
+    socket.on('control.start', (start: ControlStart) => told.push(start));
+    const printer = at('H2D Sim');
+    printer.state = 'IDLE';
+    writeSliced(path.join(dir, 'files'), 'Hook.gcode.3mf');
+    const { files: [file] } = (await files({ action: 'list' })) as unknown as { files: Array<{ key: string }> };
+    const task: ControlTask = { do: 'print', file: file.key, plate: 1, slots: {} };
+    const asked = await question(printer.serial, task);
+    expect(asked.question.problems).toEqual([]);
+    expect(asked.question.filaments![0].slot).toBeTruthy();
+    expect((await question(printer.serial, { ...task, file: '0'.repeat(16) })).message).toContain('no longer there');
+
+    const upload = printers.upload.bind(printers);
+    printers.upload = (_printer, _name, _bytes, cancel?: AbortSignal) => new Promise((_resolve, reject) => cancel!.addEventListener('abort', () => reject(new Error('stopped'))));
+    expect(await does(printer.serial, task)).toMatchObject({ result: 'accepted' });
+    expect((await ask({ action: 'pause', serial: printer.serial })).message).toContain('Called off');
+    await vi.waitFor(() => expect(told.map(({ start }) => start?.going)).toEqual([true, undefined]));
+    expect(printers.sent).toEqual([]);
+
+    printers.upload = upload;
+    expect(await does(printer.serial, task)).toMatchObject({ result: 'accepted' });
+    await vi.waitFor(() => expect(told.at(-1)).toEqual({ serial: printer.serial, start: null }));
+    expect(printers.sent).toMatchObject([{ serial: printer.serial, command: { kind: 'print' } }]);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { Doc } from '@filament-tracker/protocol';
+import { readAdjust, type Adjust } from '../../server/src/integrations/bambu/adjust';
 import { bambuModelName } from '../../server/src/integrations/bambu/models';
 import { oneLine } from './text';
 
@@ -19,6 +20,8 @@ export interface LoadedTray {
   gramsLeft: number | null;
   /** Which nozzle this feeder supplies on a two-nozzle printer, when the printer says. */
   nozzle: 'left' | 'right' | null;
+  /** The middle of the range its maker gives for the nozzle; null when the printer does not say. */
+  nozzleHeat: number | null;
 }
 
 export interface Status {
@@ -36,6 +39,15 @@ export interface Status {
   /** Every nozzle the printer has, also ones it reports nothing about. `id` is its own number for it. */
   nozzles: Array<{ id: number; name: string; now: number | null; target: number | null; diameter: number | null }>;
   trays: LoadedTray[];
+  /** The trays whose filament is in a nozzle now. */
+  loaded: string[];
+  /** A unit that sends any slot to either nozzle is fitted between the AMSs and the printer. */
+  trackSwitch: boolean;
+  /** It is loading or unloading filament. */
+  changing: boolean;
+  adjust: Adjust;
+  /** Which requests this printer takes as messages of their own, by Bambu Studio's reading of its flags. */
+  structured: { fan: boolean; home: boolean; move: boolean; bed: boolean };
   /** The codes of the errors the printer is showing, written as on its screen. Information-only notices are left out. */
   errors: string[];
 }
@@ -48,6 +60,32 @@ const num = (value: unknown): number | null => {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number.parseFloat(value) : NaN;
   return Number.isFinite(parsed) ? parsed : null;
 };
+
+/** As Bambu Studio works it out. Nothing for a tray whose range is not filled in. */
+function heatOf(tray: Doc): number | null {
+  const [low, high] = [num(tray.nozzle_temp_min) ?? 0, num(tray.nozzle_temp_max) ?? 0];
+  return low > 0 && high >= low ? Math.trunc((low + high) / 2) : null;
+}
+
+/** Newer printers say it for each nozzle, older ones once for the only one. 254 and 255 are the outside spool and nothing. */
+function readLoaded(print: Doc): { loaded: string[]; changing: boolean } {
+  const ams = obj(print.ams);
+  const extruder = obj(obj(print.device).extruder);
+  const changingFilament = (((num(print.ams_status) ?? 0) >> 8) & 0xff) === 1;
+  const known = (feeder: number) => feeder < 16 || (feeder >= 128 && feeder < 136);
+  if (Array.isArray(extruder.info)) {
+    const loaded = list(extruder.info).flatMap((entry) => {
+      const now = num(entry.snow) ?? 0xffff;
+      const [feeder, tray] = [(now >> 8) & 0xff, now & 0xff];
+      return ((num(entry.info) ?? 0) & 2) !== 0 && known(feeder) && tray < 4 ? [`${feeder}:${tray}`] : [];
+    });
+    return { loaded, changing: changingFilament || (((num(extruder.state) ?? 0) >> 19) & 1) === 1 };
+  }
+  const now = num(ams.tray_now) ?? 255;
+  const loaded = now >= 128 && now < 136 ? [`${now}:0`] : now < 64 ? [`${now >> 2}:${now & 3}`] : [];
+  const wanted = num(ams.tray_tar) ?? 255;
+  return { loaded, changing: changingFilament || (wanted !== 255 && wanted !== now) };
+}
 
 function readTrays(print: Doc, dual: boolean): LoadedTray[] {
   return list(obj(print.ams).ams).flatMap((unit) => {
@@ -74,6 +112,7 @@ function readTrays(print: Doc, dual: boolean): LoadedTray[] {
         remainingPercent,
         gramsLeft: remainingPercent !== null && weight ? Math.round((remainingPercent * weight) / 100) : null,
         nozzle,
+        nozzleHeat: heatOf(tray),
       };
     });
   });
@@ -123,6 +162,14 @@ function toolFitted(print: Doc): boolean {
   return mount !== undefined && mount !== null && num(mount) !== 0;
 }
 
+function readStructured(print: Doc): Status['structured'] {
+  const raw = String(print.fun ?? '');
+  const flags = /^[0-9a-f]{1,16}$/i.test(raw) ? BigInt(`0x${raw}`) : 0n;
+  const flag = (bit: bigint) => ((flags >> bit) & 1n) === 1n;
+  const newer = ['cfg', 'fun', 'aux', 'stat'].every((key) => key in print);
+  return { fan: newer && 'airduct' in obj(print.device), home: flag(32n), move: flag(38n), bed: flag(39n) };
+}
+
 export function readStatus(doc: Doc, serial: string): Status {
   const print = obj(doc.print);
   const ota = list(obj(doc.info).module).find((entry) => entry.name === 'ota');
@@ -143,6 +190,10 @@ export function readStatus(doc: Doc, serial: string): Status {
     bed: bed === null ? null : { now: bed, target: num(print.bed_target_temper) },
     nozzles,
     trays: readTrays(print, nozzles.length > 1),
+    ...readLoaded(print),
+    trackSwitch: /^[0-9a-f]{1,16}$/i.test(String(print.aux ?? '')) && ((BigInt(`0x${String(print.aux)}`) >> 29n) & 1n) === 1n,
+    adjust: readAdjust(print, model),
+    structured: readStructured(print),
     errors: readErrors(print),
   };
 }

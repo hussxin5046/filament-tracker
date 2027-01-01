@@ -173,7 +173,7 @@ Wrkbench can reach `printer-mcp/` in one way only: the service connects out to t
 The bridge must stay unable to command a printer: people install it on that promise. Anything that sends commands lives in `printer-mcp/`, and there:
 
 - every message a printer can be sent is built in `printer-mcp/src/commands.ts`. Do not add a way to send raw G-code;
-- starting, resuming, cancelling and heating go through `Confirmations` (`printer-mcp/src/confirm.ts`), which asks the person, not Claude;
+- starting, resuming, cancelling, heating and changing filament need the person, not Claude or Wrkbench. Claude's requests go through `Confirmations` (`printer-mcp/src/confirm.ts`). Wrkbench's go through `Passkeys` (`printer-mcp/src/passkeys.ts`), which checks the signature against passkeys trusted on the service's own page; the server only passes it on;
 - the preview page (`printer-mcp/src/page.ts`) puts everything from a file on the page as text, loads nothing from outside, and cannot start anything;
 - a printer that does not answer is reported as "not known", never as done;
 - the commands come from community notes and are not confirmed on hardware. Say so until they are.

@@ -1,24 +1,34 @@
 import { Router, raw } from 'express';
 import { z } from 'zod';
-import { FILE_MAX_BYTES, FILE_PIECE_BYTES, pairRequest, type ControlRequest } from '@filament-tracker/protocol';
+import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, HEATERS, SPEEDS, controlTask, pairRequest, passkeyAnswer, type ControlRequest } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
-import { askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
+import { askApproval, askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
 import { bambuModelName } from '@/integrations/bambu/models';
 import { rateLimit } from '@/rateLimit';
 import { notifyWorkspaceSoon } from '@/realtime';
 import { PAIRING_MINUTES, requireEnabled } from '@/routes/printers';
 import { describeActivity } from '@/services/activity';
 import { appUrl } from '@/services/mail';
+import { passkeySite } from '@/services/passkeys';
 import { hashSecret, newControlToken, newPairingCode, normalizePairingCode } from '@/services/tokens';
 
 /**
- * Pausing a print, switching a printer's light and adding sliced files, through the workspace's own printer control
- * service. Operators may do all three (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
- * Nothing here starts, resumes, cancels or heats anything, and the service would refuse it.
+ * Pausing a print, a printer's light, speed, fans and movement, and adding sliced files, through the workspace's own
+ * printer control service. Operators may do all of it (see OPERATOR_WRITES). Connecting and removing the service is for admins and owners.
+ * Starting, resuming, stopping, heating and changing filament need the person's passkey as well. The service checks
+ * that itself, against passkeys trusted on its own page, so nothing here can approve anything.
  */
 
 const lightInput = z.object({ on: z.boolean() });
+const speedInput = z.object({ speed: z.enum(SPEEDS) });
+const fanInput = z.object({ fan: z.enum(FANS), percent: z.number().int().min(0).max(100).multipleOf(10) });
+const moveInput = z.object({ direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) });
+const coolInput = z.object({ heater: z.enum(HEATERS) });
+/** Questions waiting for an answer, by the service's id for them. It has its own, shorter, time limit. */
+const asked = new Map<string, { userId: string; linkId: string; machineId: string; title: string; until: number }>();
+const ASKED_MS = 5 * 60_000;
+const FAN_NAMES = { part: 'part fan', aux: 'aux fan', aux2: 'second aux fan', exhaust: 'exhaust fan' };
 
 const present = async (workspaceId: string) => {
   const control = await prisma.printerControl.findUnique({ where: { workspaceId } });
@@ -89,6 +99,81 @@ export function registerControlRoutes(router: Router): void {
     const { on } = parse(lightInput, req.body);
     const way = on ? 'on' : 'off';
     res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'light', serial, on }), (name) => `Turned the light of ${name} ${way}`, (name) => `Asked ${name} to turn its light ${way}`));
+  });
+
+  router.put('/printers/:id/speed', async (req, res) => {
+    const { speed } = parse(speedInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'speed', serial, speed }), (name) => `Set ${name} to ${speed} speed`, (name) => `Asked ${name} for ${speed} speed`));
+  });
+
+  router.put('/printers/:id/fan', async (req, res) => {
+    const { fan, percent } = parse(fanInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'fan', serial, fan, percent }), (name) => `Set the ${FAN_NAMES[fan]} of ${name} to ${percent} %`, (name) => `Asked ${name} to set its ${FAN_NAMES[fan]} to ${percent} %`));
+  });
+
+  router.put('/printers/:id/home', async (req, res) => {
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'home', serial }), (name) => `Sent ${name} to its home position`, (name) => `Asked ${name} to go to its home position`));
+  });
+
+  router.put('/printers/:id/move', async (req, res) => {
+    const { direction, mm } = parse(moveInput, req.body);
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'move', serial, direction, mm }), (name) => `Moved ${name} ${direction} ${mm} mm`, (name) => `Asked ${name} to move ${direction} ${mm} mm`));
+  });
+
+  router.put('/printers/:id/cool', async (req, res) => {
+    const { heater } = parse(coolInput, req.body);
+    const part = heater === 'left' || heater === 'right' ? `${heater} nozzle` : heater;
+    res.json(await send(req.workspaceId, req.userId, param(req, 'id'), (serial) => ({ action: 'cool', serial, heater }), (name) => `Turned off the ${part} heater of ${name}`, (name) => `Asked ${name} to turn off its ${part} heater`));
+  });
+
+  // ---- With a passkey: first the service's question, then the person's signed answer ----
+
+  const passkeysOf = async (userId: string) => {
+    const site = passkeySite();
+    return site ? prisma.passkey.findMany({ where: { userId, site: site.id } }) : [];
+  };
+
+  router.put('/printers/:id/ask', async (req, res) => {
+    requireEnabled();
+    const { task } = parse(z.object({ task: controlTask }), req.body);
+    await noGuests(req.userId);
+    const link = await prisma.printerLink.findFirst({ where: { id: param(req, 'id'), workspaceId: req.workspaceId }, select: { id: true, serial: true, machineId: true } });
+    if (!link) throw notFound('Printer');
+    const passkeys = await passkeysOf(req.userId);
+    const { question, page, approve } = await askApproval(req.workspaceId, { action: 'ask', serial: link.serial, task, passkeys: passkeys.map(({ credentialId }) => credentialId) });
+    for (const [id, { until }] of asked) if (until < Date.now()) asked.delete(id);
+    if (approve) asked.set(approve.id, { userId: req.userId, linkId: link.id, machineId: link.machineId, title: question.title.replace(/\?$/, ''), until: Date.now() + ASKED_MS });
+    res.json({ question, page, approve, hasPasskey: passkeys.length > 0 });
+  });
+
+  router.put('/printers/:id/approve', async (req, res) => {
+    requireEnabled();
+    const { id, passkey } = parse(z.object({ id: z.uuid(), passkey: passkeyAnswer }), req.body);
+    const question = asked.get(id);
+    // Only by the person who was asked, with a passkey of their own, for the printer they were asked about.
+    if (question?.userId !== req.userId || question.linkId !== param(req, 'id') || !(await passkeysOf(req.userId)).some(({ credentialId }) => credentialId === passkey.id)) {
+      throw new HttpError(409, 'Nothing was sent: that question is no longer open. Try again.');
+    }
+    asked.delete(id);
+    const reply = await askApproval(req.workspaceId, { action: 'answer', id, passkey });
+    const words = { accepted: '', refused: ', but it was not done', unknown: ', and it is not known whether it was done' };
+    describeActivity(`Approved with a passkey: ${question.title}${words[reply.result]}`, { type: 'machine', id: question.machineId });
+    res.json(reply);
+  });
+
+  /** Sends the person's own passkeys to the service, where its owner trusts them or does not. Only the public half exists here. */
+  router.put('/printer-control/passkeys', async (req, res) => {
+    requireEnabled();
+    await noGuests(req.userId);
+    const site = passkeySite();
+    const passkeys = await passkeysOf(req.userId);
+    if (!site || !passkeys.length) throw new HttpError(400, 'You have no passkey that works at this address. Add one in your account settings first.');
+    const { name: person } = await prisma.user.findUniqueOrThrow({ where: { id: req.userId }, select: { name: true } });
+    for (const { credentialId, publicKey, name } of passkeys) {
+      await askApproval(req.workspaceId, { action: 'offer', id: credentialId, publicKey: Buffer.from(publicKey).toString('base64url'), site: site.id, origins: site.origins, name: name.slice(0, 60), person: person.slice(0, 100) });
+    }
+    describeActivity('Asked printer control to trust their passkey');
+    res.status(204).end();
   });
 
   // ---- Sliced files. They live with the service; nothing is stored here. ----

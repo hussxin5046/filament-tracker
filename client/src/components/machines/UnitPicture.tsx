@@ -76,10 +76,12 @@ interface UnitPictureProps {
   /** What to write under a slot. */
   caption?: (view: SlotView) => ReactNode;
   onSlot?: (slot: Slot) => void;
+  /** Given when pressing a slot chooses it. */
+  isPicked?: (slot: Slot) => boolean;
 }
 
 /** A filament feeder as it looks on the bench: a box with its spools standing in their slots, or a bare stand for an external spool. */
-export function UnitPicture({ subUnit, views, catalog, compact = false, caption, onSlot }: UnitPictureProps) {
+export function UnitPicture({ subUnit, views, catalog, compact = false, caption, onSlot, isPicked }: UnitPictureProps) {
   const external = subUnit.externalId?.includes(':external:');
   const boxes = Array.from({ length: Math.ceil(views.length / PER_BOX) }, (_, index) => views.slice(index * PER_BOX, (index + 1) * PER_BOX));
   return boxes.map((box) => (
@@ -96,7 +98,7 @@ export function UnitPicture({ subUnit, views, catalog, compact = false, caption,
         );
         const look = `${styles.slot} ${view.feeding ? styles.feeding : ''}`;
         return onSlot ? (
-          <button key={view.slot.id} type="button" className={look} aria-label={view.label} onClick={() => onSlot(view.slot)}>
+          <button key={view.slot.id} type="button" className={look} aria-label={view.label} aria-pressed={isPicked?.(view.slot)} onClick={() => onSlot(view.slot)}>
             {content}
           </button>
         ) : (
