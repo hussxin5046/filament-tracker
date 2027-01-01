@@ -36,15 +36,20 @@ function slowCopy(printers: SimPrinters) {
 /** Long enough for anything still running after a cancel to have gone wrong. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+/** Answers an approval page the way its own form does. */
+const press = async (address: string, form: Record<string, string>) =>
+  (await fetch(address, { method: 'POST', body: new URLSearchParams(form), headers: { origin: new URL(address).origin } })).status;
+
 /** A client joined to the server, answering its forms the way a person might. `answer` null: an app with no forms. */
-async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answer>) | null) {
+async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answer>) | null, approvalWaitMs = 50) {
+  const approvals: string[] = [];
   const folder = temporaryFolder();
   const file = writeSliced(folder, 'lid.gcode.3mf');
   const printers = new SimPrinters();
   const opened: string[] = [];
   const previewFolder = temporaryFolder();
   const [theirs, ours] = InMemoryTransport.createLinkedPair();
-  const handle = serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null, previewFolder, openPreview: (page) => opened.push(page) }), { transport: ours });
+  const handle = serveStdio(serverFactory({ config: printers.config([folder]), printers, wrkbench: null, previewFolder, openPreview: (page) => opened.push(page), openApproval: (address) => approvals.push(address), approvalWaitMs }), { transport: ours });
   const client = new Client({ name: 'test', version: '1' }, { capabilities: answer ? { elicitation: { form: {} } } : {}, versionNegotiation: { mode: era === 'newer' ? { pin: '2026-07-28' } : 'legacy' } });
   const questions: string[] = [];
   if (answer) {
@@ -64,7 +69,7 @@ async function join(era: 'newer' | 'older', answer: (() => Answer | Promise<Answ
   };
   const h2d = [...printers.fleet.values()].find((printer) => printer.productName === 'H2D')!;
   const start = (extra = {}) => call('start_print', { printer: 'H2D Sim', file, plate: 1, slots: { 1: '0:0' }, ...extra });
-  return { call, start, printers, questions, folder, file, h2d, client, opened, previewFolder };
+  return { call, start, printers, questions, folder, file, h2d, client, opened, previewFolder, approvals };
 }
 
 describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (era) => {
@@ -96,15 +101,70 @@ describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (er
     expect(printers.files.size).toBe(0);
   });
 
-  it('refuses everything that needs a person when the app cannot ask one, but can still pause', async () => {
-    const { start, call, printers } = await join(era, null);
+  it('sends nothing that needs a person until the page is answered when the app cannot ask, but can still pause', async () => {
+    const { start, call, printers, approvals } = await join(era, null);
     for (const result of [await start(), await call('stop_print', { printer: 'X1C Sim' }), await call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 200 })]) {
-      expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/cannot show the confirmation form\. Use Claude Code in a terminal\. /) });
+      expect(result.text).toMatch(/^Nothing has been sent yet\. A page asking the person/);
     }
+    expect(approvals).toHaveLength(3);
     expect(printers.sent).toEqual([]);
     expect((await call('pause_print', { printer: 'X1C Sim' })).text).toBe('The printer accepted the pause.');
-    expect((await call('resume_print', { printer: 'X1C Sim' })).isError).toBe(true);
+    expect((await call('resume_print', { printer: 'X1C Sim' })).text).toMatch(/^Nothing has been sent yet/);
     expect(printers.sent.map(({ command }) => command.kind)).toEqual(['pause']);
+  });
+
+  it('starts a print once the page is approved, and uses the approval once', async () => {
+    const { start, printers, approvals, opened } = await join(era, null, 5000);
+    const running = start();
+    await expect.poll(() => approvals.length).toBe(1);
+    expect(opened).toHaveLength(1);
+    expect(printers.sent).toEqual([]);
+    const page = await (await fetch(approvals[0])).text();
+    expect(page).toContain('Start plate 1 of this file on H2D Sim?');
+    expect(page).toContain('the plate is empty');
+    await press(approvals[0], { confirm: 'on', answer: 'yes' });
+    expect(await running).toEqual({ text: 'H2D Sim has started "lid" (it says RUNNING).', isError: false });
+    expect(printers.sent.map(({ command }) => command.kind)).toEqual(['print']);
+  });
+
+  it('carries on when Claude asks again after a slow answer, without a second page', async () => {
+    const { call, printers, approvals } = await join(era, null);
+    const stop = () => call('stop_print', { printer: 'X1C Sim' });
+    const waiting = (await stop()).text;
+    expect(waiting).toMatch(/call this tool again with exactly the same details/);
+    // Claude could answer the page itself if it knew where it was.
+    expect(waiting).not.toMatch(/127\.0\.0\.1|http/);
+    await press(approvals[0], { confirm: 'on', answer: 'yes' });
+    expect((await stop()).text).toBe('The printer accepted the cancel.');
+    expect(approvals).toHaveLength(1);
+    expect(printers.sent).toHaveLength(1);
+  });
+
+  it('sends nothing when the page says no, or the printer changed while it was open', async () => {
+    const { call, printers, approvals } = await join(era, null, 5000);
+    const no = call('stop_print', { printer: 'X1C Sim' });
+    await expect.poll(() => approvals.length).toBe(1);
+    await press(approvals[0], { confirm: 'on', answer: 'no' });
+    expect((await no).text).toMatch(/did not approve/);
+    const changed = call('stop_print', { printer: 'X1C Sim' });
+    await expect.poll(() => approvals.length).toBe(2);
+    [...printers.fleet.values()].find((printer) => printer.productName === 'X1 Carbon')!.job!.name = 'another print';
+    await press(approvals[1], { confirm: 'on', answer: 'yes' });
+    expect((await changed).text).toMatch(/changed after the question was asked/);
+    expect(printers.sent).toEqual([]);
+  });
+
+  it('takes the page away when the tool is cancelled', async () => {
+    const { client, printers, approvals } = await join(era, null, 5000);
+    const cancel = new AbortController();
+    const stopped = client.callTool({ name: 'stop_print', arguments: { printer: 'X1C Sim' } }, { signal: cancel.signal }).catch(() => 'cancelled');
+    await expect.poll(() => approvals.length).toBe(1);
+    cancel.abort();
+    await stopped;
+    await settle();
+    expect(await press(approvals[0], { confirm: 'on', answer: 'yes' }).catch(() => 'closed')).not.toBe(200);
+    await settle();
+    expect(printers.sent).toEqual([]);
   });
 
   it('sends nothing when the printer or the file changed while the person was deciding', async () => {
@@ -399,7 +459,7 @@ describe('a confirmation', () => {
   const context = (state?: unknown, answered = false) => ({ mcpReq: { requestState: () => state, inputResponses: answered ? { confirm: { action: 'accept', content: { confirm: true } } } : undefined } }) as unknown as ServerContext;
 
   it('counts once, for what was asked, and only if it was asked here', async () => {
-    const confirmations = new Confirmations();
+    const confirmations = new Confirmations(() => undefined);
     const ask = (ctx: ServerContext, subject = 'heat to 60') => confirmations.ask(server, ctx, subject, 'Heat?', 'Yes');
     const asked = (await ask(context())) as { requestState: string };
     const state = await confirmations.verify(asked.requestState, context());

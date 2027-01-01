@@ -4,6 +4,7 @@ import {
   type CallToolResult, type ClientCapabilities, type InputRequiredResult, type McpServer, type ServerContext,
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { BrowserApprovals } from './approve';
 
 /**
  * The step where a person, not Claude, says yes.
@@ -11,6 +12,8 @@ import { z } from 'zod';
  * The question goes to the app the person is using (an MCP "elicitation" form) and the answer comes back from it,
  * so none of this program's own tools can approve something. Each question can be answered once, within ten
  * minutes, and only for exactly what it described: if anything is different by then, nothing is sent.
+ *
+ * An app that cannot show a form gets the same question as a page in the person's browser. See approve.ts.
  *
  * What it does not stop. It trusts the app to show the form to a person: an app set up to answer forms by itself
  * defeats it. And it guards this program's tools only. Anything that can run commands or read files as the same
@@ -26,10 +29,25 @@ interface Asked {
 
 const TTL_SECONDS = 600;
 const MAX_WAITING = 100;
+/** How long a tool waits for the page to be answered before it hands back to Claude. Apps give up after about a minute. */
+const PAGE_WAIT_MS = 45_000;
 
 export const say = (text: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
 
+/** Returned by `ask` once the page is open. The tool must wait for `answered` and then run again from the start. */
+export const ASKED_ON_PAGE: CallToolResult = say('Waiting for an answer.');
+
 export class Confirmations {
+  private readonly pages: BrowserApprovals;
+  /** The open page for each thing that was asked. */
+  private readonly pageFor = new Map<string, string>();
+  /** What a call now waiting on a page asked. */
+  private readonly calls = new WeakMap<ServerContext, { digest: string; token: string }>();
+
+  constructor(openPage: (address: string) => void, private readonly pageWaitMs = PAGE_WAIT_MS) {
+    this.pages = new BrowserApprovals(openPage, TTL_SECONDS * 1000);
+  }
+
   private readonly codec = createRequestStateCodec<Asked>({ key: randomBytes(32), ttlSeconds: TTL_SECONDS });
   private readonly waiting = new Set<string>();
   readonly verify = this.codec.verify;
@@ -49,7 +67,7 @@ export class Confirmations {
       const envelope = ctx.mcpReq.envelope as Record<string, ClientCapabilities | undefined> | undefined;
       const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities();
       if (!capabilities?.elicitation) {
-        return say('Nothing was sent. This needs a person to confirm it, and this app cannot show the confirmation form. Use Claude Code in a terminal. To carry on a paused print straight away, use the printer\'s screen.', true);
+        return this.askOnPage(ctx, digest, message, tick, before);
       }
       before?.();
       if (this.waiting.size >= MAX_WAITING) this.waiting.delete(this.waiting.values().next().value!);
@@ -66,5 +84,41 @@ export class Confirmations {
     }
     if (asked.digest !== digest) return say('Nothing was sent: the printer or the file changed after the question was asked. Check the status, then ask again.', true);
     return null;
+  }
+
+  /** Waits for the page this call opened. Calling the tool off takes the question away. */
+  async answered(ctx: ServerContext): Promise<void> {
+    const call = this.calls.get(ctx);
+    if (!call) return;
+    await this.pages.wait(call.token, this.pageWaitMs, ctx.mcpReq.signal);
+    if (ctx.mcpReq.signal.aborted) this.close(call);
+  }
+
+  private close({ digest, token }: { digest: string; token: string }): void {
+    this.pages.drop(token);
+    if (this.pageFor.get(digest) === token) this.pageFor.delete(digest);
+  }
+
+  private async askOnPage(ctx: ServerContext, digest: string, message: string, tick: string, before?: () => void): Promise<CallToolResult | null> {
+    const call = this.calls.get(ctx);
+    if (!call) {
+      let token = this.pageFor.get(digest);
+      const answer = token === undefined ? undefined : this.pages.answer(token);
+      if (token === undefined || answer === undefined) {
+        before?.();
+        token = await this.pages.ask(message, tick);
+        this.pageFor.set(digest, token);
+      } else if (answer === null) await this.pages.show(token);
+      this.calls.set(ctx, { digest, token });
+      return ASKED_ON_PAGE;
+    }
+    const answer = this.pages.answer(call.token);
+    if (answer === null && call.digest === digest) {
+      return say('Nothing has been sent yet. A page asking the person to approve this is open in the browser on the computer that runs this program. Ask them to answer it there, then call this tool again with exactly the same details. Never open or answer that page yourself.');
+    }
+    this.close(call);
+    if (answer === undefined) return say('Nothing was sent. That question is no longer open.', true);
+    if (call.digest !== digest) return say('Nothing was sent: the printer or the file changed after the question was asked. Check the status, then ask again.', true);
+    return answer === 'yes' ? null : say('Nothing was sent: the person did not approve it. Do not ask again unless they want to.');
   }
 }

@@ -15,9 +15,11 @@ The [bridge](Bridge-reference.md) is not part of this. It still only reads your 
 | Look up stock, loaded spools or the queue in Wrkbench | Straight away. It can never change them |
 | Pause a print, turn heaters off when nothing is printing, change the light or the print speed | Straight away |
 | Copy a sliced file to the printer | Straight away. Nothing starts |
-| **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form and must tick the box first** |
+| **Start or resume a print, cancel one, or heat the nozzle or bed** | **You are shown a form, in Claude or in your browser, and must tick the box first** |
 
 None of the tools this program gives Claude can fill in that form. It is not a lock on the printer, though: see [What the form does not protect against](#what-the-form-does-not-protect-against). An answer counts once, for ten minutes, and only if the printer and the file are still as they were when you were asked. The printer is checked once more after the file is copied. If anything you approved has changed, such as a spool, nothing starts.
+
+**If the app you are using cannot show the form,** the same question opens as a page in your browser, on the computer that runs this program. Read it, tick the box and press **Approve**, or press **Do not do it**. If Claude has stopped waiting by then, tell it that you have answered. Nothing is sent until you approve, and the page stops working after ten minutes. Claude is not given the page's address.
 
 **Turning the nozzle off** turns off both nozzles on a printer with two. Claude then tells you what the printer reports for each one. If one is not reported as off, treat it as hot and use the printer's screen. A nozzle or bed that was hot takes a while to cool.
 
@@ -27,7 +29,7 @@ It cannot see whether the plate is empty, so look before you tick the box.
 
 **To call off a start you have approved,** cancel it in Claude, or ask Claude to stop or pause, while the file is still being copied. Nothing is started, and you are not asked to confirm. Once the copy is finished the start has been sent: use the stop button on the printer's screen, or ask Claude to cancel the print.
 
-**Starting a print works on the H2D and X2D only for now,** and neither has been tried yet. Stay beside the printer, and use a small print first. On any other model, including the H2D Pro, nothing is copied or started. The other things in the table are not limited to those two.
+**Starting a print works on the H2D and X2D only for now,** and only the X2D has been tried so far, with one small print. Stay beside the printer, and use a small print first. On any other model, including the H2D Pro, nothing is copied or started. The other things in the table are not limited to those two.
 
 ## Checking a print before it starts
 
@@ -79,7 +81,8 @@ You can turn both off again to go back.
 The form covers what Claude does through this program. It does not cover everything else Claude, or any other program, can do on your computer. If Claude can run commands as you, as it can in Claude Code, those commands could in principle:
 
 - read the settings file, which holds the printer's access code, and talk to the printer directly;
-- start the printer control program themselves and answer the form.
+- start the printer control program themselves and answer the form;
+- find the approval page and answer it, if Claude can control your browser or your screen.
 
 To lower that risk:
 
@@ -95,7 +98,7 @@ On a Mac or Linux, the program keeps the settings file closed to other accounts 
 You need:
 
 - a computer on the same network as the printer, with Node.js 22.12 or newer and a copy of the repository;
-- Claude Code in a terminal on that computer. The **Claude desktop app** can be used as well, but when we tried it a chat there could not show the form. It can check a printer and pause a print, but starting, resuming, cancelling and heating are refused;
+- Claude Code in a terminal, or a chat in the **Claude desktop app**, on that computer. When we tried a chat in the desktop app it could not show the form, so you approve in your browser instead;
 - the printer's address, serial number and access code (see [Connecting printers](Connecting-printers.md#before-you-start));
 - files already sliced in Bambu Studio and saved with **Export plate sliced file**.
 
@@ -153,7 +156,7 @@ claude mcp add wrkbench-pretend -- node /full/path/to/printer-mcp/dist/cli.cjs -
 
 | What you see | Likely cause and what to do |
 | --- | --- |
-| "this app cannot show the confirmation form" | Use Claude Code in a terminal. If a print is paused, resume it on the printer's screen |
+| "A page asking the person to approve this is open" | Look for the page in the browser on the computer that runs this program, answer it, then tell Claude. If you closed it, ask Claude again and it opens once more |
 | "it is not known whether it worked" | The printer did not answer. Look at it before trying again. If it never answers, check **LAN Only Mode** and **Developer Mode** are both on |
 | "Could not reach" the printer | It is off, its address changed, or it is on another network |
 | "A different device answers at this address than before" | The address now belongs to something else, or the printer was reset. If you are sure it is your printer, delete `certificates.json` beside the settings file |
