@@ -212,6 +212,8 @@ export class Camera {
       throw feed.over;
     }
     this.feed = feed;
+    // Counted from now: connecting can outlast the time allowed when it was asked for, and a feed must always have an end.
+    this.keepOpen();
   }
 
   /** What a feed calls as things happen. */

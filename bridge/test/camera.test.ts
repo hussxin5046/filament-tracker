@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { Duplex } from 'node:stream';
 import path from 'node:path';
 import tls from 'node:tls';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { simFleet } from '@filament-tracker/protocol/fixtures';
 import { Bridge } from '../src/bridge';
 import { Camera, JpegSplitter, PictureSplitter, pictureSignIn } from '../src/camera';
@@ -301,6 +301,29 @@ describe('a camera that sends video (X1, P2S, H2, X2)', () => {
     expect(reader.inUse).toBe(true);
     await first;
     expect(reader.inUse).toBe(true);
+  });
+
+  it('CAM-03: a camera that is slow to connect is still let go when nobody looks any more', async () => {
+    vi.useFakeTimers();
+    try {
+      const reader = new Camera({ host: '192.168.50.11', accessCode: CODE, accept: () => true });
+      const stop = vi.fn();
+      let connected = (_feed: object) => {};
+      const inside = reader as unknown as { openVideo(): Promise<object>; listener(feed: object): { got(pictures: Buffer[]): void } };
+      inside.openVideo = () => new Promise((resolve) => (connected = resolve));
+      const first = reader.picture();
+      await vi.advanceTimersByTimeAsync(30_000);
+      const feed = { over: null, stop };
+      connected(feed);
+      await vi.advanceTimersByTimeAsync(0);
+      inside.listener(feed).got([SIM_CAMERA[0]]);
+      await first;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(stop).toHaveBeenCalled();
+      reader.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so when ffmpeg is not installed', async () => {
