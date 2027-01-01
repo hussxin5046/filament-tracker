@@ -326,6 +326,14 @@ export interface Job {
   usages: JobUsage[];
   /** True while a connected printer is running it. */
   printing: boolean;
+  /** Whether it has been run as a print. */
+  printed: boolean;
+  /** When its print was approved, until the printer is seen starting it. */
+  approvedAt: string | null;
+  /** The sliced file to print. Key '' when none is chosen. */
+  fileKey: string;
+  fileName: string;
+  plate: number;
   /** Filament a print took from trays with no spool linked, so nothing left stock for it. */
   unlinked: UnlinkedFilament[];
   /** Set when the job came from an approved outside request. */

@@ -139,7 +139,7 @@ export function registerControlRoutes(router: Router): void {
     await noGuests(req.userId);
     const link = await prisma.printerLink.findFirst({ where: { id: param(req, 'id'), workspaceId: req.workspaceId }, select: { id: true, serial: true, machineId: true } });
     if (!link) throw notFound('Printer');
-    if (jobId && !(await prisma.job.count({ where: { id: jobId, workspaceId: req.workspaceId, machineId: link.machineId, status: { in: ['planned', 'in_progress'] }, runs: { none: {} } } }))) {
+    if (jobId && !(await prisma.job.count({ where: { id: jobId, workspaceId: req.workspaceId, OR: [{ machineId: link.machineId }, { machineId: null }], status: { in: ['planned', 'in_progress'] }, runs: { none: {} } } }))) {
       throw new HttpError(409, 'That job cannot be printed here: it is finished, has been printed already, or belongs to another machine.');
     }
     const passkeys = await passkeysOf(req.userId);
@@ -170,6 +170,7 @@ export function registerControlRoutes(router: Router): void {
     if (reply.result === 'refused') await undo();
     // A printer starts one print at a time, so an earlier start still waiting for its print came to nothing.
     else if (print && reply.result === 'accepted') await prisma.printStart.deleteMany({ where: { printerLinkId: linkId, runId: null, id: { not: id } } });
+    if (print?.jobId && reply.result !== 'refused') await prisma.job.updateMany({ where: { id: print.jobId, machineId: null }, data: { machineId: question.machineId } });
     const words = { accepted: '', refused: ', but it was not done', unknown: ', and it is not known whether it was done' };
     describeActivity(`Approved with a passkey: ${question.title}${words[reply.result]}`, { type: 'machine', id: question.machineId });
     res.json(reply);

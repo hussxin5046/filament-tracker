@@ -38,9 +38,9 @@ export function useWorkspace(): WorkspaceValue {
 }
 
 /** Read a workspace-scoped collection. Shares one cache entry per path across the app. */
-export function useWsQuery<T>(path: string) {
+export function useWsQuery<T>(path: string | null) {
   const { wsPath } = useWorkspace();
-  return useQuery<T>(wsPath(path));
+  return useQuery<T>(path === null ? null : wsPath(path));
 }
 
 const readStored = () => {

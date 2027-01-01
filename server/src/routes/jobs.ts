@@ -25,6 +25,10 @@ const jobInput = z.object({
   priority: z.number().int().min(-1).max(2).optional(),
   projectId: z.string().min(1).nullable().optional(),
   usages: z.array(usageInput).max(60).optional(),
+  /** The sliced file to print, as printer control lists it, or '' for none. */
+  fileKey: z.union([z.literal(''), z.string().regex(/^[0-9a-f]{16}$/)]).optional(),
+  fileName: z.string().max(300).optional(),
+  plate: z.number().int().min(1).max(99).optional(),
 });
 
 const JOB_LOCKED = 'Finished jobs are locked because stock and tool life were already updated from them';

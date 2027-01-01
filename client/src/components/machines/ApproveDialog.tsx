@@ -34,6 +34,8 @@ export interface Approval {
 
 interface ApproveDialogProps extends Approval {
   printerId: string;
+  /** The job a print is for. */
+  jobId?: string;
   /** What else to show with the question, such as choosing spools. */
   children?: (question: ControlQuestion) => ReactNode;
   onClose: () => void;
@@ -44,7 +46,7 @@ interface ApproveDialogProps extends Approval {
  * Asks for the person's passkey before something starts, stops, heats or moves filament. The question comes from
  * printer control, which has just looked at the printer, and it is also what checks the passkey.
  */
-export function ApproveDialog({ printerId, task, yes, no, danger, children, onClose, onDone }: ApproveDialogProps) {
+export function ApproveDialog({ printerId, jobId, task, yes, no, danger, children, onClose, onDone }: ApproveDialogProps) {
   const { wsPath } = useWorkspace();
   const navigate = useNavigate();
   const toast = useToast();
@@ -60,7 +62,7 @@ export function ApproveDialog({ printerId, task, yes, no, danger, children, onCl
       setBusy(true);
       setProblem('');
       try {
-        const answer = await api.put<Asked>(`${path}/ask`, { task: JSON.parse(wanted) });
+        const answer = await api.put<Asked>(`${path}/ask`, { task: JSON.parse(wanted), jobId });
         if (current()) setAsked(answer);
       } catch (error) {
         if (!current()) return;
@@ -70,7 +72,7 @@ export function ApproveDialog({ printerId, task, yes, no, danger, children, onCl
       }
       if (current()) setBusy(false);
     },
-    [path, wanted],
+    [path, wanted, jobId],
   );
   useEffect(() => {
     let current = true;

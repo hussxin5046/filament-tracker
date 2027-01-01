@@ -94,6 +94,9 @@ export const controlApproval = z.discriminatedUnion('action', [
 ]);
 export type ControlApproval = z.output<typeof controlApproval>;
 
+/** What a print uses, and the tray for each filament. */
+const printFilaments = z.array(z.object({ id: z.number().int(), material: z.string().max(80).nullable(), colour: z.string().max(9).nullable(), grams: z.number(), slot: z.string().max(5).nullable() })).max(64);
+
 export const controlQuestion = z.object({
   title: z.string().max(200),
   /** For a print: the name the printer will show for it. */
@@ -104,7 +107,7 @@ export const controlQuestion = z.object({
   /** Reasons it cannot be done as asked. With any, there is nothing to approve. */
   problems: z.array(z.string().max(400)).max(60),
   /** For a print: where each filament comes from, and what else is loaded. */
-  filaments: z.array(z.object({ id: z.number().int(), material: z.string().max(80).nullable(), colour: z.string().max(9).nullable(), grams: z.number(), slot: z.string().max(5).nullable() })).max(64).default([]),
+  filaments: printFilaments.default([]),
   trays: z.array(z.object({ slot: z.string().max(5), label: z.string().max(60), material: z.string().max(80).nullable(), colour: z.string().max(9).nullable() })).max(64).default([]),
 });
 export type ControlQuestion = z.input<typeof controlQuestion>;
@@ -124,8 +127,12 @@ export const controlStart = z.object({
   serial, start: z.object({ title: z.string().max(200), going: z.boolean(), message: z.string().max(500) }).nullable(),
   /** The approval that came to nothing. Only when it is certain that the printer was not started. */
   notStarted: z.uuid().optional(),
+  /** A print approved elsewhere, such as through Claude, so that Wrkbench can charge what it uses too. */
+  print: z.object({ id: z.uuid(), filaments: printFilaments }).optional(),
 });
 export type ControlStart = z.output<typeof controlStart>;
+/** What goes with a start besides how it is getting on. */
+export type StartDetails = Pick<ControlStart, 'notStarted' | 'print'>;
 
 export const controlPairResponse = z.object({ token: z.string(), workspaceName: z.string() });
 

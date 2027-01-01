@@ -5,7 +5,7 @@ import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import {
   CAN_ADJUST, CAN_APPROVE, CONTROL_NAMESPACE, controlApproval, controlFileRequest, controlPairResponse, controlRequest,
-  type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlStart, type ControlToServerEvents, type FileReply, type ServerToControlEvents,
+  type ApprovalReply, type ControlApproval, type ControlFileRequest, type ControlReply, type ControlRequest, type ControlStart, type StartDetails, type ControlToServerEvents, type FileReply, type ServerToControlEvents,
 } from '@filament-tracker/protocol';
 import { checkServer } from '../../bridge/src/config';
 import { VERSION, writePrivate } from './config';
@@ -83,10 +83,10 @@ export class WrkbenchLink {
   }
 
   /** Tells the app how an approved start is getting on. */
-  readonly onStart = (serial: string, start: ControlStart['start'], notStarted?: string): void => {
-    if (start || notStarted) this.starts.set(serial, { start, notStarted });
+  readonly onStart = (serial: string, start: ControlStart['start'], details: StartDetails = {}): void => {
+    if (start || details.notStarted) this.starts.set(serial, { start, ...details });
     else this.starts.delete(serial);
-    if (this.socket?.connected) this.socket.emit('control.start', { serial, start, notStarted });
+    if (this.socket?.connected) this.socket.emit('control.start', { serial, start, ...details });
     if (start && !start.going) setTimeout(() => this.starts.get(serial)?.start === start && this.onStart(serial, null), FAILED_MS).unref();
   };
 

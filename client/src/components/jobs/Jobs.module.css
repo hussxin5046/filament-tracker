@@ -329,3 +329,25 @@
 .projectJobName:hover {
   text-decoration-color: currentColor;
 }
+
+/* The sliced file a job is printed from. */
+.file {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.fileBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fileActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

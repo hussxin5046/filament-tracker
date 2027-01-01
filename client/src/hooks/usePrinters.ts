@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react';
 import { useWsQuery } from '@/context/WorkspaceContext';
 import { printerStates, replacePrinterStates, watchPrinterStates } from '@/lib/printerStore';
-import type { PrinterFeeder, PrinterState, SubUnit } from '@/lib/types';
+import type { Machine, PrinterFeeder, PrinterState, SubUnit } from '@/lib/types';
 
 /** Every connected printer in this workspace, by machine id. Re-renders as reports arrive over the socket. */
 export function usePrinterStates(): Map<string, PrinterState> {
@@ -26,4 +26,14 @@ export function feederFor(subUnit: SubUnit, state: PrinterState | undefined): Pr
   // A printer that went quiet still has its last report: what was feeding then is not news about now.
   if (!feeder || state.connection === 'live') return feeder;
   return { ...feeder, trays: feeder.trays.map((tray) => ({ ...tray, active: false })) };
+}
+
+/** Every printer that could take a start now. Printer control itself says whether a file suits it. */
+export function usePrintReady(): Array<{ machineId: string; name: string; state: PrinterState }> {
+  const states = usePrinterStates();
+  const { data: machines } = useWsQuery<Machine[]>('/machines');
+  return (machines ?? []).flatMap(({ id, name }) => {
+    const state = states.get(id);
+    return state?.canApprove && state.connection === 'live' ? [{ machineId: id, name, state }] : [];
+  });
 }
