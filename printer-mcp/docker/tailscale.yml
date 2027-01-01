@@ -1,0 +1,31 @@
+# Printer control, reached through Tailscale Funnel. Needs no domain of your own.
+# Start it:  docker compose -f tailscale.yml up -d --build
+name: wrkbench-printers
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: wrkbench-printers
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/funnel.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./funnel:/config:ro
+  control:
+    build:
+      context: ../..
+      dockerfile: printer-mcp/Dockerfile
+    image: wrkbench-printer-control
+    restart: unless-stopped
+    # Shares Tailscale's network, so nothing else on this computer or network can open it without HTTPS.
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    environment:
+      WRKBENCH_CONTROL_URL: ${WRKBENCH_CONTROL_URL}
+      WRKBENCH_CONTROL_PASSWORD: ${WRKBENCH_CONTROL_PASSWORD}
+    volumes:
+      - ./data:/data
+volumes:
+  tailscale:

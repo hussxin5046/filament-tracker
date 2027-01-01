@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PackageOpen, PackageSearch, Plus, QrCode, Search, SlidersHorizontal } from 'lucide-react';
 import { ItemBoard, type BoardGrouping } from '@/components/items/ItemBoard';
+import { AmountDialog } from '@/components/items/AmountLeft';
 import { ItemForm } from '@/components/items/ItemForm';
 import { ItemSheet } from '@/components/items/ItemSheet';
 import { LabelPrintDialog } from '@/components/labels/LabelPrintDialog';
@@ -18,11 +19,12 @@ import { useMachineFocus } from '@/context/FocusContext';
 import { useAction } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
-import { UNIT_PLACE, fits, flattenLocations, formatQuantity, isLow, isWorn, locationPath, locationScope as scopeOf, parseNumber, summarizeFields } from '@/lib/format';
+import { UNIT_PLACE, fits, flattenLocations, formatQuantity, isLow, isWorn, itemPlace, locationScope as scopeOf, parseNumber, shelfOf, summarizeFields } from '@/lib/format';
 import { api } from '@/lib/api';
 import { itemLabel } from '@/lib/labels';
 import { fromOpenSpool } from '@/lib/openspool';
 import { ITEM_KINDS } from '@/lib/reference';
+import { isSpoolType } from '@/lib/spoolMatch';
 import type { Item, SubUnit, UnknownTag } from '@/lib/types';
 import itemStyles from '@/components/items/Items.module.css';
 import styles from '@/pages/InventoryPage.module.css';
@@ -84,6 +86,8 @@ export function InventoryPage() {
   const [view, setView] = useState<View>(storedView);
   const [form, setForm] = useState<{ item?: Item; initial?: Partial<Item> } | null>(null);
   const [picking, setPicking] = useState(false);
+  /** One spool just added from the catalogue, to ask how much is on it. */
+  const [addedId, setAddedId] = useState<string | null>(null);
   // Phone-width "+" button: asks how to add, since the header buttons are hidden there.
   const [choosing, setChoosing] = useState(false);
   const [labelling, setLabelling] = useState(false);
@@ -100,6 +104,7 @@ export function InventoryPage() {
   const selectedId = params.get('item');
   // Links from elsewhere open an item even when it is outside the focus.
   const selected = allItems.find((i) => i.id === selectedId);
+  const added = allItems.find((i) => i.id === addedId);
   /** What a new item starts with: the category being browsed, and the machine in focus. */
   const preset = (): Partial<Item> => ({
     ...(typeId ? { itemTypeId: typeId } : {}),
@@ -144,7 +149,7 @@ export function InventoryPage() {
     const result = items.filter((item) => {
       if (typeId && item.itemTypeId !== typeId) return false;
       for (const flag of FLAGS) if (flags.has(flag.id) && !flag.test(item)) return false;
-      if (locationScope && (!item.locationId || !locationScope.has(item.locationId))) return false;
+      if (locationScope && !locationScope.has(shelfOf(item) ?? '')) return false;
       if (unitId && item.slot?.subUnit.id !== unitId) return false;
       if (supplierId && item.supplierId !== supplierId) return false;
       if (sizing) {
@@ -156,9 +161,8 @@ export function InventoryPage() {
         const haystack = [
           item.name, item.sku, item.notes, itemType?.name,
           ...Object.values(item.fields).map((v) => (v === null ? '' : String(v))),
-          locationPath(item.locationId, catalog.locations),
+          itemPlace(item, catalog),
           item.supplierId ? catalog.supplierById.get(item.supplierId)?.name : '',
-          item.slot?.subUnit.name,
         ]
           .join(' ')
           .toLowerCase();
@@ -380,7 +384,7 @@ export function InventoryPage() {
             const colourValue = colour ? item.fields[colour.key] : null;
             const low = isLow(item);
             const worn = isWorn(item);
-            const place = item.slot ? `${item.slot.subUnit.name} · slot ${item.slot.position}` : item.outSince ? 'On the move' : (catalog.locationById.get(item.locationId ?? '')?.name ?? '');
+            const place = itemPlace(item, catalog);
             const summary = [itemType ? summarizeFields(itemType.fields, item.fields) : '', place].filter(Boolean).join(' · ');
             return (
               <Row
@@ -491,7 +495,8 @@ export function InventoryPage() {
           onClose={() => setChoosing(false)}
         />
       )}
-      {picking && <ReferencePicker kinds={ITEM_KINDS} onClose={() => setPicking(false)} onAdded={() => setPicking(false)} />}
+      {picking && <ReferencePicker kinds={ITEM_KINDS} onClose={() => setPicking(false)} onAdded={(result) => { setPicking(false); setAddedId(result.itemIds.length === 1 ? result.itemIds[0] : null); }} />}
+      {added && isSpoolType(catalog.typeById.get(added.itemTypeId)) && <AmountDialog item={added} catalog={catalog} onClose={() => setAddedId(null)} />}
     </>
   );
 }

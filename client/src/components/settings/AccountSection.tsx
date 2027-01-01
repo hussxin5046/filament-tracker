@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogOut, Trash2 } from 'lucide-react';
+import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { PasskeysSection } from '@/components/settings/PasskeysSection';
 import { TwoStepSection } from '@/components/settings/TwoStepSection';
 import { Button } from '@/components/ui/Button';
@@ -92,6 +93,8 @@ export function AccountSection() {
       <Muted>
         Signed in as {user.name} ({user.email}).
       </Muted>
+
+      <NotificationsSection />
 
       <DailyReportPreference />
 

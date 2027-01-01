@@ -56,7 +56,7 @@ function HandheldFrame() {
     const data = contents.json ? parseScan(contents.json) : null;
     if (data?.kind === 'openspool') return void scanner.open({ ...data, tagId });
     if (contents.url) return scanner.dispatch(contents.url);
-    toast(`This tag is blank, or holds nothing Wrkbench reads. ${BAMBU_TAG_NOTE}`, 'danger');
+    toast(`This tag is blank, or holds nothing Wrkbench reads. ${BAMBU_TAG_NOTE}`, 'danger', { brief: true });
   };
   const latestTag = useRef(onTag);
   latestTag.current = onTag;
@@ -68,7 +68,7 @@ function HandheldFrame() {
       return;
     }
     try {
-      session.current = await listenForTags((contents) => latestTag.current(contents), (message) => toast(message, 'danger'));
+      session.current = await listenForTags((contents) => latestTag.current(contents), (message) => toast(message, 'danger', { brief: true }));
       setNfc(true);
       toast('Ready for NFC tags: hold one to the back of the device.');
     } catch (error) {
@@ -133,7 +133,7 @@ function HandheldFrame() {
     else if (found.kind === 'several') {
       navigate(`/handheld?q=${encodeURIComponent(found.text)}`);
       toast(`${found.items.length} items have this code. Pick the one in your hand.`);
-    } else toast(found.message, 'danger');
+    } else toast(found.message, 'danger', { brief: true });
   });
 
   return (

@@ -62,7 +62,11 @@ export function JobForm({ catalog, items, projects, job, defaultMachineId, onClo
   };
   const patchLine = (itemId: string, patch: Partial<Line>) => setLines((current) => current.map((l) => (l.itemId === itemId ? { ...l, ...patch } : l)));
 
-  const material = lines.reduce((sum, l) => sum + (parseNumber(l.quantity) ?? 0) * (itemById.get(l.itemId)?.unitCost ?? 0), 0);
+  const priceOf = (item: Item | undefined) => {
+    const isFilament = item?.fields.material && catalog.unitById.get(item.unitId ?? '')?.symbol === 'g';
+    return item?.unitCost || (isFilament ? (workspace?.filamentPrice ?? 0) / 1000 : 0);
+  };
+  const material = lines.reduce((sum, l) => sum + (parseNumber(l.quantity) ?? 0) * priceOf(itemById.get(l.itemId)), 0);
   const tooling = lines.reduce((sum, l) => {
     const item = itemById.get(l.itemId);
     const used = parseNumber(l.hours) ?? 0;

@@ -8,9 +8,15 @@ const optionalText = z
   .optional()
   .transform((value) => value || undefined);
 
+/** The value .env.example ships with. It is public, so anyone could sign themselves in to a server that uses it. */
+const EXAMPLE_JWT_SECRET = 'change-me-to-a-long-random-string';
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+  JWT_SECRET: z
+    .string()
+    .min(32, 'JWT_SECRET must be at least 32 characters')
+    .refine((value) => value.trim() !== EXAMPLE_JWT_SECRET, 'JWT_SECRET is still the example value: replace it with a long random string of your own'),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   // How many proxies sit in front of the app (1 on most hosts, 0 when it is reached directly).
@@ -32,7 +38,7 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Wrkbench <no-reply@localhost>'),
-  // Whether a new account must open a link sent to its address before it can be added to someone else's workspace.
+  // Whether a new account must open a link sent to its address before it can join someone else's workspace.
   // "auto" asks for it when email can actually be sent (RESEND_API_KEY or SMTP_URL), and not otherwise.
   EMAIL_CONFIRMATION: z.enum(['auto', 'on', 'off']).default('auto'),
   // Whether a new password is looked up among passwords known from data leaks (the Have I Been Pwned range

@@ -128,7 +128,7 @@ export function ScannerProvider({ children }: { children: ReactNode }) {
   /** With no dialog asking for scans: open what was scanned, unless that would happen behind an open dialog. */
   const byDefault = (raw: string) => {
     const dialogs = openModalCount() - (unknown === null ? 0 : 1);
-    if (dialogs > 0) toast('Close this first, then scan again.', 'danger');
+    if (dialogs > 0) toast('Close this first, then scan again.', 'danger', { brief: true });
     else openRaw(raw);
   };
 

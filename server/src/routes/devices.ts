@@ -504,7 +504,7 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
   }
   if (device.canWrite && device.locationId) {
     const place = tree.byId.get(device.locationId)?.name ?? 'this location';
-    const keptHere = item.locationId !== null && tree.subtree(device.locationId).includes(item.locationId);
+    const keptHere = !item.slot && item.locationId !== null && tree.subtree(device.locationId).includes(item.locationId);
     if (keptHere && !item.outSince) {
       // Taking out a spool nobody asked for, while the display is lit for another, is allowed, and said.
       const lit = isSought(workspaceId, item.id) ? null : await findForDevice(prisma, device);
@@ -512,7 +512,7 @@ deviceRouter.post('/tag/:uid/tap', async (req, res) => {
       endFind(workspaceId, item.id);
       message = lit ? `Taken out. Not the one asked for: ${forDisplay(lit.name, 30)}` : 'Taken out: on the move';
     } else {
-      await prisma.item.update({ where: { id: item.id }, data: { locationId: device.locationId, outSince: null } });
+      await moveItems(prisma, workspaceId, [item.id], device.locationId);
       await logChange(device, 'item.move', `Put ${item.name} away in ${place}`, item.id);
       message = `Put away in ${forDisplay(place, 40)}`;
     }
@@ -547,7 +547,7 @@ deviceRouter.get('/untagged', async (_req, res) => {
   }
   const tree = await locationTree(prisma, device.workspaceId);
   const items = await prisma.item.findMany({
-    where: { workspaceId: device.workspaceId, archived: false, tagId: null, locationId: { in: tree.subtree(device.locationId) } },
+    where: { workspaceId: device.workspaceId, archived: false, tagId: null, slot: null, locationId: { in: tree.subtree(device.locationId) } },
     select: itemSelect,
     orderBy: { name: 'asc' },
     take: MAX_ROWS,

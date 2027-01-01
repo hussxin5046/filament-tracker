@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, UserPlus } from 'lucide-react';
+import { Trash2, UserPlus, X } from 'lucide-react';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Badge, ErrorNote, Loading, Muted, SectionTitle } from '@/components/ui/Display';
 import { SelectField, TextField } from '@/components/ui/Form';
@@ -8,8 +8,10 @@ import { Select } from '@/components/ui/Select';
 import { useAction } from '@/components/ui/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
+import { useQuery } from '@/lib/store';
 import { api } from '@/lib/api';
-import type { Member, Role } from '@/lib/types';
+import { formatDate } from '@/lib/format';
+import type { Invitation, Member, Role } from '@/lib/types';
 import styles from '@/components/settings/Settings.module.css';
 
 const ROLE_HELP: Record<Role, string> = {
@@ -23,6 +25,7 @@ export function MembersSection() {
   const { user } = useAuth();
   const { isOwner, wsPath } = useWorkspace();
   const { data: members, error } = useWsQuery<Member[]>('/members');
+  const { data: invitations } = useQuery<Invitation[]>(isOwner ? wsPath('/invitations') : null);
   const { run, busy } = useAction();
   const confirm = useConfirm();
   const [email, setEmail] = useState('');
@@ -32,7 +35,7 @@ export function MembersSection() {
   if (!members) return <Loading />;
 
   const invite = async () => {
-    if (await run(() => api.post(wsPath('/members')!, { email: email.trim(), role }), 'Member added')) setEmail('');
+    if (await run(() => api.post(wsPath('/invitations')!, { email: email.trim(), role }), 'Invitation sent')) setEmail('');
   };
   const remove = async (member: Member) => {
     const ok = await confirm({ title: 'Remove member?', message: `${member.name} will lose access to this workspace.`, confirmLabel: 'Remove', danger: true });
@@ -74,6 +77,29 @@ export function MembersSection() {
         ))}
       </ul>
 
+      {invitations && invitations.length > 0 && (
+        <>
+          <SectionTitle count={invitations.length}>Waiting for an answer</SectionTitle>
+          <ul className={styles.members}>
+            {invitations.map((invitation) => (
+              <li key={invitation.id} className={styles.member}>
+                <div className={styles.memberText}>
+                  <strong>{invitation.email}</strong>
+                  <Muted>Invited {formatDate(invitation.createdAt)}</Muted>
+                </div>
+                <Badge>{invitation.role}</Badge>
+                <IconButton
+                  icon={X}
+                  label={`Cancel the invitation to ${invitation.email}`}
+                  disabled={busy}
+                  onClick={() => run(() => api.delete(wsPath(`/invitations/${invitation.id}`)!), 'Invitation cancelled')}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <dl className={styles.roles}>
         {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
           <div key={r}>
@@ -83,7 +109,8 @@ export function MembersSection() {
         ))}
       </dl>
 
-      {isOwner && (
+      {isOwner && user?.isGuest && <Muted>Create an account to invite people. Guest sessions are temporary.</Muted>}
+      {isOwner && !user?.isGuest && (
         <form
           className={styles.invite}
           onSubmit={(event) => {
@@ -91,7 +118,7 @@ export function MembersSection() {
             void invite();
           }}
         >
-          <TextField label="Add someone by email" type="email" value={email} onChange={setEmail} placeholder="name@example.com" hint="They need to have created an account first." />
+          <TextField label="Invite someone by email" type="email" value={email} onChange={setEmail} placeholder="name@example.com" hint="They join when they accept. If they have no account yet, they create one with this email." />
           <SelectField label="Role" value={role} onChange={(value) => setRole(value as Role)}>
             <option value="operator">Operator</option>
             <option value="admin">Admin</option>
@@ -99,7 +126,7 @@ export function MembersSection() {
             <option value="owner">Owner</option>
           </SelectField>
           <Button type="submit" variant="primary" icon={UserPlus} disabled={busy || !email.trim()}>
-            Add
+            Invite
           </Button>
         </form>
       )}

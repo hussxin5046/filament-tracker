@@ -78,6 +78,7 @@ export async function locationTree(db: Db, workspaceId: string) {
 
 export const itemSelect = {
   id: true, name: true, quantity: true, capacity: true, minQuantity: true, fields: true, tagId: true, locationId: true, outSince: true,
+  slot: { select: { id: true } },
   unit: { select: { symbol: true, decimals: true } },
   supplier: { select: { name: true } },
   itemType: { select: { name: true, fields: { select: { key: true, label: true, fieldType: true } } } },
@@ -276,7 +277,7 @@ export async function buildOverview(
   let rows: DisplayRow[] = [];
   if (shown) {
     const items = await db.item.findMany({
-      where: { workspaceId: device.workspaceId, archived: false, locationId: { in: tree.subtree(shown.id) } },
+      where: { workspaceId: device.workspaceId, archived: false, slot: null, locationId: { in: tree.subtree(shown.id) } },
       select: itemSelect,
     });
     rows = items.map((item) => displayRow(item, shown.id, (id) => tree.byId.get(id)?.name ?? '')).sort(byAttention);

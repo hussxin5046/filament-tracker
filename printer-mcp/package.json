@@ -1,0 +1,39 @@
+{
+  "name": "wrkbench-printer-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Draft. Lets Claude prepare and start prints on Bambu Lab printers in LAN Only + Developer Mode, with a person confirming anything that starts, heats or cancels. Separate from the read-only bridge.",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "bin": {
+    "wrkbench-printer-mcp": "dist/cli.cjs"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/cli.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@filament-tracker/protocol": "1.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "basic-ftp": "^6.2.8",
+    "fflate": "^0.8.4",
+    "mqtt": "^5.18.1",
+    "socket.io-client": "^4.8.1",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "mqtt-packet": "^9.0.0",
+    "socket.io": "^4.8.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.1"
+  }
+}

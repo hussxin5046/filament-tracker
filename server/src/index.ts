@@ -3,6 +3,7 @@ import { createApp } from '@/app';
 import { prisma, useWriteAheadLog } from '@/db';
 import { env } from '@/env';
 import { attachBridgeGateway } from '@/integrations/bridgeGateway';
+import { attachControlGateway } from '@/integrations/controlGateway';
 import { flushRegistry, hydrateRegistry } from '@/integrations/registry';
 import { attachRealtime } from '@/realtime';
 import { scheduleBackups } from '@/services/backup';
@@ -21,6 +22,7 @@ const app = createApp();
 const server = createServer(app);
 const io = attachRealtime(server);
 attachBridgeGateway(io);
+attachControlGateway(io);
 server.listen(env.PORT, () => {
   console.log(`Wrkbench API listening on http://localhost:${env.PORT}`);
   scheduleGuestCleanup();

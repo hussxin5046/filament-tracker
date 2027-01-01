@@ -31,6 +31,7 @@ export interface SimFeeder {
   temp: number;
   /** Minutes of drying left, for feeders that can dry. */
   dryMinutes?: number;
+  drySetting?: { dry_filament: string; dry_temperature: number; dry_duration: number };
   trays: Array<SimSpool | null>;
 }
 
@@ -50,6 +51,10 @@ export interface SimPrinter {
   hms?: Array<{ attr: number; code: number }>;
   /** Global tray index feeding now; 255 for none. */
   trayNow?: number;
+  /** With two nozzles: the tray in each, as feeder * 256 + tray. */
+  loaded?: Array<number | undefined>;
+  /** The printer's own check, for one that has it. */
+  spaghetti?: 'off' | 'low' | 'medium' | 'high';
 }
 
 const NO_TAG = '0'.repeat(16);
@@ -91,6 +96,12 @@ export function simDocument(printer: SimPrinter): Doc {
     bed_temper: printer.state === 'RUNNING' ? 60 : 24,
     bed_target_temper: printer.state === 'RUNNING' ? 60 : 0,
     chamber_temper: 31,
+    spd_lvl: 2,
+    lights_report: [{ node: 'chamber_light', mode: 'on' }],
+    home_flag: 7,
+    cooling_fan_speed: printer.state === 'RUNNING' ? '15' : '0',
+    big_fan1_speed: '0',
+    big_fan2_speed: '0',
     wifi_signal: '-48dBm',
     print_error: 0,
     hms: printer.hms ?? [],
@@ -101,6 +112,12 @@ export function simDocument(printer: SimPrinter): Doc {
         ...(feeder.humidityPercent !== undefined ? { humidity_raw: String(feeder.humidityPercent) } : {}),
         temp: feeder.temp.toFixed(1),
         ...(feeder.dryMinutes !== undefined ? { dry_time: feeder.dryMinutes } : {}),
+        // The kind of unit, and "not known" for the nozzle it feeds.
+        info: `f0${{ ams: 1, ams_f1: 2, n3f: 3, n3s: 4 }[feeder.module]}`,
+        ...(feeder.module === 'n3f' || feeder.module === 'n3s' ? {
+          dry_setting: feeder.dryMinutes ? (feeder.drySetting ?? { dry_filament: '', dry_temperature: -1, dry_duration: -1 }) : { dry_filament: '', dry_temperature: -1, dry_duration: -1 },
+          dry_sf_reason: [],
+        } : {}),
         tray: feeder.trays.map((spool, index) => simTray(index, spool)),
       })),
       ams_exist_bits: printer.feeders.reduce((bits, feeder) => bits | (feeder.id < 32 ? 1 << feeder.id : 0), 0).toString(16),
@@ -109,11 +126,15 @@ export function simDocument(printer: SimPrinter): Doc {
       version: 4,
     },
   };
+  if (printer.spaghetti) {
+    print.fun = (1n << 42n).toString(16);
+    print.xcam = { cfg: printer.spaghetti === 'off' ? 0 : 128 | (['low', 'medium', 'high'].indexOf(printer.spaghetti) << 8) };
+  }
   if (dual) {
     print.device = {
       extruder: {
         state: printer.nozzles.length,
-        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: 0xffff })),
+        info: printer.nozzles.map((_nozzle, index) => ({ id: index, temp: printer.state === 'RUNNING' ? (220 << 16) | 219 : 26, snow: printer.loaded?.[index] ?? 0xffff, info: printer.loaded?.[index] === undefined ? 0 : 2 })),
       },
       nozzle: { info: printer.nozzles.map((nozzle, index) => ({ id: index, diameter: nozzle.diameter, type: nozzle.type })) },
     };
@@ -173,7 +194,7 @@ export function simFleet(): SimPrinter[] {
       ] }],
       external: [null],
       state: 'FAILED',
-      hms: [{ attr: 0x07008011, code: 0x00020002 }],
+      hms: [{ attr: 0x07002000, code: 0x00020002 }],
     },
     {
       serial: '09400A000000004', modelCode: 'O1D', productName: 'H2D', name: 'H2D Sim', firmware: '01.02.00.00',
@@ -186,6 +207,7 @@ export function simFleet(): SimPrinter[] {
       ],
       external: [null, { type: 'PLA', color: 'ff7f00' }],
       state: 'FINISH',
+      spaghetti: 'medium',
       job: { name: 'enclosure_lid', percent: 100, remainingMinutes: 0, layer: 240, totalLayers: 240 },
     },
   ];

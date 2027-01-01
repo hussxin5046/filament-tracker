@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import { Server } from 'socket.io';
 import { env } from '@/env';
 import { getRole, userForSession } from '@/auth';
+import { changesNothing } from '@/http';
 
 let io: Server | null = null;
 
@@ -25,8 +26,10 @@ export function attachRealtime(server: HttpServer): Server {
   io.on('connection', (socket) => {
     socket.on('workspace:join', async (workspaceId: unknown) => {
       if (typeof workspaceId !== 'string') return;
+      // Checked again here: a sign-in can be ended while its connection is still being made.
+      if (!(await userForSession(String(socket.handshake.auth?.token ?? '')))) return;
       const role = await getRole(socket.data.userId, workspaceId);
-      if (!role) return;
+      if (!role || socket.data.ended) return;
       for (const joined of socket.rooms) {
         if (joined.startsWith('workspace:')) {
           socket.leave(joined);
@@ -65,6 +68,37 @@ export function notifyWorkspaceSoon(workspaceId: string): void {
   );
 }
 
+/**
+ * Someone stopped being a member: their open browsers hear no more about this workspace. They are told once that
+ * something changed, so their screen reloads and finds the workspace gone.
+ */
+export function stopWatching(workspaceId: string, userId: string): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId !== userId || !socket.rooms.has(room(workspaceId))) continue;
+    socket.leave(room(workspaceId));
+    socket.emit('workspace:changed', { by: null, at: Date.now() });
+    watchersChanged(workspaceId);
+  }
+}
+
+/**
+ * Someone's sign-ins were ended: every connection made with one of them stops hearing anything now, and is closed.
+ * The connection itself is closed, rather than the socket told to go, so that the browser tries again by itself:
+ * the device that carries on gets back in with its new token, and the others are refused.
+ */
+export function endConnections(userId: string): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId !== userId) continue;
+    socket.data.ended = true;
+    for (const joined of [...socket.rooms]) {
+      if (!joined.startsWith('workspace:')) continue;
+      socket.leave(joined);
+      watchersChanged(joined.slice('workspace:'.length));
+    }
+    socket.conn.close();
+  }
+}
+
 /** Send one named event to everyone looking at a workspace, without making them reload anything. */
 export function emitToWorkspace(workspaceId: string, event: string, payload: unknown): void {
   io?.to(room(workspaceId)).emit(event, payload);
@@ -85,8 +119,7 @@ export function onWatchersChanged(listener: (workspaceId: string) => void): void
 
 /** Tell everyone looking at a workspace that its data changed, after any successful write. */
 export const broadcastChanges: RequestHandler = (req, res, next) => {
-  // A question to the assistant is a POST but changes nothing, so nobody needs to reload.
-  if (req.method !== 'GET' && !req.path.startsWith('/ai/')) {
+  if (req.method !== 'GET' && !changesNothing(req.path)) {
     res.on('finish', () => {
       if (res.statusCode < 400) {
         io?.to(room(req.workspaceId)).emit('workspace:changed', { by: req.userId, at: Date.now() });

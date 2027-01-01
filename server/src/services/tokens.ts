@@ -8,6 +8,9 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 /** The long-lived token a bridge signs in with. */
 export const newBridgeToken = (): string => `wbb_${randomBytes(32).toString('base64url')}`;
 
+/** The long-lived token the printer control service signs in with. */
+export const newControlToken = (): string => `wbc_${randomBytes(32).toString('base64url')}`;
+
 /** The long-lived token a location display signs in with. Its own prefix, so neither kind passes for the other. */
 export const newDeviceToken = (): string => `wbd_${randomBytes(32).toString('base64url')}`;
 

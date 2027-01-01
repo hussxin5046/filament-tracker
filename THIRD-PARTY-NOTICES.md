@@ -15,7 +15,10 @@ Wrkbench depends on open-source packages. Licence summary from `package-lock.jso
 
 To regenerate a full list: `npx license-checker --production --summary`.
 
-The bridge (`bridge/`) adds `mqtt` (MQTT.js, MIT) and `socket.io-client` (MIT).
+The bridge (`bridge/`) adds `mqtt` (MQTT.js, MIT) and `socket.io-client` (MIT). Its container image also includes FFmpeg (GPL, from Debian), run as a separate program to read video from some printers' cameras.
+
+The printer control program (`printer-mcp/`) adds the Model Context Protocol SDK (`@modelcontextprotocol/server`, Apache-2.0),
+`basic-ftp` (MIT) and `mqtt` (MIT).
 
 Passkeys are checked with SimpleWebAuthn (`@simplewebauthn/server` and `@simplewebauthn/browser`, MIT, Matthew Miller).
 

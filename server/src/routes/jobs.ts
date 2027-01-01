@@ -1,8 +1,9 @@
+import { Prisma } from '@prisma/client';
 import type { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
-import { addUsageToFinishedJob, cancelJob, endOfQueue, finishJob, isOpen, jobInclude, presentJob, startJob } from '@/services/jobs';
+import { addUsageToFinishedJob, cancelJob, endOfQueue, finishJob, isOpen, jobInclude, presentJob, priceFinishedJobs, startJob } from '@/services/jobs';
 import { assertInWorkspace } from '@/services/stock';
 
 const usageInput = z.object({
@@ -10,6 +11,9 @@ const usageInput = z.object({
   quantity: z.number().min(0).optional(),
   hours: z.number().min(0).optional(),
 });
+
+/** Material added to a finished job, and which of its print's unlinked filaments it was, if it was one. */
+const usedInput = usageInput.extend({ filament: z.object({ runId: z.string().min(1), id: z.number().int() }).optional() });
 
 const jobInput = z.object({
   name: z.string().trim().min(1, 'Give the job a name').max(160),
@@ -21,7 +25,13 @@ const jobInput = z.object({
   priority: z.number().int().min(-1).max(2).optional(),
   projectId: z.string().min(1).nullable().optional(),
   usages: z.array(usageInput).max(60).optional(),
+  /** The sliced file to print, as printer control lists it, or '' for none. */
+  fileKey: z.union([z.literal(''), z.string().regex(/^[0-9a-f]{16}$/)]).optional(),
+  fileName: z.string().max(300).optional(),
+  plate: z.number().int().min(1).max(99).optional(),
 });
+
+const JOB_LOCKED = 'Finished jobs are locked because stock and tool life were already updated from them';
 
 const finishInput = z.object({ outcome: z.enum(['completed', 'failed']).optional() });
 
@@ -64,24 +74,34 @@ export function registerJobRoutes(router: Router): void {
     res.status(201).json(presentJob(job));
   });
 
+  /** Admins only: adds the cost of material that had no price when these jobs finished. */
+  router.post('/jobs/prices', async (req, res) => {
+    res.json({ jobs: await priceFinishedJobs(req.workspaceId) });
+  });
+
   router.patch('/jobs/:id', async (req, res) => {
     const { usages, ...data } = parse(jobInput.partial(), req.body);
     const id = param(req, 'id');
     const existing = await prisma.job.findFirst({ where: { id, workspaceId: req.workspaceId } });
     if (!existing) throw notFound('Job');
     if (!isOpen(existing.status)) {
-      throw new HttpError(409, 'Finished jobs are locked because stock and tool life were already updated from them');
+      throw new HttpError(409, JOB_LOCKED);
     }
     const lines = usages ? mergeUsages(usages) : undefined;
     await assertInWorkspace(prisma, req.workspaceId, { machine: data.machineId, project: data.projectId, item: lines?.map((l) => l.itemId) });
     const job = await prisma.job.update({
-      where: { id },
+      // Only while it is still open: it can have finished since it was read above.
+      where: { id, status: { in: ['planned', 'in_progress'] } },
       data: {
         ...data,
         ...(data.machineId !== undefined && data.machineId !== existing.machineId ? { queuePosition: await endOfQueue(prisma, req.workspaceId, data.machineId) } : {}),
         ...(lines ? { usages: { deleteMany: {}, create: lines } } : {}),
       },
       include: jobInclude,
+    }).catch(async (error: unknown) => {
+      const nothingMatched = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+      if (nothingMatched && (await prisma.job.count({ where: { id } }))) throw new HttpError(409, JOB_LOCKED);
+      throw error;
     });
     res.json(presentJob(job));
   });
@@ -98,8 +118,8 @@ export function registerJobRoutes(router: Router): void {
 
   /** Material a finished job used that was not recorded. Takes it from stock now and adds its cost to the job. */
   router.post('/jobs/:id/usages', async (req, res) => {
-    const { itemId, quantity = 0, hours = 0 } = parse(usageInput, req.body);
-    res.status(201).json(presentJob(await addUsageToFinishedJob(req.workspaceId, param(req, 'id'), { itemId, quantity, hours }, req.userId)));
+    const { itemId, quantity = 0, hours = 0, filament } = parse(usedInput, req.body);
+    res.status(201).json(presentJob(await addUsageToFinishedJob(req.workspaceId, param(req, 'id'), { itemId, quantity, hours, filament }, req.userId)));
   });
 
   router.post('/jobs/:id/cancel', async (req, res) => {

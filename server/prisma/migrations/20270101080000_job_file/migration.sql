@@ -1,0 +1,8 @@
+-- AlterTable
+ALTER TABLE "Job" ADD COLUMN "fileKey" TEXT NOT NULL DEFAULT '';
+
+-- AlterTable
+ALTER TABLE "Job" ADD COLUMN "fileName" TEXT NOT NULL DEFAULT '';
+
+-- AlterTable
+ALTER TABLE "Job" ADD COLUMN "plate" INTEGER NOT NULL DEFAULT 1;

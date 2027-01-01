@@ -32,7 +32,19 @@ afterAll(async () => {
 });
 
 const register = (email: string, token = '') => app.call('POST', '/auth/register', token, { email, password: 'a good password', name: 'New Person', ageConfirmed: true });
-const addMember = (email: string) => app.call('POST', `/workspaces/${workspaceId}/members`, ownerToken, { email, role: 'operator' });
+/** Invites the address and lets its account accept. An account that has not confirmed its address is shown no invitation. */
+async function joinWorkspace(email: string): Promise<number | 'not shown'> {
+  expect((await app.call('POST', `/workspaces/${workspaceId}/invitations`, ownerToken, { email, role: 'operator' })).status).toBe(201);
+  const token = signToken(await prisma.user.findUniqueOrThrow({ where: { email } }));
+  const [invitation] = (await app.call('GET', '/invitations', token)).body as unknown as Array<{ id: string }>;
+  if (!invitation) {
+    // Nor does knowing its id help.
+    const { id } = await prisma.invitation.findFirstOrThrow({ where: { email } });
+    expect((await app.call('POST', `/invitations/${id}/accept`, token)).status).toBe(404);
+    return 'not shown';
+  }
+  return (await app.call('POST', `/invitations/${invitation.id}/accept`, token)).status;
+}
 /** The token in the newest email to this address with this subject. */
 function linkToken(to: string, subject: RegExp): string {
   const mail = [...printed].reverse().find((text) => text.includes(`To: ${to}`) && subject.test(text));
@@ -50,19 +62,17 @@ describe('confirming an email address', () => {
     expect(await prisma.user.findUnique({ where: { email: body.email } })).toBeNull();
   });
 
-  it('sends a link on registering, and the account cannot be added to a workspace until it is opened', async () => {
+  it('sends a link on registering, and the account cannot join another workspace until it is opened', async () => {
     const created = await register('newcomer@workshop.test');
     expect(created.status).toBe(201);
     expect((created.body?.user as { emailVerified: boolean }).emailVerified).toBe(false);
 
-    const refused = await addMember('newcomer@workshop.test');
-    expect(refused.status).toBe(409);
-    expect(refused.body?.error).toMatch(/has not confirmed its email address/);
+    expect(await joinWorkspace('newcomer@workshop.test')).toBe('not shown');
 
     const confirmed = await app.call('POST', '/auth/verify', '', { token: linkToken('newcomer@workshop.test', /Confirm your email/) });
     expect(confirmed).toEqual({ status: 200, body: { email: 'newcomer@workshop.test' } });
     expect(((await app.call('GET', '/auth/me', created.body?.token as string)).body?.user as { emailVerified: boolean }).emailVerified).toBe(true);
-    expect((await addMember('newcomer@workshop.test')).status).toBe(201);
+    expect(await joinWorkspace('newcomer@workshop.test')).toBe(200);
   });
 
   it('lets an unconfirmed account use its own workspaces', async () => {
@@ -111,7 +121,7 @@ describe('confirming an email address', () => {
     expect(user.emailVerifiedAt).toBeNull();
     expect((await app.call('POST', '/auth/reset', '', { token: signResetToken(user), password: 'another password' })).status).toBe(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).emailVerifiedAt).not.toBeNull();
-    expect((await addMember('forgetful@workshop.test')).status).toBe(201);
+    expect(await joinWorkspace('forgetful@workshop.test')).toBe(200);
   });
 
   it('asks a guest who registers to confirm too, and has nothing to send a guest', async () => {
@@ -130,7 +140,7 @@ describe('confirming an email address', () => {
     const created = await register('offline@workshop.test');
     expect((created.body?.user as { emailVerified: boolean }).emailVerified).toBe(true);
     expect(mailsTo('offline@workshop.test', /Confirm your email/)).toBe(0);
-    expect((await addMember('offline@workshop.test')).status).toBe(201);
+    expect(await joinWorkspace('offline@workshop.test')).toBe(200);
   });
 });
 

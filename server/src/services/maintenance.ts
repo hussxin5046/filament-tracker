@@ -1,6 +1,8 @@
 import type { Db } from '@/db';
 
 const DAY_MS = 86_400_000;
+/** The latest moment a JavaScript date can hold. */
+const LAST_DATE_MS = 8.64e15;
 
 export type DueStatus = 'ok' | 'soon' | 'overdue';
 
@@ -50,7 +52,8 @@ export function computeDue({ intervalDays, intervalHours, createdAt, machineHour
 
   if (intervalDays) {
     const base = lastLog?.performedAt ?? createdAt;
-    dueDate = new Date(base.getTime() + intervalDays * DAY_MS);
+    // An interval stored before there was a limit may reach past the last date there is.
+    dueDate = new Date(Math.min(base.getTime() + intervalDays * DAY_MS, LAST_DATE_MS));
     daysRemaining = (dueDate.getTime() - now.getTime()) / DAY_MS;
     progress = Math.max(progress, 1 - daysRemaining / intervalDays);
     const warnDays = Math.min(14, Math.max(1, intervalDays * 0.2));

@@ -1,0 +1,22 @@
+# Printer control, reached through Cloudflare Tunnel. Needs a domain that Cloudflare manages.
+# In the tunnel, point your address at  http://control:8930
+# Start it:  docker compose -f cloudflare.yml up -d --build
+name: wrkbench-printers
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+  control:
+    build:
+      context: ../..
+      dockerfile: printer-mcp/Dockerfile
+    image: wrkbench-printer-control
+    restart: unless-stopped
+    environment:
+      WRKBENCH_CONTROL_URL: ${WRKBENCH_CONTROL_URL}
+      WRKBENCH_CONTROL_PASSWORD: ${WRKBENCH_CONTROL_PASSWORD}
+    volumes:
+      - ./data:/data

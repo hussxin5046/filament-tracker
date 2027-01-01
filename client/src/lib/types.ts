@@ -32,6 +32,8 @@ export interface Workspace {
   currency: string;
   /** Profit wanted on a project, as a percentage of its price. Used to recommend a price. */
   targetMargin: number;
+  /** Price of a kilogram of filament, for spools with no price of their own. 0 when not set. */
+  filamentPrice: number;
   role: Role;
   counts?: { items: number; machines: number; members: number };
 }
@@ -42,6 +44,22 @@ export interface Member {
   userId: string;
   name: string;
   email: string;
+}
+
+/** Someone asked to join, as the workspace's owners see it. */
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+}
+
+/** The same, as the person invited sees it. */
+export interface InvitationToMe {
+  id: string;
+  role: Role;
+  workspace: string;
+  invitedBy: string | null;
 }
 
 export interface Unit {
@@ -114,6 +132,8 @@ export interface Item {
   tagId: string | null;
   /** When it was taken out at a location display's reader; set while the spool is "on the move". */
   outSince: string | null;
+  /** The slot it came out of ("AMS 1 slot 2") when it is on the move because it was unloaded, else "". */
+  outOf: string;
   compatibleMachineIds: string[];
   slot: { position: number; label: string; subUnit: { id: string; name: string; machineId: string | null } } | null;
   updatedAt: string;
@@ -244,13 +264,37 @@ export interface MaintenanceLog {
   parts: Array<{ id: string; quantity: number; item: { name: string } }>;
 }
 
+/** A part a service used more of than was in stock: only what was there was taken. */
+export interface ServiceShortfall {
+  itemId: string;
+  name: string;
+  requested: number;
+  taken: number;
+}
+
 export interface JobUsage {
   id: string;
   itemId: string;
   quantity: number;
   hours: number;
   cost: number;
+  /** Costed from the workspace's default filament price. */
+  estimated: boolean;
+  /** Left out of the job's cost because there was no price. */
+  unpriced: boolean;
+  /** A finished job's line that can be given a price now. */
+  canPrice: boolean;
   item: { id: string; name: string; unitCost: number; lifeHours: number | null; quantity: number; unitId: string | null; itemTypeId: string };
+}
+
+export interface UnlinkedFilament {
+  runId: string;
+  id: number;
+  material: string | null;
+  colour: string | null;
+  grams: number;
+  /** Whether it is known which tray it came from, so that linking the tray in time would count it. */
+  trayKnown: boolean;
 }
 
 export interface Job {
@@ -280,6 +324,18 @@ export interface Job {
   /** Why it failed, when a connected printer said. */
   failureReason: string;
   usages: JobUsage[];
+  /** True while a connected printer is running it. */
+  printing: boolean;
+  /** Whether it has been run as a print. */
+  printed: boolean;
+  /** When its print was approved, until the printer is seen starting it. */
+  approvedAt: string | null;
+  /** The sliced file to print. Key '' when none is chosen. */
+  fileKey: string;
+  fileName: string;
+  plate: number;
+  /** Filament a print took from trays with no spool linked, so nothing left stock for it. */
+  unlinked: UnlinkedFilament[];
   /** Set when the job came from an approved outside request. */
   request: { id: string; requesterName: string; requesterEmail: string; files: RequestFile[] } | null;
 }
@@ -539,6 +595,35 @@ export interface Pairing {
   source: string;
 }
 
+/** GET /printer-control: the program that may pause a print or switch a light, one per workspace. */
+export interface PrinterControlStatus {
+  paired: boolean;
+  online: boolean;
+  /** It can list and take sliced files. */
+  files: boolean;
+  version: string;
+  lastSeenAt: string | null;
+}
+
+/** A sliced file kept by the printer control program. */
+export interface SlicedFile {
+  key: string;
+  name: string;
+  bytes: number;
+  modified: string;
+  problem: string | null;
+  read: boolean;
+  picture: boolean;
+  plateCount: number;
+  plates: Array<{ index: number; printer: string; seconds: number | null; filaments: Array<{ material: string | null; colour: string | null; grams: number }> }>;
+}
+
+/** What became of a request to a printer. `unknown` must never be shown as success. */
+export interface ControlReply {
+  result: 'accepted' | 'refused' | 'unknown';
+  message: string;
+}
+
 export interface Bridge {
   id: string;
   name: string;
@@ -547,6 +632,8 @@ export interface Bridge {
   lastSeenAt: string | null;
   createdAt: string;
   online: boolean;
+  /** Started with its camera option. False while it is away, and from older servers. */
+  camera?: boolean;
   /** False until its set-up code has been used. */
   paired: boolean;
   pairingExpiresAt: string | null;
@@ -616,6 +703,7 @@ export interface PrinterLink {
   modelName: string;
   firmware: string;
   codeState: 'ok' | 'missing' | 'rejected';
+  cameraOn?: boolean;
   machine: { name: string };
   bridge: { name: string };
 }
@@ -630,6 +718,30 @@ export interface DiscoveredPrinter {
 
 export type PrinterConnection = 'live' | 'printer_unreachable' | 'bridge_offline' | 'needs_code' | 'never_seen';
 export type PrinterPhase = 'idle' | 'preparing' | 'printing' | 'paused' | 'finished' | 'failed' | 'unknown';
+
+export type PrinterSpeed = 'quiet' | 'standard' | 'sport' | 'ludicrous';
+export type PrinterHeater = 'nozzle' | 'left' | 'right' | 'bed' | 'chamber';
+
+/** What needs a passkey. Slots are the printer's own numbers: "1:0" is the second AMS, first slot. */
+export type ControlTask =
+  | { do: 'resume' | 'stop' }
+  | { do: 'heat'; heater: PrinterHeater; celsius: number }
+  | { do: 'load' | 'unload'; slot: string }
+  | { do: 'dry'; unit: number; celsius: number; hours: number }
+  | { do: 'print'; file: string; plate: number; slots: Record<string, string> };
+
+/** Printer control's own question before it does one of them. */
+export interface ControlQuestion {
+  title: string;
+  lines: string[];
+  checks: string[];
+  problems: string[];
+  filaments: Array<{ id: number; material: string | null; colour: string | null; grams: number; slot: string | null }>;
+  trays: Array<{ slot: string; label: string; material: string | null; colour: string | null }>;
+}
+
+export type SpaghettiLevel = 'off' | 'low' | 'medium' | 'high';
+export type PrinterFan = 'part' | 'aux' | 'aux2' | 'exhaust';
 
 export interface PrinterTemp {
   current: number | null;
@@ -651,6 +763,8 @@ export interface PrinterFeeder {
   humidityLevel: number | null;
   temperature: number | null;
   drying: { remainingMinutes: number | null; targetTemp?: number | null; filament?: string | null } | null;
+  /** Whether it can be told to dry from here, and why not now. */
+  dryer?: { kind: 'ams_2_pro' | 'ams_ht'; active: boolean; blocked: string | null } | null;
   trays: PrinterTray[];
 }
 
@@ -670,6 +784,34 @@ export interface PrinterState {
   endsAt: number | null;
   /** The print on the printer's screen, when the server holds the slicer's picture of it. Absent from older servers. */
   thumbnailRunId?: string | null;
+  /** Whether its camera is switched on for the workspace. Absent from older servers. */
+  camera?: boolean;
+  /** Whether printer control is connected and may command it. Absent from older servers. */
+  control?: boolean;
+  /** Whether that program is new enough to change what `adjust` shows. Absent from older servers. */
+  canAdjust?: boolean;
+  /** Whether it takes what a passkey approves: starting, stopping, heating and changing filament. */
+  canApprove?: boolean;
+  canDry?: boolean;
+  canWatch?: boolean;
+  /** A print on its way to the printer (`going`), or why one was not started. */
+  start?: { title: string; going: boolean; message: string } | null;
+  /** Null when the printer has told us nothing; missing on readings saved by older versions. */
+  adjust?: {
+    speed: PrinterSpeed | null;
+    /** Whether the light inside is on; null when the printer does not say. */
+    light: boolean | null;
+    /** `adjustable` is false while the printer runs that fan by itself. */
+    fans: Array<{ fan: PrinterFan; percent: number; adjustable: boolean }>;
+    /** The printer's own camera check for spaghetti; null or missing when it has none. */
+    spaghetti?: { level: SpaghettiLevel } | null;
+    /** What goes up and down. Null for a model that cannot be moved from here. */
+    vertical: 'bed' | 'nozzle' | null;
+    /** Which directions it knows its place in; it is not moved in the others. */
+    homed: { x: boolean; y: boolean; z: boolean };
+    /** The most each part may be set to, in °C. A null chamber cannot be set. Missing on readings saved by older versions. */
+    heats?: { nozzle: number; bed: number; chamber: number | null };
+  } | null;
   phase: PrinterPhase;
   rawState: string;
   print: { name: string | null; kind?: 'print' | 'laser'; progress: number | null; layer: number | null; totalLayers: number | null; remainingMinutes: number | null } | null;

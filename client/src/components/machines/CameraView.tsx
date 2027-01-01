@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Muted } from '@/components/ui/Display';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import { api } from '@/lib/api';
+import styles from '@/components/machines/Machines.module.css';
+
+/** The pause between one picture arriving and asking for the next. */
+const GAP_MS = 2000;
+/** One dropped picture is not worth a word; this many in a row are. */
+const TRIES = 3;
+
+/**
+ * What a printer's own camera sees, one new picture about every two seconds, for as long as this is on the page.
+ * Nothing is fetched while the page is out of sight, so a forgotten tab does not use up anyone's data.
+ */
+export function CameraView({ printerId }: { printerId: string }) {
+  const { wsPath } = useWorkspace();
+  const path = wsPath(`/printers/${printerId}/camera`);
+  const [picture, setPicture] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [late, setLate] = useState(false);
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    if (!path) return;
+    let gone = false;
+    let timer: number | undefined;
+    let url: string | null = null;
+    let failures = 0;
+    let asking = false;
+
+    const next = async () => {
+      if (gone || asking || document.hidden) return;
+      asking = true;
+      try {
+        const blob = await api.blob(path);
+        if (gone) return;
+        failures = 0;
+        const old = url;
+        url = URL.createObjectURL(blob);
+        setPicture(url);
+        setLate(false);
+        setProblem(null);
+        if (old) URL.revokeObjectURL(old);
+      } catch (cause) {
+        if (gone) return;
+        failures += 1;
+        setLate(true);
+        // With a picture on screen, a hiccup is given a chance to pass. Without one, say what is wrong at once.
+        if (!url || failures >= TRIES) {
+          setProblem((cause as Error).message);
+          return; // until Try again is pressed
+        }
+      } finally {
+        asking = false;
+      }
+      timer = window.setTimeout(next, GAP_MS);
+    };
+    const seen = () => {
+      if (document.hidden) return;
+      window.clearTimeout(timer);
+      void next();
+    };
+    document.addEventListener('visibilitychange', seen);
+    void next();
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', seen);
+      if (url) URL.revokeObjectURL(url);
+      setPicture(null);
+    };
+  }, [path, round]);
+
+  if (problem) {
+    return (
+      <div role="alert" className={styles.camera}>
+        <Muted>{problem}</Muted>
+        <Button
+          size="sm"
+          onClick={() => {
+            setProblem(null);
+            setRound(round + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.camera}>
+      {picture ? (
+        <>
+          <img className={styles.cameraPicture} src={picture} alt="What the printer's camera sees" />
+          <span className={styles.cameraNote}>{late ? 'Waiting for the next picture' : 'Live, every 2 seconds'}</span>
+        </>
+      ) : (
+        <p role="status">
+          <Muted>Connecting to the camera. This can take up to half a minute.</Muted>
+        </p>
+      )}
+    </div>
+  );
+}

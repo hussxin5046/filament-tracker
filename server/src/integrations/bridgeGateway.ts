@@ -1,6 +1,6 @@
 import type { Namespace, Server, Socket } from 'socket.io';
 import {
-  BRIDGE_NAMESPACE, JOB_IMAGE_ENTRY, MIN_PROTOCOL, bridgeHello, handshakeAuth, jobReadAck, printerReport, printerStatus,
+  BRIDGE_NAMESPACE, JOB_IMAGE_ENTRY, MIN_PROTOCOL, bridgeHello, cameraReadAck, handshakeAuth, jobReadAck, printerReport, printerStatus,
   type BridgeConfig, type BridgeToServerEvents, type ServerToBridgeEvents,
 } from '@filament-tracker/protocol';
 import { prisma, type Json } from '@/db';
@@ -182,6 +182,56 @@ export async function discoverPrinters(bridgeId: string) {
     if (cause instanceof HttpError) throw cause;
     throw new HttpError(504, TIMED_OUT);
   }
+}
+
+/** Whether the person running this bridge started it with the camera switched on. Only known while it is connected. */
+export const bridgeHasCamera = (bridgeId: string): boolean => sockets.get(bridgeId)?.data.capabilities?.includes('camera.images') ?? false;
+
+/** Everyone watching one printer shares one feed from the workshop: a picture this new is given to all of them. */
+const PICTURE_FRESH_MS = 1500;
+const pictures = new Map<string, { at: number; answer: Promise<Uint8Array> }>();
+
+function cameraFailure(code: string): string {
+  switch (code) {
+    case 'no_camera': return 'The printer\'s camera is not answering. On an X1, P2S, H2 or X2, switch on LAN Only Liveview on the printer\'s screen. On an A1, check that video is switched on in its camera settings.';
+    case 'auth_failed': return 'The printer\'s camera refused the access code. Check the code in Settings, Printers.';
+    case 'identity_changed': return 'A different device answers for this camera than before, so the bridge did not connect to it. If the printer was replaced or reset, enter its access code again in Settings, Printers.';
+    case 'no_ffmpeg': return 'This printer sends video, and the bridge needs ffmpeg to read it. Install ffmpeg on the bridge computer, or run the bridge with Docker, which includes it.';
+    case 'unsupported': return 'This printer\'s camera sends something Wrkbench cannot read yet.';
+    case 'busy': return 'The bridge is already reading as many cameras as it can. Close one, then try again.';
+    default: return 'No picture has come from the camera. Try again in a moment.';
+  }
+}
+
+/** The newest picture from a printer's camera. Held in memory for a moment so several viewers can share it, and never stored. */
+export function cameraPicture(bridgeId: string, printerId: string): Promise<Uint8Array> {
+  const held = pictures.get(printerId);
+  if (held && Date.now() - held.at < PICTURE_FRESH_MS) return held.answer;
+  const entry = { at: Number.POSITIVE_INFINITY, answer: askForPicture(bridgeId, printerId) };
+  pictures.set(printerId, entry);
+  const forget = () => {
+    if (pictures.get(printerId) === entry) pictures.delete(printerId);
+  };
+  entry.answer.then(() => {
+    entry.at = Date.now();
+    setTimeout(forget, PICTURE_FRESH_MS).unref();
+  }, forget);
+  return entry.answer;
+}
+
+async function askForPicture(bridgeId: string, printerId: string): Promise<Uint8Array> {
+  const socket = liveSocket(bridgeId);
+  if (!bridgeHasCamera(bridgeId)) throw new HttpError(409, 'The bridge was started without its camera option, so it sends no pictures. See "See the camera" in the guide to connecting printers.');
+  let reply;
+  try {
+    // Long enough for a camera that has to be connected first.
+    reply = cameraReadAck.safeParse(await socket.timeout(35_000).emitWithAck('camera.read', { printerId }));
+  } catch {
+    throw new HttpError(504, TIMED_OUT);
+  }
+  if (!reply.success) throw new HttpError(502, 'What the bridge sent is not a picture.');
+  if (!reply.data.ok) throw new HttpError(409, cameraFailure(reply.data.code));
+  return reply.data.image;
 }
 
 /** Send the bridge its list of printers. `codes` carries access codes a member has just typed, by printer id. */

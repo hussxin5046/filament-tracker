@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+.git
+.claude
+**/.env
+**/*.db
+printer-mcp/docker/data
+printer-mcp/docker/tailscale
+printer-mcp/test
+bridge/test
+client/src
+client/public
+docs

@@ -39,7 +39,7 @@ Any host that runs a Docker image with a persistent volume works: a VPS, a home 
 
 ## Option 2: Node.js without Docker
 
-You need Node.js 22.9 or newer.
+You need Node.js 22.12 or newer.
 
 ```bash
 npm ci
@@ -73,7 +73,7 @@ All settings are environment variables. The server checks them when it starts, a
 
 | Variable | What to set |
 | --- | --- |
-| `JWT_SECRET` | A long random string, at least 16 characters, used to sign people in. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
+| `JWT_SECRET` | A long random string, at least 32 characters, used to sign people in. The server does not start with a shorter one, or with the example value from `.env.example`. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Never reuse the one from your own computer. Changing it signs everyone out, and stops the authenticator codes of members who use [two-step sign-in](#two-step-sign-in) |
 | `DATABASE_URL` | Where the database file is, for example `file:/data/app.db`. The Docker image sets this |
 
 ### Your site's address
@@ -95,7 +95,7 @@ Without email, password-reset links and job request updates are only printed to 
 | `SMTP_URL` | Sends through any mail server, for example `smtps://user:password@smtp.example.com:465` |
 | `MAIL_FROM` | Who emails come from, for example `Workshop <workshop@example.com>`. It must be an address on a domain your mail provider has verified. Default `Wrkbench <no-reply@localhost>` |
 
-With email set up, a new account is also sent a link to confirm its address, and cannot be added to someone else's workspace until it is opened. Accounts that existed before count as confirmed.
+With email set up, a new account is also sent a link to confirm its address, and cannot join someone else's workspace, or invite people to its own, until it is opened. Accounts that existed before count as confirmed.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ With email set up, a new account is also sent a link to confirm its address, and
 
 ### Passwords
 
-New passwords must have at least 12 characters and must not be common ones; members can read the rules under [Choosing a password](Getting-started.md#choosing-a-password). Passwords that members already have keep working.
+New passwords must have at least 12 characters and must not be common ones; members can read the rules under [Choosing a password](Signing-in.md#choosing-a-password). Passwords that members already have keep working.
 
 Each new password is also looked up among passwords known from data leaks, using the range lookup of [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Your server sends the first five characters of the password's SHA-1 hash to `api.pwnedpasswords.com` and compares the answers itself, so neither the password nor its full hash leaves your server, and nothing about the member is sent. If the service does not answer within three seconds, the password is accepted on the built-in rules alone, the log says the lookup was skipped, and it is not tried again for five minutes.
 
@@ -113,7 +113,7 @@ Each new password is also looked up among passwords known from data leaks, using
 
 ### Passkeys
 
-Members can add [passkeys](Getting-started.md#passkeys) to their own account and sign in with them instead of their password. There is nothing to switch on, but three things matter when you run the server:
+Members can add [passkeys](Signing-in.md#passkeys) to their own account and sign in with them instead of their password. There is nothing to switch on, but three things matter when you run the server:
 
 - **Passkeys need a secure, named address.** Browsers only offer them on an address that starts with `https://` and has a name (or on `localhost`). On a copy reached at a bare number such as `http://192.168.1.20:4000`, the passkey buttons do not appear and passwords work as always.
 - **A passkey is tied to the address it was made at**, taken from `APP_URL`, or `CLIENT_ORIGIN` without one. Set those before members start adding passkeys. If the site later moves to a different name, every passkey stops working and members have to sign in with their password and add new ones. A passkey made on a test copy never works on the live one, and the other way round.
@@ -129,7 +129,7 @@ Members can add [passkeys](Getting-started.md#passkeys) to their own account and
 
 ### Two-step sign-in
 
-Members can turn on [two-step sign-in](Getting-started.md#two-step-sign-in) for their own account. There is nothing to set up. Two things to know when you run the server:
+Members can turn on [two-step sign-in](Signing-in.md#two-step-sign-in) for their own account. There is nothing to set up. Two things to know when you run the server:
 
 - **A member who has lost their phone and their recovery codes** cannot get back in by themselves, and a password reset does not help them. Once you are sure it is them, turn it off for their account. Every device signed in to it is signed out and the account is emailed:
 
@@ -137,7 +137,7 @@ Members can turn on [two-step sign-in](Getting-started.md#two-step-sign-in) for 
   npm run account:two-step-off -- someone@example.com
   ```
 
-- **Changing `JWT_SECRET`** also stops every member's authenticator codes from working, because the app's secret is stored locked with a key made from it. Their recovery codes still work. After such a change, expect to run the command above for members who have none left.
+- **Changing `JWT_SECRET`** also stops notifications, until each person turns them off and on again on each device, and every member's authenticator codes, because the app's secret is stored locked with a key made from it. Their recovery codes still work. After such a change, expect to run the command above for members who have none left.
 
 ### Uploads from job requests
 

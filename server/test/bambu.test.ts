@@ -80,14 +80,23 @@ describe('reading a Bambu status document', () => {
       url: 'https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_2000_0002_0012',
     });
     // A model with wording of its own gets it; others get the default.
-    expect(readHms(0x03000200, 0x00010001, 'H2D').message).toMatch(/right nozzle/);
-    expect(readHms(0x03000200, 0x00010001, 'P1S').message).not.toMatch(/right nozzle/);
-    // A code nobody has written up still shows, pointing at the maker's index.
-    expect(readHms(0x7fff0000, 0x00030001, 'P1S')).toMatchObject({ message: null, severity: 'warning', url: 'https://wiki.bambulab.com/en/hms/home' });
+    expect(readHms(0x03000200, 0x00010001, 'H2D')?.message).toMatch(/right nozzle/);
+    expect(readHms(0x03000200, 0x00010001, 'P1S')?.message).not.toMatch(/right nozzle/);
+    // A number the maker has published nothing about is left out (an X2D sits on this one while fine)...
+    expect(readHms(0x05000100, 0x0002000b, 'X2D')).toBeNull();
+    expect(readBambu({ print: { gcode_state: 'RUNNING', hms: [{ attr: 0x05000100, code: 0x0002000b }] } }).errors).toEqual([]);
+    // ...unless it is fatal, which shows as a bare number pointing at the maker's index.
+    expect(readHms(0x7fff0000, 0x00010001, 'P1S')).toMatchObject({ message: null, severity: 'fatal', url: 'https://wiki.bambulab.com/en/hms/home' });
     const reading = readBambu(simDocument(a1));
     expect(reading.phase).toBe('failed');
     expect(reading.errors).toHaveLength(1);
-    expect(reading.errors[0]).toMatchObject({ kind: 'hms', code: '0700_8011_0002_0002', severity: 'error' });
+    expect(reading.errors[0]).toMatchObject({ kind: 'hms', code: '0700_2000_0002_0002', severity: 'error' });
+  });
+
+  it('does not let hidden codes use up the limit on the health list', () => {
+    const hidden = Array.from({ length: 20 }, () => ({ attr: 0x05000100, code: 0x0002000b }));
+    const { errors } = readBambu({ print: { gcode_state: 'IDLE', hms: [...hidden, { attr: 0x07002300, code: 0x00020012 }] } });
+    expect(errors.map((error) => error.code)).toEqual(['0700_2300_0002_0012']);
   });
 
   it('does not call a cancelled print an error, and drops numbers that mean nothing', () => {
@@ -176,7 +185,17 @@ describe('matching spools', () => {
 
 describe('a real X2D (recorded, see test/fixtures/x2d.json)', () => {
   const doc = JSON.parse(readFileSync(new URL('./fixtures/x2d.json', import.meta.url), 'utf8')) as Doc;
+
+  it('reads the speed, each fan and where it can move', () => {
+    const fan = (name: string, percent: number) => ({ fan: name, percent, adjustable: true });
+    expect(readBambu(doc).adjust).toEqual({ speed: 'standard', light: null, fans: [fan('part', 0), fan('aux', 40), fan('aux2', 40), fan('exhaust', 60)], spaghetti: null, vertical: 'bed', homed: { x: true, y: true, z: true }, heats: { nozzle: 300, bed: 110, chamber: 60 } });
+  });
   const reading = readBambu(doc);
+
+  it('knows how it moves from its link when the printer leaves its model out', () => {
+    const { info: _info, ...silent } = doc;
+    expect(readBambu(silent, { serial: 'SN0000000000000', modelName: 'X2D' })).toMatchObject({ modelName: 'X2D', adjust: { vertical: 'bed', heats: { chamber: 60 } } });
+  });
 
   it('reads the model, state, both nozzles, bed and chamber', () => {
     expect(reading).toMatchObject({ modelName: 'X2D', phase: 'printing', bed: { current: 55, target: 55 }, chamber: { current: 25, target: null } });
@@ -210,6 +229,19 @@ describe('a real X2D (recorded, see test/fixtures/x2d.json)', () => {
     // The unit that is not drying sends zero and "not set".
     expect(feeders[0].drying).toBeNull();
     expect(statusNoteFor(feeders[0])).toBe('');
+    expect(feeders[1].dryer).toMatchObject({ kind: 'ams_ht', active: true });
+  });
+
+  it('never offers to dry an AMS the print is using, or one the printer has no power for', () => {
+    const printing = JSON.parse(JSON.stringify(doc)) as { print: { gcode_state: string; mapping?: number[]; ams: { ams: Array<Record<string, unknown>> } } };
+    printing.print.gcode_state = 'RUNNING';
+    const dryers = (print: object) => readBambu({ ...printing, print: { ...printing.print, ...print } } as unknown as Doc).feeders.map(({ dryer }) => dryer);
+    const blocked = (mapping?: number[]) => dryers({ mapping })[1]?.blocked;
+    expect(blocked([0xffff, 128 << 8])).toContain('in use');
+    expect(blocked([1])).toBeNull();
+    expect(blocked()).toContain('in use');
+    // The recording's own reason, once nothing is printing.
+    expect(dryers({ gcode_state: 'FINISH' })[0]).toEqual({ kind: 'ams_2_pro', active: false, blocked: expect.stringContaining('power adapter') });
   });
 
   it('gives its health messages in words', () => {

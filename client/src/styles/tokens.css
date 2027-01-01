@@ -113,7 +113,8 @@
   --sidebar-width: 15rem;
   --sidebar-rail-width: 4.5rem;
   --tabbar-height: 3.75rem;
-  --tap-target: 2.75rem;
+  /* Grows with text size up to a point, so icon buttons do not crowd a phone at 200%. */
+  --tap-target: min(2.75rem, 56px);
   --content-max: 72rem;
 
   /* Motion */
@@ -245,4 +246,27 @@
   --shadow-md: 0 4px 14px rgb(0 0 0 / 45%);
   --shadow-lg: 0 18px 48px rgb(0 0 0 / 60%);
   --backdrop: rgb(0 0 0 / 60%);
+}
+
+/*
+ * Someone who asked their device for more contrast: hairlines and field edges step up one level.
+ * Light first, then the same two dark selectors as above.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --color-border: #a9afb6;
+    --color-border-strong: #545b62;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --color-border: #4a5057;
+      --color-border-strong: #9aa1a8;
+    }
+  }
+
+  :root[data-theme='dark'] {
+    --color-border: #4a5057;
+    --color-border-strong: #9aa1a8;
+  }
 }

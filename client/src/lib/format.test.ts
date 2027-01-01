@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isPutAway, itemPlace } from '@/lib/format';
-import type { Location } from '@/lib/types';
+import { itemPlace, shelfOf } from '@/lib/format';
+import type { Location, Machine } from '@/lib/types';
 
 const locations = [
   { id: 'room', name: 'Workshop', parentId: null },
@@ -8,16 +8,16 @@ const locations = [
 ] as Location[];
 const ams = { position: 2, label: '', subUnit: { id: 'ams1', name: 'AMS 1', machineId: 'x1c' } };
 
-describe('where an item is kept', () => {
-  it('counts a spool loaded in an AMS as put away, even with no location', () => {
-    expect(isPutAway({ locationId: null, slot: ams })).toBe(true);
-    expect(isPutAway({ locationId: 'shelf', slot: null })).toBe(true);
-    expect(isPutAway({ locationId: null, slot: null })).toBe(false);
-  });
+const catalog = { locations, machineById: new Map([['x1c', { id: 'x1c', name: 'X1C' } as Machine]]) };
 
-  it('names the AMS slot first, then the location path', () => {
-    expect(itemPlace({ locationId: 'shelf', slot: ams }, locations)).toBe('AMS 1 · slot 2');
-    expect(itemPlace({ locationId: 'shelf', slot: null }, locations)).toBe('Workshop › Shelf A');
-    expect(itemPlace({ locationId: null, slot: null }, locations)).toBe('');
+describe('where an item is kept', () => {
+  it('is one place at a time: its slot, then on the move, then its location', () => {
+    const since = '2027-01-01T00:00:00Z';
+    expect(itemPlace({ locationId: 'shelf', outSince: null, slot: ams }, catalog)).toBe('X1C › AMS 1 › slot 2');
+    expect(itemPlace({ locationId: null, outSince: since, slot: null }, catalog)).toBe('On the move');
+    expect(itemPlace({ locationId: 'shelf', outSince: null, slot: null }, catalog)).toBe('Workshop › Shelf A');
+    expect(itemPlace({ locationId: null, outSince: null, slot: null }, catalog)).toBe('Not put away');
+    // Spools loaded before loading cleared the shelf still have one saved: it does not count.
+    expect(shelfOf({ locationId: 'shelf', outSince: null, slot: ams })).toBeNull();
   });
 });

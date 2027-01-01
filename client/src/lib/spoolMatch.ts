@@ -1,5 +1,5 @@
 import type { Catalog } from '@/hooks/useCatalog';
-import type { Detected, Item } from '@/lib/types';
+import type { Detected, Item, ItemType } from '@/lib/types';
 
 /**
  * Ranking stock items against what a printer reports in a tray, so the likely spool is at the top of the
@@ -52,6 +52,10 @@ export function colourChoiceDistance(a: string, b: string): number {
   }
   return colourDistance(a, b) + penalty;
 }
+
+/** A category for filament: it has a material and a colour. */
+export const isSpoolType = (type: ItemType | undefined): boolean =>
+  Boolean(type?.fields.some((field) => field.key === 'material') && type.fields.some((field) => field.fieldType === 'color'));
 
 /** The material and colour of a stock item, from its category's own fields. */
 export function spoolFacts(item: Item, catalog: Catalog): { material: string | null; colour: string | null } {
@@ -120,8 +124,8 @@ export function colourWord(hex: string): string {
   return light < 0.32 ? `Dark ${name.toLowerCase()}` : light > 0.75 ? `Light ${name.toLowerCase()}` : name;
 }
 
-/** A full spool is assumed to be this size when the printer cannot say (spools without a tag). */
-const USUAL_SPOOL_GRAMS = 1000;
+/** A full spool is assumed to be this size when nothing says otherwise. */
+export const USUAL_SPOOL_GRAMS = 1000;
 
 /**
  * The option of a choice field that best fits the printer's word for a material. Exact first ("PETG"), then the
@@ -129,9 +133,9 @@ const USUAL_SPOOL_GRAMS = 1000;
  */
 function materialOption(options: string[], material: string): string | undefined {
   const word = plain(material);
-  const exact = options.find((option) => plain(option) === word);
+  const exact = options.find((option) => option.toLowerCase() === material.toLowerCase()) ?? options.find((option) => plain(option) === word);
   if (exact) return exact;
-  const prefix = options.filter((option) => word.startsWith(plain(option))).sort((a, b) => b.length - a.length)[0];
+  const prefix = options.filter((option) => word.startsWith(plain(option))).sort((a, b) => plain(b).length - plain(a).length || a.length - b.length)[0]; // PLA before PLA+
   const reinforced = /cf$|gf$/.exec(word)?.[0];
   if (reinforced && prefix) {
     const withFibre = options.find((option) => plain(option) === `${plain(prefix)}${reinforced}`);
@@ -147,7 +151,7 @@ function materialOption(options: string[], material: string): string | undefined
  */
 export function newSpoolFrom(detected: Detected, catalog: Catalog, machineId?: string | null): Partial<Item> {
   const type =
-    catalog.types.find((candidate) => candidate.fields.some((field) => field.key === 'material') && candidate.fields.some((field) => field.fieldType === 'color')) ??
+    catalog.types.find(isSpoolType) ??
     catalog.types.find((candidate) => candidate.fields.some((field) => field.fieldType === 'color'));
   const fields: Item['fields'] = {};
   const colour = detected.colour ? colourWord(detected.colour) : '';
@@ -165,15 +169,14 @@ export function newSpoolFrom(detected: Detected, catalog: Catalog, machineId?: s
   const unit = type?.defaultUnitId ? catalog.unitById.get(type.defaultUnitId) : undefined;
   // The printer speaks in grams; only carry weights over when this category is kept in grams too.
   const inGrams = unit?.symbol === 'g';
-  // A tagged spool says its size and what is left. For any other, assume a usual full spool: right more often
-  // than an empty box, and one number to correct if not.
+  // A tagged spool says what is left. For any other the form asks, rather than guessing that it is full.
   const capacity = detected.spoolWeightGrams ?? USUAL_SPOOL_GRAMS;
-  const quantity = detectedGrams(detected) ?? capacity;
+  const quantity = detectedGrams(detected);
   return {
     ...(type ? { itemTypeId: type.id, unitId: type.defaultUnitId } : {}),
     name: [detected.brand && detected.brand !== 'Bambu Lab' ? detected.brand : '', detected.subType ?? detected.material, colour].filter(Boolean).join(' '),
     fields,
-    ...(inGrams ? { capacity, quantity } : {}),
+    ...(inGrams ? { capacity, ...(quantity === null ? {} : { quantity }) } : {}),
     ...(machineId ? { compatibleMachineIds: [machineId] } : {}),
     tagId: detected.tagId,
   };

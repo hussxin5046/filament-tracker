@@ -38,14 +38,15 @@ export function useWorkspace(): WorkspaceValue {
 }
 
 /** Read a workspace-scoped collection. Shares one cache entry per path across the app. */
-export function useWsQuery<T>(path: string) {
+export function useWsQuery<T>(path: string | null) {
   const { wsPath } = useWorkspace();
-  return useQuery<T>(wsPath(path));
+  return useQuery<T>(path === null ? null : wsPath(path));
 }
 
 const readStored = () => {
   try {
-    return localStorage.getItem(CURRENT_KEY);
+    // A notification says which workspace its printer is in.
+    return new URLSearchParams(window.location.search).get('workspace') ?? localStorage.getItem(CURRENT_KEY);
   } catch {
     return null;
   }

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Item" ADD COLUMN "outOf" TEXT NOT NULL DEFAULT '';

@@ -2,6 +2,7 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, AUTH_EXPIRED_EVENT, tokenStore } from '@/lib/api';
 import { flushHeldDeletes } from '@/lib/heldDeletes';
+import { currentAlerts, stopAlerts } from '@/lib/push';
 import { clearStore } from '@/lib/store';
 import type { User } from '@/lib/types';
 
@@ -88,6 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(restore, [restore]);
+  useEffect(() => {
+    if (tokenStore.get()) void currentAlerts().catch(() => undefined);
+  }, []);
 
   const refreshUser = useCallback(() => {
     if (!tokenStore.get()) return;
@@ -107,13 +111,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tokenStore.set(session.token);
       if (!keepData) clearStore();
       setUser(session.user);
+      void currentAlerts().catch(() => undefined);
     };
     return {
       user,
       loading,
       error,
       retry: restore,
-      logout,
+      logout: () => {
+        void stopAlerts().catch(() => undefined);
+        logout();
+      },
       updateUser: setUser,
       refreshUser,
       resendConfirmation: async () => {

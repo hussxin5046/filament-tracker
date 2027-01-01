@@ -3,12 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { Ban, Check, ClipboardList, FolderKanban, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { AddUsedMaterial } from '@/components/jobs/AddUsedMaterial';
 import { JobForm } from '@/components/jobs/JobForm';
+import { JobPrint } from '@/components/jobs/JobPrint';
 import { PrintQueue } from '@/components/jobs/PrintQueue';
 import { ProjectBoard } from '@/components/jobs/ProjectBoard';
 import { ProjectForm } from '@/components/jobs/ProjectForm';
 import { RequestFiles, RequestQueue } from '@/components/requests/RequestQueue';
 import { Button } from '@/components/ui/Button';
-import { Badge, EmptyState, ErrorNote, Figure, List, Loading, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Tabs } from '@/components/ui/Display';
+import { Badge, EmptyState, ErrorNote, Figure, List, Loading, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Swatch, Tabs } from '@/components/ui/Display';
 import { FormGrid, SelectField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
@@ -16,13 +17,14 @@ import { useMachineFocus } from '@/context/FocusContext';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
-import { formatDate, formatHours, formatQuantity } from '@/lib/format';
+import { formatDate, formatHours, formatNumber, formatQuantity } from '@/lib/format';
 import { JOB_STATUS, PRIORITY } from '@/lib/status';
-import type { Job, JobRequest, MachineQueue, Project, ProjectStage, RequestLink } from '@/lib/types';
+import type { Job, JobRequest, MachineQueue, Project, ProjectStage, RequestLink, UnlinkedFilament } from '@/lib/types';
 import styles from '@/components/jobs/Jobs.module.css';
 
 type Tab = 'open' | 'requests' | 'history' | 'projects';
 const isOpen = (job: Job) => job.status === 'planned' || job.status === 'in_progress';
+const hasUnpriced = (job: Job) => job.usages.some((usage) => usage.unpriced);
 
 export function JobsPage() {
   const { canEdit, canOperate, wsPath, money } = useWorkspace();
@@ -39,7 +41,7 @@ export function JobsPage() {
   const [tab, setTab] = useState<Tab>('open');
   const [viewId, setViewId] = useState<string | null>(null);
   const [form, setForm] = useState<{ job?: Job } | null>(null);
-  const [addingUsed, setAddingUsed] = useState<Job | null>(null);
+  const [addingUsed, setAddingUsed] = useState<{ job: Job; filament?: UnlinkedFilament } | null>(null);
   /** The project dialog: an id to open one (with the stage it was dragged to, if it needs a price first), or 'new'. */
   const [projectView, setProjectView] = useState<{ id: string; stage?: ProjectStage } | 'new' | null>(null);
 
@@ -58,6 +60,7 @@ export function JobsPage() {
   const requests = (allRequests ?? []).filter((request) => !machine || request.machine?.id === machine.id);
   const open = jobs.filter(isOpen);
   const history = jobs.filter((j) => !isOpen(j));
+  const canPrice = allJobs.filter((j) => j.usages.some((usage) => usage.canPrice)).length;
   const viewing = allJobs.find((j) => j.id === viewId);
   const viewingProject = projectView && projectView !== 'new' ? projects?.find((p) => p.id === projectView.id) : undefined;
 
@@ -78,6 +81,20 @@ export function JobsPage() {
     });
     if (ok) await act(job, 'finish', { outcome: 'failed' }, 'Marked as failed. Stock updated.');
   };
+
+  const cancel = async (job: Job) => {
+    const ok =
+      !job.printing ||
+      (await confirm({
+        title: 'The printer is still printing',
+        message: 'Cancelling the job here does not stop the printer, and none of the filament it uses will be taken from stock. To have it counted, stop the print at the printer instead, or let it finish.',
+        confirmLabel: 'Cancel job anyway',
+        danger: true,
+      }));
+    if (ok) await act(job, 'cancel', {}, 'Job cancelled');
+  };
+
+  const addPrices = () => run(() => api.post(wsPath('/jobs/prices')!), 'Job costs updated');
 
   const remove = async (job: Job) => {
     const ok = await confirm({
@@ -152,25 +169,35 @@ export function JobsPage() {
           Finished, failed and cancelled jobs appear here with their cost.
         </EmptyState>
       ) : (
-        <List>
-          {history.map((job) => {
-            const context = [job.machine?.name, formatHours(job.durationHours), formatDate(job.completedAt ?? job.createdAt), job.request ? `for ${job.request.requesterName}` : '', job.project?.name].filter(Boolean).join(' · ');
-            return (
-              <Row
-                key={job.id}
-                onClick={() => setViewId(job.id)}
-                title={job.name}
-                subtitle={context}
-                trailing={
-                  <>
-                    <Figure>{money(job.totalCost)}</Figure>
-                    <Badge tone={JOB_STATUS[job.status].tone}>{JOB_STATUS[job.status].label}</Badge>
-                  </>
-                }
-              />
-            );
-          })}
-        </List>
+        <>
+          {canEdit && canPrice > 0 && (
+            <div className={styles.pricing}>
+              <Muted>{canPrice === 1 ? '1 finished job used' : `${canPrice} finished jobs used`} material that can be priced now.</Muted>
+              <Button size="sm" onClick={addPrices} disabled={busy}>
+                Update costs
+              </Button>
+            </div>
+          )}
+          <List>
+            {history.map((job) => {
+              const context = [job.machine?.name, formatHours(job.durationHours), formatDate(job.completedAt ?? job.createdAt), job.request ? `for ${job.request.requesterName}` : '', job.project?.name].filter(Boolean).join(' · ');
+              return (
+                <Row
+                  key={job.id}
+                  onClick={() => setViewId(job.id)}
+                  title={job.name}
+                  subtitle={context}
+                  trailing={
+                    <>
+                      {job.totalCost === 0 && hasUnpriced(job) ? <Muted>No price set</Muted> : <Figure>{money(job.totalCost)}</Figure>}
+                      <Badge tone={JOB_STATUS[job.status].tone}>{JOB_STATUS[job.status].label}</Badge>
+                    </>
+                  }
+                />
+              );
+            })}
+          </List>
+        </>
       )}
 
       {viewing && !form && !projectView && !addingUsed && (
@@ -187,13 +214,13 @@ export function JobsPage() {
                   </Button>
                 )}
                 {(viewing.status === 'completed' || viewing.status === 'failed') && (
-                  <Button icon={Plus} onClick={() => setAddingUsed(viewing)}>
+                  <Button icon={Plus} onClick={() => setAddingUsed({ job: viewing })}>
                     Add material used
                   </Button>
                 )}
                 {isOpen(viewing) && (
                   <>
-                    <Button icon={Ban} onClick={() => act(viewing, 'cancel', {}, 'Job cancelled')} disabled={busy}>
+                    <Button icon={Ban} onClick={() => cancel(viewing)} disabled={busy}>
                       Cancel job
                     </Button>
                     <Button icon={Pencil} onClick={() => setForm({ job: viewing })}>
@@ -227,10 +254,12 @@ export function JobsPage() {
             </Muted>
           </div>
           {viewing.failureReason && <p className={styles.notes}>{viewing.failureReason}</p>}
-          {viewing.source === 'printer' && viewing.usages.length === 0 && (viewing.status === 'in_progress' || viewing.status === 'planned') && (
-            <Muted>Wrkbench could not tell what this print uses (the sliced file was not readable, or its trays are not linked to stock). Add materials with Edit if you want them taken from stock when it ends.</Muted>
+          {viewing.source === 'printer' && viewing.usages.length === 0 && viewing.unlinked.length === 0 && isOpen(viewing) && (
+            <Muted>Wrkbench could not tell what this print uses (the sliced file was not readable). Add materials with Edit if you want them taken from stock when it ends.</Muted>
           )}
           {viewing.notes && <p className={styles.notes}>{viewing.notes}</p>}
+
+          <JobPrint key={viewing.id} job={viewing} catalog={catalog} onOpen={setViewId} />
 
           {viewing.request && (
             <div>
@@ -263,6 +292,8 @@ export function JobsPage() {
                         {usage.quantity > 0 && <Figure>{formatQuantity(usage.quantity, unit)}</Figure>}
                         {usage.hours > 0 && <Figure>{formatHours(usage.hours)}</Figure>}
                         {!isOpen(viewing) && usage.cost > 0 && <Muted>{money(usage.cost)}</Muted>}
+                        {usage.estimated && <Muted>Estimated price</Muted>}
+                        {usage.unpriced && <Muted>{usage.canPrice ? 'No price when it finished' : 'No price set'}</Muted>}
                       </span>
                     </li>
                   );
@@ -270,6 +301,34 @@ export function JobsPage() {
               </ul>
             )}
           </div>
+
+          {viewing.status !== 'cancelled' && viewing.unlinked.length > 0 && (
+            <div>
+              <SectionTitle count={viewing.unlinked.length}>Not linked to stock</SectionTitle>
+              <Muted>
+                {!isOpen(viewing)
+                  ? 'The print used this from trays with no spool linked, so nothing was taken from stock for it. Add it if it is not already listed above.'
+                  : viewing.unlinked.some((filament) => filament.trayKnown)
+                    ? 'The print uses this from trays with no spool linked. Link the spools before it ends and they are counted.'
+                    : 'The print uses this, but the printer did not say which trays it comes from. Add it with Edit to have it taken from stock.'}
+              </Muted>
+              <ul className={styles.usageList}>
+                {viewing.unlinked.map((filament) => (
+                  <li key={`${filament.runId}:${filament.id}`} className={styles.usage}>
+                    <span className={styles.filament}>
+                      {filament.colour && <Swatch color={filament.colour} size={14} />}
+                      {filament.material ?? 'Filament'} <Figure>{formatNumber(filament.grams, 1)} g</Figure>
+                    </span>
+                    {canOperate && !isOpen(viewing) && (
+                      <Button size="sm" icon={Plus} onClick={() => setAddingUsed({ job: viewing, filament })}>
+                        Add
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {canOperate && projects && projects.length > 0 ? (
             <FormGrid>
@@ -287,11 +346,11 @@ export function JobsPage() {
           )}
 
           <dl className={styles.costs}>
-            <div><dt>Materials</dt><dd><Figure>{money(viewing.materialCost)}</Figure></dd></div>
-            <div><dt>Tool wear</dt><dd><Figure>{money(viewing.toolingCost)}</Figure></dd></div>
-            <div><dt>Machine time</dt><dd><Figure>{money(viewing.machineCost)}</Figure></dd></div>
+            <div><dt>Materials</dt><dd>{viewing.materialCost === 0 && hasUnpriced(viewing) ? <Muted>No price set</Muted> : <Figure>{money(viewing.materialCost)}</Figure>}</dd></div>
+            {viewing.toolingCost > 0 && <div><dt>Tool wear</dt><dd><Figure>{money(viewing.toolingCost)}</Figure></dd></div>}
+            <div><dt>Machine time</dt><dd>{viewing.machineCost === 0 && viewing.durationHours > 0 && viewing.machine?.hourlyCost === 0 ? <Muted>No running cost set</Muted> : <Figure>{money(viewing.machineCost)}</Figure>}</dd></div>
             {viewing.extraCost > 0 && <div><dt>Other</dt><dd><Figure>{money(viewing.extraCost)}</Figure></dd></div>}
-            <div className={styles.total}><dt>{isOpen(viewing) ? 'Estimated cost' : 'Cost'}</dt><dd><Figure>{money(viewing.totalCost)}</Figure></dd></div>
+            <div className={styles.total}><dt>{isOpen(viewing) ? 'Estimated cost' : 'Cost'}</dt><dd>{viewing.totalCost === 0 && hasUnpriced(viewing) ? <Muted>No price set</Muted> : <Figure>{money(viewing.totalCost)}</Figure>}</dd></div>
           </dl>
         </Modal>
       )}
@@ -310,7 +369,7 @@ export function JobsPage() {
         />
       )}
 
-      {addingUsed && <AddUsedMaterial job={addingUsed} items={items} catalog={catalog} onClose={() => setAddingUsed(null)} />}
+      {addingUsed && <AddUsedMaterial job={addingUsed.job} filament={addingUsed.filament} items={items} catalog={catalog} onClose={() => setAddingUsed(null)} />}
 
       {form && <JobForm catalog={catalog} items={items} projects={projects ?? []} job={form.job} defaultMachineId={machine?.id} onClose={() => setForm(null)} />}
     </>

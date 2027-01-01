@@ -3,11 +3,13 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma, type Json } from '@/db';
 import { pushConfig } from '@/integrations/bridgeGateway';
-import { forgetPrinter } from '@/integrations/registry';
+import { adapterFor, forgetPrinter } from '@/integrations/registry';
+import { correctRunCharge } from '@/integrations/runs';
 import type { Detected } from '@/integrations/spoolMatch';
 import { HttpError, notFound, param, parse } from '@/http';
 import { MACHINE_STATUSES, readingSchema } from '@/services/snapshot';
 import { assertInWorkspace } from '@/services/stock';
+import { loadSlot, unloadItem } from '@/services/slots';
 import { assignTag } from '@/services/tags';
 
 const machineInput = z.object({
@@ -37,6 +39,8 @@ const subUnitInput = z.object({
 const slotInput = z.object({
   itemId: z.string().nullable().optional(),
   label: z.string().trim().max(60).optional(),
+  /** Give the item the tag the printer reads in this slot even though that takes a tag away: its own, or another item's. */
+  moveTag: z.boolean().optional(),
 });
 
 const machineInclude = { compatibleItems: { where: { archived: false }, select: { id: true } } } satisfies Prisma.MachineInclude;
@@ -160,36 +164,38 @@ export function registerMachineRoutes(router: Router): void {
 
   /** Load, swap or unload a slot. Loading an item that sits elsewhere moves it. */
   router.put('/sub-units/:id/slots/:position', async (req, res) => {
-    const { itemId, label } = parse(slotInput, req.body);
+    const { itemId, label, moveTag } = parse(slotInput, req.body);
     const id = param(req, 'id');
     const position = Number(param(req, 'position'));
     if (!Number.isInteger(position)) throw new HttpError(400, 'Invalid slot');
     const slot = await prisma.slot.findFirst({
       where: { position, subUnitId: id, subUnit: { workspaceId: req.workspaceId } },
+      include: { subUnit: { select: { name: true, externalId: true } } },
     });
     if (!slot) throw notFound('Slot');
     await assertInWorkspace(prisma, req.workspaceId, { item: itemId });
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (itemId) await tx.slot.updateMany({ where: { itemId, NOT: { id: slot.id } }, data: { itemId: null, source: 'manual' } });
-      // Loaded by hand: wherever it was on its way to, it has arrived.
-      if (itemId) await tx.item.updateMany({ where: { id: itemId, outSince: { not: null } }, data: { outSince: null } });
       // On a printer-read slot, remember what the tray held when a member chose: their choice then stands until
       // the spool in the tray is physically swapped.
       const detected = slot.detected as Detected | null;
       const tagId = detected?.state === 'loaded' ? detected.tagId : null;
       if (itemId && tagId) {
         // Linking a stock item to a tagged spool teaches the tag, so next time it is recognised without asking.
-        await assignTag(tx, req.workspaceId, itemId, tagId);
+        // Not when that would take a tag from something, unless the member said so.
+        const taken = await tx.item.count({ where: { workspaceId: req.workspaceId, archived: false, tagId: { not: null }, OR: [{ id: itemId }, { tagId }] } });
+        if (taken === 0 || moveTag) await assignTag(tx, req.workspaceId, itemId, tagId);
       }
-      return tx.slot.update({
-        where: { id: slot.id },
-        data: {
-          ...(itemId !== undefined ? { itemId, source: 'manual' } : {}),
-          ...(itemId !== undefined && detected ? { detected: { ...detected, boundSignature: itemId ? detected.signature : null } as unknown as Json } : {}),
-          ...(label !== undefined ? { label } : {}),
-        },
-      });
+      if (itemId && slot.itemId && itemId !== slot.itemId && slot.subUnit.externalId) {
+        await correctRunCharge(tx, adapterFor, { workspaceId: req.workspaceId, externalId: slot.subUnit.externalId, position }, slot.itemId, itemId);
+      }
+      const data = {
+        ...(itemId !== undefined && detected ? { detected: { ...detected, boundSignature: itemId ? detected.signature : null } as unknown as Json } : {}),
+        ...(label !== undefined ? { label } : {}),
+      };
+      if (itemId) return (await loadSlot(tx, slot.id, itemId, { ...data, source: 'manual' })).slot;
+      if (itemId === null && slot.itemId) await unloadItem(tx, slot.itemId, `${slot.subUnit.name} slot ${position}`);
+      return tx.slot.update({ where: { id: slot.id }, data: { ...data, ...(itemId === null ? { itemId, source: 'manual' } : {}) } });
     });
     res.json(updated);
   });

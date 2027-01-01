@@ -1,0 +1,151 @@
+/* The box is drawn behind the bays only, so the words under each slot stand outside it but belong to the same button. */
+.box {
+  --slot: 6.5rem;
+  --bay: 7.75rem;
+  position: relative;
+  display: flex;
+  width: calc(var(--slots) * var(--slot) + 2 * var(--space-2));
+  max-width: 100%;
+  padding: 0 var(--space-2);
+}
+
+.box::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bay);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(var(--color-surface-hover) 66%, var(--color-surface-sunken) 66%);
+}
+
+.compact {
+  --slot: 2.5rem;
+  --bay: 5.25rem;
+  padding: 0 var(--space-1);
+}
+
+/* An external spool has no box, only the stand it hangs on. */
+.stand::before {
+  border-width: 0 0 3px;
+  border-radius: 0;
+  background: none;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--bay) - 2 * var(--space-1));
+  margin: var(--space-1) 1px;
+  padding: var(--space-2) 0 var(--space-1);
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.compact .bay {
+  padding-top: var(--space-1);
+}
+
+button.slot:hover .bay {
+  border-color: var(--color-border-strong);
+}
+
+.feeding .bay,
+button.feeding:hover .bay {
+  border-color: var(--color-needle);
+  background: var(--color-surface);
+}
+
+button.slot[aria-pressed='true'] .bay {
+  border-color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.spool,
+.empty {
+  height: calc(var(--bay) - 3rem);
+  aspect-ratio: 44 / 94;
+}
+
+.compact .spool,
+.compact .empty {
+  height: calc(var(--bay) - 2.25rem);
+}
+
+.empty {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.flange {
+  fill: var(--color-text-muted);
+}
+
+.core {
+  fill: var(--color-text-faint);
+}
+
+/* The thin edge keeps black filament visible in the dark theme and white in the light one. */
+.winding {
+  stroke: var(--color-text-faint);
+  stroke-opacity: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.winding:not([fill]) {
+  fill: var(--color-surface-sunken);
+}
+
+.turns {
+  stroke: rgb(0 0 0 / 12%);
+}
+
+.number {
+  min-width: 1.5rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.compact .number {
+  min-width: 1rem;
+  font-size: var(--text-label);
+}
+
+.feeding .number {
+  background: var(--color-needle);
+  color: var(--color-surface);
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0 0.125rem;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}

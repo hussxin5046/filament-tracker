@@ -3,14 +3,17 @@ import { z } from 'zod';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { buildSchedule } from '@/services/maintenance';
-import { assertInWorkspace, moveStock } from '@/services/stock';
+import { assertInWorkspace, moveStock, round } from '@/services/stock';
+
+/** Far beyond any real schedule, and well inside what a date can hold. */
+const MAX_INTERVAL_DAYS = 36_500;
 
 const taskShape = z.object({
   name: z.string().trim().min(1, 'Give the task a name').max(160),
   description: z.string().trim().max(2000).optional(),
   machineId: z.string().nullable().optional(),
   machineTypeId: z.string().nullable().optional(),
-  intervalDays: z.number().positive().nullable().optional(),
+  intervalDays: z.number().positive().max(MAX_INTERVAL_DAYS, 'Set an interval of at most 100 years').nullable().optional(),
   intervalHours: z.number().positive().nullable().optional(),
   active: z.boolean().optional(),
 });
@@ -84,7 +87,11 @@ export function registerMaintenanceRoutes(router: Router): void {
     res.status(204).end();
   });
 
-  /** Log a service. Resets both clocks for that machine and takes any parts used out of stock. */
+  /**
+   * Log a service. Resets both clocks for that machine and takes any parts used out of stock. When there was less
+   * in stock than was used, the record holds what left stock, so the two agree; its notes and the answer's
+   * `shortfalls` say what was asked for.
+   */
   router.post('/maintenance/tasks/:id/complete', async (req, res) => {
     const { machineId, performedAt, hoursAtService, notes, parts = [] } = parse(completeInput, req.body);
     const id = param(req, 'id');
@@ -98,6 +105,8 @@ export function registerMaintenanceRoutes(router: Router): void {
     if (performedAt && performedAt.getTime() > Date.now() + 60_000) throw new HttpError(400, 'Service date cannot be in the future');
 
     const log = await prisma.$transaction(async (tx) => {
+      const shortfalls: Array<{ itemId: string; name: string; requested: number; taken: number }> = [];
+      const remarks = notes ? [notes] : [];
       const created = await tx.maintenanceLog.create({
         data: {
           taskId: id,
@@ -109,17 +118,24 @@ export function registerMaintenanceRoutes(router: Router): void {
         },
       });
       for (const part of parts) {
-        await moveStock(tx, {
+        const taken = Math.abs(await moveStock(tx, {
           workspaceId, itemId: part.itemId, delta: -part.quantity, reason: 'maintenance',
           note: `${task.name} on ${machine.name}`, userId: req.userId,
-        });
-        await tx.maintenancePart.create({ data: { logId: created.id, itemId: part.itemId, quantity: part.quantity } });
+        }));
+        await tx.maintenancePart.create({ data: { logId: created.id, itemId: part.itemId, quantity: taken } });
+        if (taken < round(part.quantity)) {
+          const item = await tx.item.findUniqueOrThrow({ where: { id: part.itemId }, select: { name: true, unit: { select: { symbol: true } } } });
+          const unit = item.unit ? ` ${item.unit.symbol}` : '';
+          shortfalls.push({ itemId: part.itemId, name: item.name, requested: part.quantity, taken });
+          remarks.push(`Short of stock: ${part.quantity}${unit} of ${item.name} used, but only ${taken}${unit} in stock`);
+        }
       }
+      const saved = shortfalls.length ? await tx.maintenanceLog.update({ where: { id: created.id }, data: { notes: remarks.join(' · ') } }) : created;
       if (machine.status === 'needs_service') {
         const remaining = (await buildSchedule(tx, workspaceId)).some((e) => e.machineId === machineId && e.status === 'overdue');
         if (!remaining) await tx.machine.update({ where: { id: machineId }, data: { status: 'ready' } });
       }
-      return created;
+      return { ...saved, shortfalls };
     });
     res.status(201).json(log);
   });

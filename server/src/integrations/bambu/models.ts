@@ -10,6 +10,7 @@ const BY_CODE: Record<string, string> = {
   C13: 'X1E',
   N1: 'A1 mini',
   N2S: 'A1',
+  N6: 'X2D', // model_id in Bambu Studio's own profile, "Bambu Lab X2D.json"
   N7: 'P2S',
   O1D: 'H2D',
   O1E: 'H2D Pro',

@@ -8,8 +8,9 @@ import styles from '@/pages/LegalPages.module.css';
  */
 export const LEGAL_CONTACT = 'hello@wrkbench.xyz';
 const UPDATED = '21 November 2026';
+const PRIVACY_UPDATED = '1 January 2027';
 
-function Doc({ title, children }: { title: string; children: ReactNode }) {
+function Doc({ title, updated = UPDATED, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <main className={styles.page}>
       <article className={styles.doc}>
@@ -17,7 +18,7 @@ function Doc({ title, children }: { title: string; children: ReactNode }) {
           <Link to="/">Back to Wrkbench</Link>
         </p>
         <h1>{title}</h1>
-        <p className={styles.meta}>Last updated {UPDATED}</p>
+        <p className={styles.meta}>Last updated {updated}</p>
         {children}
         <p className={styles.meta}>
           <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms of Service</Link> ·{' '}
@@ -33,7 +34,7 @@ function Doc({ title, children }: { title: string; children: ReactNode }) {
 
 export function PrivacyPage() {
   return (
-    <Doc title="Privacy Policy">
+    <Doc title="Privacy Policy" updated={PRIVACY_UPDATED}>
       <p>
         Wrkbench is a workshop inventory and maintenance manager. This policy explains what personal data it handles and
         why. Contact: <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>.
@@ -58,6 +59,11 @@ export function PrivacyPage() {
           activity log that records which member did what.
         </li>
         <li>
+          <strong>Invitations:</strong> the email address a workspace owner invites, which may belong to someone without
+          an account. It is used to send the invitation and deleted when it is accepted, declined or cancelled, or
+          after 30 days.
+        </li>
+        <li>
           <strong>Job requests (no account needed):</strong> the requester&apos;s name, email address, request text,
           comments and any files they upload.
         </li>
@@ -65,8 +71,15 @@ export function PrivacyPage() {
           <strong>Connected printers (only if a workspace sets them up):</strong> a bridge program the workspace runs
           on its own network sends us each connected printer&apos;s serial number, model, firmware version, address on
           that network and status: what is loaded, progress, the name of the file being printed, temperatures and error
-          codes. The printer&apos;s access code is passed to the bridge and is not stored by Wrkbench. Removing a
-          printer or bridge in Settings stops this.
+          codes. If the workspace switches a printer&apos;s camera on, pictures from it pass through Wrkbench to members
+          while they are looking, and are not stored. The printer&apos;s access code is passed to the bridge and is not stored by Wrkbench. Removing a
+          printer or bridge in Settings stops this. If the workspace also connects a printer control program, requests to
+          control a printer pass through Wrkbench to it, and who asked is kept in the workspace&apos;s activity. If you choose to send it
+          your passkey, it is given the passkey&apos;s public key and name, and your name.
+        </li>
+        <li>
+          <strong>Notifications:</strong> if you turn them on for a device, the address and keys its browser gave us for
+          sending to it, and what you chose to hear about. They are deleted when they stop working or you delete your account.
         </li>
         <li>
           <strong>On your device:</strong> a sign-in token and display preferences are kept in your browser&apos;s local
@@ -81,7 +94,7 @@ export function PrivacyPage() {
       <h2>Why we use it</h2>
       <p>
         To provide the service you asked for (sign-in, running a workspace, handling a request), to keep it secure, and
-        to send service emails such as password resets and request status updates. Where the law requires a legal basis,
+        to send service emails such as password resets, invitations and request status updates. Where the law requires a legal basis,
         that is performing a contract with you or our legitimate interest in running a secure service.
       </p>
 
@@ -91,12 +104,22 @@ export function PrivacyPage() {
           <strong>Resend</strong> delivers our emails, so recipient addresses and message contents pass through it.
         </li>
         <li>
+          <strong>Your browser&apos;s notification service</strong> (Apple, Google, Mozilla or Microsoft) passes on the
+          notifications you turn on. Their contents are encrypted for your device, so it cannot read them.
+        </li>
+        <li>
           <strong>Our hosting provider</strong> stores the database and uploaded files.
         </li>
         <li>
           <strong>Have I Been Pwned</strong> is asked whether a password you are setting is known from a data leak. It
           is sent a small part of a scrambled form of the password, which is not enough to work the password out, and
           nothing that says who you are.
+        </li>
+        <li>
+          <strong>Anthropic</strong> answers questions and writes the daily summary, but only if this server has the AI
+          assistant switched on. It is sent the workspace&apos;s name and currency, and the stock, job, machine, supplier
+          and maintenance figures the answer needs, including their names, along with the question. Members&apos; names
+          and email addresses, notes and uploaded files are not added to it.
         </li>
         <li>Other members of a workspace can see the workspace data and activity you create in it.</li>
       </ul>
@@ -106,7 +129,8 @@ export function PrivacyPage() {
       <p>
         Account and workspace data is kept until you delete it. Deleting your account removes workspaces you were the
         only member of; in shared workspaces your name may remain in the activity log. Guest data is removed after 7
-        days. Requester details and files stay in the workspace until the workspace owner deletes them.
+        days. Requester details and messages stay in the workspace until the workspace owner deletes them. The files
+        sent with a request are normally deleted 90 days after the request is finished or rejected.
       </p>
 
       <h2>Your rights</h2>
@@ -160,10 +184,12 @@ export function TermsPage() {
       <h2>Connected printers</h2>
       <p>
         Connecting a printer is optional and uses a bridge program you run on your own network. It only reads the
-        printer&apos;s status; it cannot start, stop or change a print. It talks to the printer in a way the maker
+        printer&apos;s status and, if you switch it on, pictures from its camera; it cannot start, stop or change a print. It talks to the printer in a way the maker
         does not officially support, so it may stop working after a printer firmware update, and what it reports can be
         incomplete or wrong. Check anything that matters on the printer itself. You are responsible for the computer
-        the bridge runs on and for keeping its set-up command and settings private.
+        the bridge runs on and for keeping its set-up command and settings private. If you switch a camera on, you are responsible for telling
+        people it may show. A separate, optional printer control program lets members you trust control your printers from
+        Wrkbench, including starting prints and heating. Look at the printer before you approve either. It is not an emergency stop, and you are responsible for who you give that access to.
       </p>
 
       <h2>Third-party names</h2>

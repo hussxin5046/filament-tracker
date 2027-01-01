@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardList, Wrench } from 'lucide-react';
 import { StockMeter } from '@/components/items/StockMeter';
 import { PrinterPanel } from '@/components/machines/PrinterPanel';
-import { ReadingBadges, SubUnitPanel } from '@/components/machines/SubUnitPanel';
+import { ReadingBadges, SubUnitPanel, type SlotPicking } from '@/components/machines/SubUnitPanel';
 import { Badge, EmptyState, ErrorNote, Figure, Grid, HeaderStat, Ledger, List, Meter, PageHeader, PageSkeleton, Readout, Row, RowDetail, SectionTitle, Stack, TypeIcon } from '@/components/ui/Display';
 import { useMachineFocus } from '@/context/FocusContext';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
@@ -50,6 +50,10 @@ function MachineOverview({ machine }: { machine: Machine }) {
   const attention = related.filter((item) => isLow(item) || isWorn(item));
   const categories = catalog.types.map((type) => ({ type, items: related.filter((item) => item.itemTypeId === type.id) })).filter((group) => group.items.length > 0);
   const attached = subUnits.data.filter((subUnit) => subUnit.machineId === machine.id);
+  const holding = attached.filter((subUnit) => subUnit.slots.length > 0);
+  const renderSubUnit = (subUnit: SubUnit, picking?: SlotPicking) => (
+    <SubUnitPanel key={subUnit.id} subUnit={subUnit} catalog={catalog} itemById={itemById} canEdit={false} onEdit={noop} onSlot={noop} feeder={feederFor(subUnit, printer)} picking={picking} />
+  );
 
   const schedule = maintenance.data.schedule.filter((entry) => entry.machineId === machine.id).sort((a, b) => DUE_ORDER[a.status] - DUE_ORDER[b.status]);
   const overdue = schedule.filter((entry) => entry.status === 'overdue').length;
@@ -94,7 +98,7 @@ function MachineOverview({ machine }: { machine: Machine }) {
 
       {machine.notes && <p className={styles.notes}>{machine.notes}</p>}
 
-      {printer && <PrinterPanel state={printer} />}
+      {printer && <PrinterPanel state={printer} name={machine.name} filament={holding.length > 0 ? (picking) => holding.map((subUnit) => renderSubUnit(subUnit, picking)) : undefined} />}
 
       {/* Full width: what is in the machine right now is the first thing to check. */}
       {attached.length > 0 && (
@@ -103,9 +107,7 @@ function MachineOverview({ machine }: { machine: Machine }) {
             Attached hardware
           </SectionTitle>
           <Grid>
-            {attached.map((subUnit) => (
-              <SubUnitPanel key={subUnit.id} subUnit={subUnit} catalog={catalog} itemById={itemById} canEdit={false} onEdit={noop} onSlot={noop} feeder={feederFor(subUnit, printer)} />
-            ))}
+            {attached.map((subUnit) => renderSubUnit(subUnit))}
           </Grid>
         </Stack>
       )}

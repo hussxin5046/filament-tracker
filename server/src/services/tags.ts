@@ -16,8 +16,3 @@ export async function assignTag(db: Db, workspaceId: string, itemId: string, tag
   // A spool read at a display's reader and waiting to be told what it is: now it has been.
   if (tagId) await db.unknownTag.deleteMany({ where: { workspaceId, tagId } });
 }
-
-/** Whether a tag is free to give to a new item without taking it from one in stock. */
-export async function tagIsFree(db: Db, workspaceId: string, tagId: string): Promise<boolean> {
-  return (await db.item.count({ where: { workspaceId, tagId } })) === 0;
-}

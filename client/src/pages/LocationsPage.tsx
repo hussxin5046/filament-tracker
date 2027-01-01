@@ -1,18 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronRight, FolderInput, MapPin, MapPinOff, Pencil, Plus, Printer, QrCode, ScanLine, Trash2 } from 'lucide-react';
+import { ChevronRight, FolderInput, MapPin, MapPinOff, Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { ItemPicker } from '@/components/items/ItemPicker';
 import { LabelPrintDialog } from '@/components/labels/LabelPrintDialog';
+import { UnitPicture, slotViews } from '@/components/machines/UnitPicture';
 import { ScanDialog, type ScanNote } from '@/components/scan/ScanDialog';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, ErrorNote, Figure, List, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Swatch, TypeIcon } from '@/components/ui/Display';
+import { Card, EmptyState, ErrorNote, Figure, Grid, List, Muted, PageHeader, PageSkeleton, Row, SectionTitle, Swatch, TypeIcon } from '@/components/ui/Display';
 import { FormGrid, SelectField, TextField } from '@/components/ui/Form';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
 import { useWorkspace, useWsQuery } from '@/context/WorkspaceContext';
 import { useCatalog, useItems } from '@/hooks/useCatalog';
+import { feederFor, usePrinterStates } from '@/hooks/usePrinters';
 import { api } from '@/lib/api';
-import { UNIT_PLACE, flattenLocations, formatQuantity, isPutAway, locationPath, locationScope, summarizeFields } from '@/lib/format';
+import { UNIT_PLACE, flattenLocations, formatQuantity, itemPlace, locationScope, shelfOf, summarizeFields } from '@/lib/format';
 import { locationLabel, type Label } from '@/lib/labels';
 import { refreshAll } from '@/lib/store';
 import type { Scan } from '@/lib/scan';
@@ -97,6 +99,7 @@ export function LocationsPage() {
   const catalog = useCatalog();
   const { items, loading, error } = useItems();
   const subUnits = useWsQuery<SubUnit[]>('/sub-units');
+  const printers = usePrinterStates();
   const { run, busy } = useAction();
   const confirm = useConfirm();
   const [form, setForm] = useState<{ location?: Location } | null>(null);
@@ -111,7 +114,10 @@ export function LocationsPage() {
   /** Per location: what sits directly in it, and what sits in it or anywhere beneath it. */
   const counts = useMemo(() => {
     const direct = new Map<string, number>();
-    for (const item of items) if (item.locationId) direct.set(item.locationId, (direct.get(item.locationId) ?? 0) + 1);
+    for (const item of items) {
+      const shelf = shelfOf(item);
+      if (shelf) direct.set(shelf, (direct.get(shelf) ?? 0) + 1);
+    }
     const total = new Map<string, number>();
     for (const location of locations) {
       let sum = 0;
@@ -178,15 +184,17 @@ export function LocationsPage() {
   // ---- Every location, as a tree ----
   if (!current) {
     // A spool loaded in an AMS (or any machine unit) is put away: the unit is where it is kept.
-    const homeless = items.filter((item) => !isPutAway(item));
+    const moving = items.filter((item) => item.outSince && !item.slot);
+    const homeless = items.filter((item) => !item.slot && !item.outSince && !item.locationId);
+    const itemById = new Map(items.map((item) => [item.id, item]));
     const units = (subUnits.data ?? [])
-      .filter((unit) => unit.slots.length > 0)
+      .filter((unit) => unit.slots.some((slot) => slot.itemId || slot.detected?.state === 'loaded'))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     return (
       <>
         <PageHeader
           title="Locations"
-          subtitle={locations.length ? `${plural(locations.length, 'place')} to keep things, ${plural(items.length - homeless.length, 'item')} put away` : 'Where things are kept'}
+          subtitle={locations.length ? `${plural(locations.length, 'place')} to keep things, ${plural(items.length - homeless.length - moving.length, 'item')} put away` : 'Where things are kept'}
           actions={
             canEdit && (
               <Button variant="primary" icon={Plus} onClick={() => setForm({})}>
@@ -228,23 +236,39 @@ export function LocationsPage() {
             {units.length > 0 && (
               <div className={styles.section}>
                 <SectionTitle count={units.length}>In machines</SectionTitle>
-                <Muted>Spools loaded in an AMS count as put away. Open one to see what is in it.</Muted>
-                <List>
-                  {units.map((unit) => {
-                    const loaded = unit.slots.filter((slot) => slot.itemId).length;
-                    const machine = unit.machineId ? catalog.machineById.get(unit.machineId)?.name : '';
+                <Muted>A loaded spool is kept here, not on the shelf it came from. Open a unit to see what is in it.</Muted>
+                <Grid>
+                  {[...catalog.machines.map((machine) => machine.id), null].map((machineId) => {
+                    const mine = units.filter((unit) => unit.machineId === machineId).map((unit) => ({ unit, views: slotViews(unit, itemById, catalog, feederFor(unit, printers.get(machineId ?? ''))) }));
+                    if (mine.length === 0) return null;
+                    const views = mine.flatMap((each) => each.views);
+                    const unlinked = views.filter((view) => view.unlinked).length;
                     return (
-                      <Row
-                        key={unit.id}
-                        to={`/inventory?location=${encodeURIComponent(`${UNIT_PLACE}${unit.id}`)}`}
-                        leading={<Printer size={18} aria-hidden />}
-                        title={unit.name}
-                        subtitle={[machine, `${loaded} of ${plural(unit.slots.length, 'slot')} loaded`].filter(Boolean).join(' · ')}
-                        trailing={<ChevronRight size={18} aria-hidden />}
-                      />
+                      <Card key={machineId ?? ''} className={styles.machine}>
+                        <div className={styles.machineHead}>
+                          <strong>{catalog.machineById.get(machineId ?? '')?.name ?? 'Not on a machine'}</strong>
+                          <Muted>{[plural(views.filter((view) => view.item || view.unlinked).length, 'item'), unlinked ? `${unlinked} not linked` : ''].filter(Boolean).join(', ')}</Muted>
+                        </div>
+                        <div className={styles.units}>
+                          {mine.map((each) => (
+                            <Link key={each.unit.id} className={styles.unit} to={`/inventory?location=${encodeURIComponent(`${UNIT_PLACE}${each.unit.id}`)}`}>
+                              {each.unit.name}
+                              <UnitPicture subUnit={each.unit} views={each.views} catalog={catalog} compact />
+                            </Link>
+                          ))}
+                        </div>
+                      </Card>
                     );
                   })}
-                </List>
+                </Grid>
+              </div>
+            )}
+            {moving.length > 0 && (
+              <div className={styles.section}>
+                <SectionTitle count={moving.length}>On the move</SectionTitle>
+                <Muted>Taken out of a location or a machine, and not put away yet.</Muted>
+                <List>{moving.slice(0, SHOWN).map(itemRow)}</List>
+                {moving.length > SHOWN && <Muted>And {moving.length - SHOWN} more.</Muted>}
               </div>
             )}
             {homeless.length > 0 && (
@@ -265,7 +289,7 @@ export function LocationsPage() {
   // ---- One location ----
   const scope = locationScope(current.id, locations);
   const children = locations.filter((location) => location.parentId === current.id).sort((a, b) => a.name.localeCompare(b.name));
-  const here = items.filter((item) => item.locationId === current.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const here = items.filter((item) => shelfOf(item) === current.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const total = counts.total.get(current.id) ?? 0;
   const machines = catalog.machines.filter((machine) => machine.locationId === current.id);
   const trail: Location[] = [];
@@ -295,7 +319,7 @@ export function LocationsPage() {
     if (scan.kind !== 'item') return { text: scan.kind === 'text' ? `Nothing here has the code "${scan.text.slice(0, 60)}".` : 'That is a spool tag, not an item label.', tone: 'danger' };
     const item = items.find((candidate) => candidate.id === scan.id);
     if (!item) return { text: 'That label is not for an item in this workspace.', tone: 'danger' };
-    if (item.locationId === current.id) return { text: `${item.name} is already here.` };
+    if (shelfOf(item) === current.id) return { text: `${item.name} is already here.` };
     await api.post(wsPath('/items/move')!, { itemIds: [item.id], locationId: current.id });
     refreshAll();
     return { text: `Moved ${item.name} here.` };
@@ -399,11 +423,11 @@ export function LocationsPage() {
       {moving && (
         <ItemPicker
           title={`Move items to ${current.name}`}
-          items={items.filter((item) => item.locationId !== current.id)}
+          items={items.filter((item) => shelfOf(item) !== current.id)}
           catalog={catalog}
           onPick={() => undefined}
           onClose={() => setMoving(false)}
-          note={(item) => (item.locationId ? `Now in ${locationPath(item.locationId, locations)}` : item.slot ? `Loaded in ${item.slot.subUnit.name}` : 'Not put away')}
+          note={(item) => itemPlace(item, catalog)}
           multi={{ confirmLabel: (count) => (count ? `Move ${plural(count, 'item')} here` : 'Move here'), onConfirm: moveHere, busy }}
         />
       )}
