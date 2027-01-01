@@ -99,7 +99,7 @@ describe.each(['newer', 'older'] as const)('with an app on the %s protocol', (er
   it('refuses everything that needs a person when the app cannot ask one, but can still pause', async () => {
     const { start, call, printers } = await join(era, null);
     for (const result of [await start(), await call('stop_print', { printer: 'X1C Sim' }), await call('set_temperature', { printer: 'H2D Sim', heater: 'nozzle', celsius: 200 })]) {
-      expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/cannot show the confirmation form/) });
+      expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/cannot show the confirmation form\. Use Claude Code in a terminal\. /) });
     }
     expect(printers.sent).toEqual([]);
     expect((await call('pause_print', { printer: 'X1C Sim' })).text).toBe('The printer accepted the pause.');

@@ -95,7 +95,7 @@ On a Mac or Linux, the program keeps the settings file closed to other accounts 
 You need:
 
 - a computer on the same network as the printer, with Node.js 22.12 or newer and a copy of the repository;
-- Claude Code, or the Claude desktop app, on that computer. It has to be able to show forms: Claude Code in a terminal and a chat in the desktop app can, Cowork and scheduled tasks cannot;
+- Claude Code in a terminal on that computer. The **Claude desktop app** can be used as well, but when we tried it a chat there could not show the form. It can check a printer and pause a print, but starting, resuming, cancelling and heating are refused;
 - the printer's address, serial number and access code (see [Connecting printers](Connecting-printers.md#before-you-start));
 - files already sliced in Bambu Studio and saved with **Export plate sliced file**.
 
@@ -153,7 +153,7 @@ claude mcp add wrkbench-pretend -- node /full/path/to/printer-mcp/dist/cli.cjs -
 
 | What you see | Likely cause and what to do |
 | --- | --- |
-| "this app cannot show the confirmation form" | Use Claude Code in a terminal, or a chat in the Claude desktop app |
+| "this app cannot show the confirmation form" | Use Claude Code in a terminal. If a print is paused, resume it on the printer's screen |
 | "it is not known whether it worked" | The printer did not answer. Look at it before trying again. If it never answers, check **LAN Only Mode** and **Developer Mode** are both on |
 | "Could not reach" the printer | It is off, its address changed, or it is on another network |
 | "A different device answers at this address than before" | The address now belongs to something else, or the printer was reset. If you are sure it is your printer, delete `certificates.json` beside the settings file |

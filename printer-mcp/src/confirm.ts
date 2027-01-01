@@ -49,7 +49,7 @@ export class Confirmations {
       const envelope = ctx.mcpReq.envelope as Record<string, ClientCapabilities | undefined> | undefined;
       const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities();
       if (!capabilities?.elicitation) {
-        return say('Nothing was sent. This needs a person to confirm it, and this app cannot show the confirmation form. Use Claude Code in a terminal or a chat in the Claude desktop app.', true);
+        return say('Nothing was sent. This needs a person to confirm it, and this app cannot show the confirmation form. Use Claude Code in a terminal. To carry on a paused print straight away, use the printer\'s screen.', true);
       }
       before?.();
       if (this.waiting.size >= MAX_WAITING) this.waiting.delete(this.waiting.values().next().value!);
