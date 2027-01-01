@@ -6,6 +6,8 @@ A separate program, the **printer control program**, lets Claude on your compute
 
 The [bridge](Bridge-reference.md) is not part of this. It still only reads your printers, and nothing changes for you unless you set this program up.
 
+This page is about running it on your own computer. **To use it from your phone or any other device,** with your computer off, see [Printer control in Docker](Printer-control-in-Docker.md).
+
 ## What it can do
 
 | Ask Claude to | What happens |

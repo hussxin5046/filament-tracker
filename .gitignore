@@ -11,3 +11,5 @@ server/uploads/
 .pio/
 *.db-wal
 *.db-shm
+# Printer control settings, files and sign-ins
+printer-mcp/docker/data/

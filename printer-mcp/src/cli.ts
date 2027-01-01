@@ -5,6 +5,7 @@ import { Pins, VERSION, defaultDir, initConfig, loadConfig } from './config';
 import { openInBrowser } from './preview';
 import { BambuPrinters, type Printers } from './printer';
 import { serverFactory } from './server';
+import { real, serviceSettings, simulated, startService } from './service';
 import { SimPrinters } from './simulate';
 import { Wrkbench } from './wrkbench';
 
@@ -17,6 +18,8 @@ LAN Only Mode with Developer Mode on. Starting, resuming, cancelling and heating
   wrkbench-printer-mcp check                read each printer once and print what it says. Sends no commands
   wrkbench-printer-mcp                      run for Claude (Claude starts this itself)
   wrkbench-printer-mcp --simulate <folder>  the same with pretend printers, taking sliced files from <folder>
+  wrkbench-printer-mcp serve                the always-on service, for Claude on any device. Made to run in Docker
+  wrkbench-printer-mcp serve --simulate     the same with pretend printers
 
 Settings are kept in ${defaultDir()} (WRKBENCH_PRINTER_MCP_DIR changes that).
 `;
@@ -48,6 +51,13 @@ async function main(): Promise<void> {
     return;
   }
   const dir = defaultDir();
+  if (command === 'serve') {
+    if (folder !== undefined && folder !== '--simulate') throw new Error(`Unknown option "${folder}". Try --help.`);
+    const service = await startService(serviceSettings(process.env, dir), folder === '--simulate' ? simulated : real);
+    // Without this, stopping the container waits ten seconds and then kills it.
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void service.close().then(() => process.exit(0)));
+    return void tell(`Ready${folder ? ', with pretend printers' : ''}. Add ${service.url}/mcp to Claude as a custom connector. Add sliced files at ${service.url}`);
+  }
   if (command === 'init') return void process.stdout.write(`Fill in ${initConfig(dir)}\n`);
   if (command !== undefined && command !== 'check') throw new Error(`Unknown command "${command}". Try --help.`);
 

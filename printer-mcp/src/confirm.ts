@@ -28,7 +28,10 @@ interface Asked {
 }
 
 const TTL_SECONDS = 600;
+export const TTL_MS = TTL_SECONDS * 1000;
 const MAX_WAITING = 100;
+/** The most a form in the Claude apps may say. Anything longer goes on a page, because cutting it could hide a warning. */
+const MAX_FORM = 4000;
 /** How long a tool waits for the page to be answered before it hands back to Claude. Apps give up after about a minute. */
 const PAGE_WAIT_MS = 45_000;
 
@@ -38,15 +41,12 @@ export const say = (text: string, isError = false): CallToolResult => ({ content
 export const ASKED_ON_PAGE: CallToolResult = say('Waiting for an answer.');
 
 export class Confirmations {
-  private readonly pages: BrowserApprovals;
   /** The open page for each thing that was asked. */
   private readonly pageFor = new Map<string, string>();
   /** What a call now waiting on a page asked. */
   private readonly calls = new WeakMap<ServerContext, { digest: string; token: string }>();
 
-  constructor(openPage: (address: string) => void, private readonly pageWaitMs = PAGE_WAIT_MS) {
-    this.pages = new BrowserApprovals(openPage, TTL_SECONDS * 1000);
-  }
+  constructor(private readonly pages: BrowserApprovals, private readonly pageWaitMs = PAGE_WAIT_MS) {}
 
   private readonly codec = createRequestStateCodec<Asked>({ key: randomBytes(32), ttlSeconds: TTL_SECONDS });
   private readonly waiting = new Set<string>();
@@ -61,12 +61,14 @@ export class Confirmations {
     const digest = createHash('sha256').update(JSON.stringify([subject, message])).digest('hex');
     const asked = ctx.mcpReq.requestState<Asked>();
     const answer = inputResponse(ctx.mcpReq.inputResponses, 'confirm');
+    // This call, or the same one before it, has gone over to a page: carry on there, whatever the app can show.
+    if (this.calls.has(ctx) || this.onPage(digest)) return this.askOnPage(ctx, digest, message, tick, before);
 
     if (!asked || answer.kind === 'missing') {
       // Newer apps say what they can do with every request, older ones once when they connect.
       const envelope = ctx.mcpReq.envelope as Record<string, ClientCapabilities | undefined> | undefined;
       const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities();
-      if (!capabilities?.elicitation) {
+      if (!capabilities?.elicitation || (this.pages.link && message.length > MAX_FORM)) {
         return this.askOnPage(ctx, digest, message, tick, before);
       }
       before?.();
@@ -74,16 +76,23 @@ export class Confirmations {
       const id = randomUUID();
       this.waiting.add(id);
       return inputRequired({
-        inputRequests: { confirm: inputRequired.elicit({ message, requestedSchema: z.object({ confirm: z.boolean().optional().meta({ title: tick }) }) }) },
+        inputRequests: { confirm: inputRequired.elicit({ message: this.pages.link ? message.replaceAll('\n', ' ') : message, requestedSchema: z.object({ confirm: z.boolean().optional().meta({ title: tick }) }) }) },
         requestState: await this.codec.mint({ id, digest }),
       });
     }
     if (!this.waiting.delete(asked.id)) return say('Nothing was sent. That confirmation has already been used.', true);
+    // A hosted app may close a form without ever showing it, so offer the page before taking that as a no.
+    if (this.pages.link && answer.kind === 'elicit' && answer.action === 'cancel') return this.askOnPage(ctx, digest, message, tick, before);
     if (answer.kind !== 'elicit' || answer.action !== 'accept' || answer.content?.confirm !== true) {
       return say('Nothing was sent: the person did not confirm it. Do not ask again unless they want to.');
     }
     if (asked.digest !== digest) return say('Nothing was sent: the printer or the file changed after the question was asked. Check the status, then ask again.', true);
     return null;
+  }
+
+  private onPage(digest: string): boolean {
+    const token = this.pageFor.get(digest);
+    return token !== undefined && this.pages.answer(token) !== undefined;
   }
 
   /** Waits for the page this call opened. Calling the tool off takes the question away. */
@@ -114,6 +123,9 @@ export class Confirmations {
     }
     const answer = this.pages.answer(call.token);
     if (answer === null && call.digest === digest) {
+      if (this.pages.link) {
+        return say(`Nothing has been sent yet. No answer came from a form in the app, so the person has to approve this on a page. Give them this link: ${this.pages.link(call.token)}\nThey sign in there, on any device, and answer. Once they say they have, call this tool again with exactly the same details. Never open or answer that page yourself.`);
+      }
       return say('Nothing has been sent yet. A page asking the person to approve this is open in the browser on the computer that runs this program. Ask them to answer it there, then call this tool again with exactly the same details. Never open or answer that page yourself.');
     }
     this.close(call);

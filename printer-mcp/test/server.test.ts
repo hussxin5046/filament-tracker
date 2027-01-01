@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport, type McpServer, type ServerContext } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { BrowserApprovals } from '../src/approve';
 import { Confirmations } from '../src/confirm';
 import { simDocument } from '@filament-tracker/protocol/fixtures';
 import type { Outcome } from '../src/printer';
@@ -459,7 +460,7 @@ describe('a confirmation', () => {
   const context = (state?: unknown, answered = false) => ({ mcpReq: { requestState: () => state, inputResponses: answered ? { confirm: { action: 'accept', content: { confirm: true } } } : undefined } }) as unknown as ServerContext;
 
   it('counts once, for what was asked, and only if it was asked here', async () => {
-    const confirmations = new Confirmations(() => undefined);
+    const confirmations = new Confirmations(new BrowserApprovals(() => undefined, 1000));
     const ask = (ctx: ServerContext, subject = 'heat to 60') => confirmations.ask(server, ctx, subject, 'Heat?', 'Yes');
     const asked = (await ask(context())) as { requestState: string };
     const state = await confirmations.verify(asked.requestState, context());
