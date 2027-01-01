@@ -2,7 +2,7 @@
 
 A separate program, the **printer control program**, lets Claude on your computer send prints to a Bambu Lab printer and pause, resume or cancel them. It can also look up your stock and queue in Wrkbench, so you can ask things like "which slot has enough black PLA for this?"
 
-> **This is a first draft and has not been tried on a real printer.** Stay beside the printer the first few times, and be ready to use the stop button on its screen.
+> **This is an early version, tried on one printer so far.** On an X2D, these have worked: reading its status, the light, starting one small print, pausing and resuming. Cancelling, heating and turning heaters off have not been tried on a real printer, and nothing has been tried on an H2D. Stay beside the printer the first few times, and be ready to use the stop button on its screen.
 
 The [bridge](Bridge-reference.md) is not part of this. It still only reads your printers, and nothing changes for you unless you set this program up.
 

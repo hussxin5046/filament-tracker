@@ -8,7 +8,7 @@ import { serverFactory } from './server';
 import { SimPrinters } from './simulate';
 import { Wrkbench } from './wrkbench';
 
-const HELP = `wrkbench-printer-mcp ${VERSION} (draft, not yet tried on a real printer)
+const HELP = `wrkbench-printer-mcp ${VERSION} (early version, tried on one X2D so far)
 
 Lets Claude, running on this computer, control Bambu Lab printers on this network. The printers must be in
 LAN Only Mode with Developer Mode on. Starting, resuming, cancelling and heating always ask you first.

@@ -4,7 +4,9 @@ import type { Doc } from '@filament-tracker/protocol';
  * Every message this program can send a printer. There is no "send this G-code" command on purpose: the few lines
  * of G-code used are built here from checked numbers.
  *
- * UNCONFIRMED ON HARDWARE. Written from public notes on how community tools talk to these printers (the
+ * MOSTLY UNCONFIRMED ON HARDWARE. On a real X2D (1 January 2027) the light, pause, resume and one single-colour print
+ * start worked, with the right spool and nozzle. Stop, heat and speed have not been tried, nor anything on an H2D.
+ * Written from public notes on how community tools talk to these printers (the
  * bambu-printer-manager protocol reference, OpenBambuAPI). Bambu Lab publishes no specification.
  */
 
