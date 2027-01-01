@@ -96,6 +96,8 @@ export type ControlApproval = z.output<typeof controlApproval>;
 
 export const controlQuestion = z.object({
   title: z.string().max(200),
+  /** For a print: the name the printer will show for it. */
+  print: z.string().max(200).optional(),
   lines: z.array(z.string().max(400)).max(40),
   /** What to look at first. */
   checks: z.array(z.string().max(400)).max(60),
@@ -118,7 +120,11 @@ export type ApprovalAction = ControlApproval['action'];
 export type ApprovalReply<A extends ApprovalAction = ApprovalAction> = z.output<(typeof controlApprovalReplies)[A]>;
 
 /** A start that has been approved and is not on the printer yet, or what came of it. Null once it is printing. */
-export const controlStart = z.object({ serial, start: z.object({ title: z.string().max(200), going: z.boolean(), message: z.string().max(500) }).nullable() });
+export const controlStart = z.object({
+  serial, start: z.object({ title: z.string().max(200), going: z.boolean(), message: z.string().max(500) }).nullable(),
+  /** The approval that came to nothing. Only when it is certain that the printer was not started. */
+  notStarted: z.uuid().optional(),
+});
 export type ControlStart = z.output<typeof controlStart>;
 
 export const controlPairResponse = z.object({ token: z.string(), workspaceName: z.string() });

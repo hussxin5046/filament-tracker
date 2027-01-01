@@ -36,7 +36,7 @@ export class WrkbenchLink {
   /** Requests on their way to a printer, so that a second press does not send the same thing twice. */
   private readonly doing = new Set<string>();
   /** Starts on their way, and ones that lately came to nothing, told again after a break in the connection. */
-  private readonly starts = new Map<string, ControlStart['start']>();
+  private readonly starts = new Map<string, Omit<ControlStart, 'serial'>>();
 
   constructor(dir: string, private readonly serials: string[], private readonly run: (request: ControlRequest) => Promise<ControlReply>, private readonly files: (request: ControlFileRequest) => FileReply, private readonly approvals: (request: ControlApproval) => Promise<ApprovalReply>) {
     this.file = path.join(dir, 'wrkbench-link.json');
@@ -83,11 +83,11 @@ export class WrkbenchLink {
   }
 
   /** Tells the app how an approved start is getting on. */
-  readonly onStart = (serial: string, start: ControlStart['start']): void => {
-    if (start) this.starts.set(serial, start);
+  readonly onStart = (serial: string, start: ControlStart['start'], notStarted?: string): void => {
+    if (start || notStarted) this.starts.set(serial, { start, notStarted });
     else this.starts.delete(serial);
-    if (this.socket?.connected) this.socket.emit('control.start', { serial, start });
-    if (start && !start.going) setTimeout(() => this.starts.get(serial) === start && this.onStart(serial, null), FAILED_MS).unref();
+    if (this.socket?.connected) this.socket.emit('control.start', { serial, start, notStarted });
+    if (start && !start.going) setTimeout(() => this.starts.get(serial)?.start === start && this.onStart(serial, null), FAILED_MS).unref();
   };
 
   forget(): void {
@@ -119,7 +119,7 @@ export class WrkbenchLink {
     socket.on('connect', () => {
       this.refused = null;
       socket.emit('control.hello', { serials: this.serials, can: ['files', CAN_ADJUST, CAN_APPROVE] });
-      for (const [serial, start] of this.starts) socket.emit('control.start', { serial, start });
+      for (const [serial, told] of this.starts) socket.emit('control.start', { serial, ...told });
     });
     socket.on('connect_error', (error) => {
       if (socket.active) return;

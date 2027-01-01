@@ -59,6 +59,8 @@ const progressOf = (reading: PrinterReading): number => {
   return print.progress !== null ? Math.min(1, print.progress / 100) : 0;
 };
 
+const amsTray = (feederId: number, tray: number) => ({ feeder: `ams:${feederId}`, position: feederId >= 128 ? 1 : tray + 1 });
+
 /**
  * Which tray each of the print's filaments comes from, as the printer announced when the print was sent.
  * Index is the filament's number minus one; a value is feeder x 4 + tray, 254 / 255 the outside holder,
@@ -70,7 +72,7 @@ function trayFor(doc: Doc, filamentId: number, printName: string): { feeder: str
   const holders = Array.isArray(print?.vir_slot) ? print.vir_slot.length : 1;
   const place = (feederId: number, tray: number) => {
     if (feederId === 254 || feederId === 255) return { feeder: holders > 1 && feederId === 255 ? 'external:1' : 'external:0', position: 1 };
-    return { feeder: `ams:${feederId}`, position: feederId >= 128 ? 1 : tray + 1 };
+    return amsTray(feederId, tray);
   };
 
   const job = doc.job as { subtask_name?: unknown; use_ams?: unknown; ams_mapping?: unknown; ams_mapping2?: unknown } | undefined;
@@ -200,11 +202,38 @@ export async function correctRunCharge(db: Db, adapterFor: (vendor: string) => P
   }
 }
 
-/** The job this print belongs to: one a member just started, a planned one with the very same name, or a new one. */
-async function jobFor(target: RunTarget, name: string, now: Date, notes = ''): Promise<string> {
+/** An approved start still waiting for its print. One that never showed up is left out after an hour. */
+const waitingStart = (now: Date) => ({ runId: null, createdAt: { gte: new Date(now.getTime() - 60 * 60_000) } });
+
+/** What an approved print will use, with the stock item in each tray as it stands now. */
+async function startFilaments(target: RunTarget, filaments: unknown): Promise<RunFilament[]> {
+  return Promise.all((filaments as Array<Pick<RunFilament, 'id' | 'material' | 'colour' | 'grams'> & { slot: string | null }>).map(async ({ slot, ...filament }) => {
+    if (!slot) return { ...filament, feeder: null, position: null, itemId: null, itemName: null };
+    const [feederId, tray] = slot.split(':').map(Number);
+    const from = amsTray(feederId, tray);
+    const item = await spoolIn(prisma, target, from.feeder, from.position);
+    return { ...filament, ...from, itemId: item?.id ?? null, itemName: item?.name ?? null };
+  }));
+}
+
+/**
+ * The job this print belongs to: the one it was approved for, one a member just started, a planned one with the very
+ * same name, or a new one. A job whose own approved print is still on its way is never given to another print.
+ */
+async function jobFor(target: RunTarget, name: string, now: Date, notes = '', approvedFor: string | null = null): Promise<string> {
   const { workspaceId, machineId } = target;
+  if (approvedFor) {
+    const job = await prisma.job.findFirst({ where: { id: approvedFor, workspaceId, runs: { none: {} } }, select: { status: true } });
+    if (job?.status === 'in_progress') return approvedFor;
+    try {
+      if (job) return (await startJob(workspaceId, approvedFor, { at: now })).id;
+    } catch (cause) {
+      if (!(cause instanceof HttpError)) throw cause; // finished or cancelled since: carry on as for any print
+    }
+  }
+  const starts = { none: waitingStart(now) };
   const recent = await prisma.job.findFirst({
-    where: { workspaceId, machineId, status: 'in_progress', runs: { none: {} }, startedAt: { gte: new Date(now.getTime() - 10 * 60_000) } },
+    where: { workspaceId, machineId, status: 'in_progress', runs: { none: {} }, starts, startedAt: { gte: new Date(now.getTime() - 10 * 60_000) } },
     orderBy: { startedAt: 'desc' },
     select: { id: true },
   });
@@ -212,7 +241,7 @@ async function jobFor(target: RunTarget, name: string, now: Date, notes = ''): P
 
   // A name match is only trusted for the workshop's own jobs: starting a job made from an outside request emails
   // the requester, which a coincidence of names must never do.
-  const planned = await prisma.job.findMany({ where: { workspaceId, machineId, status: 'planned', request: null }, orderBy: [{ priority: 'desc' }, { queuePosition: 'asc' }], select: { id: true, name: true } });
+  const planned = await prisma.job.findMany({ where: { workspaceId, machineId, status: 'planned', request: null, starts }, orderBy: [{ priority: 'desc' }, { queuePosition: 'asc' }], select: { id: true, name: true } });
   const same = planned.find((job) => plain(job.name) === plain(name));
   if (same) {
     try {
@@ -323,15 +352,22 @@ export async function reconcileRun(target: RunTarget, reading: PrinterReading, d
   if (!busy(reading) || !name) return Boolean(run);
   // Laser and cutting work uses sheet, not filament: there is nothing in its file to charge, so it is not fetched.
   const laser = reading.print?.kind === 'laser';
-  const jobId = await jobFor(target, name, now, laser ? `Laser or cutting job${reading.tool ? `, ${reading.tool}` : ''}. Use Add material used to take the sheet it cut from stock.` : '');
-  const jobFile = laser ? null : await readJobFile(target, doc, name, read);
-  const file = jobFile?.usage ?? null;
-  await prisma.printerRun.create({
-    data: {
+  // Approved in Wrkbench: its job and spools are known, and the bridge need not read the file.
+  const start = laser ? undefined : (await prisma.printStart.findMany({ where: { printerLinkId: target.linkId, ...waitingStart(now) }, orderBy: { createdAt: 'asc' } })).find(({ title }) => plain(title) === plain(name));
+  const jobId = await jobFor(target, name, now, laser ? `Laser or cutting job${reading.tool ? `, ${reading.tool}` : ''}. Use Add material used to take the sheet it cut from stock.` : '', start?.jobId ?? null);
+  const jobFile = laser || start ? null : await readJobFile(target, doc, name, read);
+  const file = start ? { filaments: await startFilaments(target, start.filaments), seconds: null } : (jobFile?.usage ?? null);
+  const thumbnail = jobFile?.picture ? await storeBytes(target.workspaceId, jobFile.picture) : '';
+  // Together, so that a start is used by one print and no more.
+  await prisma.$transaction(async (tx) => {
+    const { id } = await tx.printerRun.create({ data: {
       workspaceId: target.workspaceId, printerLinkId: target.linkId, jobId, name: name.slice(0, 200), startedAt: now,
-      filaments: (file?.filaments ?? []) as unknown as Json, usageSource: file ? 'file' : '', progress: progressOf(reading),
-      thumbnail: jobFile?.picture ? await storeBytes(target.workspaceId, jobFile.picture) : '',
-    },
+      filaments: (file?.filaments ?? []) as unknown as Json, usageSource: start ? 'approval' : file ? 'file' : '', progress: progressOf(reading),
+      thumbnail,
+    } });
+    if (!start) return;
+    const claimed = await tx.printStart.updateMany({ where: { id: start.id, runId: null }, data: { runId: id } });
+    if (claimed.count !== 1) throw new Error('That start was removed in the same moment'); // the next report tries again
   });
   if (file) {
     // Show on the job what it is expected to use and how long it should take, while it runs; the same lines are

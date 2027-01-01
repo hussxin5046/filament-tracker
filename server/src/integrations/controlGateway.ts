@@ -78,6 +78,8 @@ export function attachControlGateway(io: Server): void {
     socket.on('control.start', (raw) => {
       const start = controlStart.safeParse(raw);
       if (start.success && sockets.get(workspaceId) === socket) setStart(workspaceId, start.data);
+      const notStarted = start.data?.notStarted;
+      if (notStarted) void prisma.printStart.deleteMany({ where: { id: notStarted, runId: null, printerLink: { workspaceId } } }).catch((cause: unknown) => console.error('Could not remove a start that came to nothing', cause));
     });
     socket.on('disconnect', () => {
       if (sockets.get(workspaceId) !== socket) return;

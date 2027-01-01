@@ -113,7 +113,7 @@ export async function startService({ url, password, port, dir }: ServiceSettings
     ...parts,
     previewFolder: previews, openPreview: () => undefined, openApproval: () => undefined,
     hosted: {
-      fileOf: library.pathOf, onStart: (serial, start) => link.onStart(serial.toUpperCase(), start),
+      fileOf: library.pathOf, onStart: (serial, start, notStarted) => link.onStart(serial.toUpperCase(), start, notStarted),
       approvals, filesPage: url, previewLink: (file) => `${url}/preview/${path.basename(file, '.html').slice('preview-'.length)}`, replyWithinMs,
     },
     // Nobody has the link until Claude passes it on, so there is nothing to wait for.

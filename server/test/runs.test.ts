@@ -311,6 +311,48 @@ describe('following a print', () => {
   });
 });
 
+describe('a print approved in Wrkbench', () => {
+  const approved = (id: string, jobId: string, grams: number, at: number) =>
+    prisma.printStart.create({ data: { id, jobId, printerLinkId: target.linkId, title: 'clip', filaments: [{ id: 1, material: 'PLA', colour: '#000000', grams, slot: '0:0' }], createdAt: new Date(at) } });
+  const begins = async (name: string, at: number) => {
+    printer.state = 'RUNNING'; printer.job = { name, percent: 0, remainingMinutes: 60, layer: 0, totalLayers: 100 };
+    await step(noFile, at);
+    return prisma.printerRun.findFirstOrThrow({ where: { endedAt: null } });
+  };
+  const ends = (at: number) => {
+    printer.state = 'FINISH'; printer.job!.percent = 100; printer.job!.layer = 100;
+    return step(noFile, at);
+  };
+
+  it('is charged to its own job once, whatever else is printed first and however often', async () => {
+    const at = T0 + 100 * HOUR;
+    const job = (name: string, status: string) => prisma.job.create({ data: { workspaceId: target.workspaceId, machineId: target.machineId, name, status, startedAt: status === 'planned' ? null : new Date(at) } });
+    const first = await job('Clip for the lid', 'in_progress');
+    const second = await job('other', 'planned');
+    const before = await stock(black.id);
+    await approved('start-1', first.id, 10, at);
+    await approved('start-2', second.id, 20, at + 1000);
+
+    // Someone starts another print at the printer first. Neither the newest started job nor the same name will do.
+    const stranger = await begins('other', at + 60_000);
+    expect([first.id, second.id]).not.toContain(stranger.jobId);
+    await ends(at + 120_000);
+    expect(await stock(black.id)).toBe(before);
+
+    for (const [id, jobId, left, minute] of [['start-1', first.id, 10, 3], ['start-2', second.id, 30, 5]] as const) {
+      const run = await begins('clip', at + minute * 60_000);
+      expect(run).toMatchObject({ jobId, usageSource: 'approval' });
+      expect((await prisma.printStart.findUniqueOrThrow({ where: { id } })).runId).toBe(run.id);
+      await ends(at + (minute + 1) * 60_000);
+      expect(await stock(black.id)).toBeCloseTo(before - left);
+    }
+    // With both used, the same file again is a print like any other.
+    expect(await begins('clip', at + 7 * 60_000)).toMatchObject({ usageSource: '' });
+    await ends(at + 8 * 60_000);
+    expect(await stock(black.id)).toBeCloseTo(before - 30);
+  });
+});
+
 describe('spools kept in pounds or ounces', () => {
   it('gives up the grams the print used, in the spool\'s own unit', async () => {
     const { workspaceId } = target;

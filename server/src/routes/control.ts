@@ -1,6 +1,6 @@
 import { Router, raw } from 'express';
 import { z } from 'zod';
-import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, HEATERS, SPEEDS, controlTask, pairRequest, passkeyAnswer, type ControlRequest } from '@filament-tracker/protocol';
+import { DIRECTIONS, FANS, FILE_MAX_BYTES, FILE_PIECE_BYTES, HEATERS, SPEEDS, controlTask, pairRequest, passkeyAnswer, type ControlQuestion, type ControlRequest } from '@filament-tracker/protocol';
 import { prisma } from '@/db';
 import { HttpError, notFound, param, parse } from '@/http';
 import { askApproval, askControl, askControlFiles, controlOnline, controlTakesFiles, disconnectControl } from '@/integrations/controlGateway';
@@ -26,7 +26,7 @@ const fanInput = z.object({ fan: z.enum(FANS), percent: z.number().int().min(0).
 const moveInput = z.object({ direction: z.enum(DIRECTIONS), mm: z.union([z.literal(1), z.literal(10)]) });
 const coolInput = z.object({ heater: z.enum(HEATERS) });
 /** Questions waiting for an answer, by the service's id for them. It has its own, shorter, time limit. */
-const asked = new Map<string, { userId: string; linkId: string; machineId: string; title: string; until: number }>();
+const asked = new Map<string, { userId: string; linkId: string; machineId: string; title: string; until: number; print?: { title: string; jobId: string | null; filaments: NonNullable<ControlQuestion['filaments']> } }>();
 const ASKED_MS = 5 * 60_000;
 const FAN_NAMES = { part: 'part fan', aux: 'aux fan', aux2: 'second aux fan', exhaust: 'exhaust fan' };
 
@@ -135,14 +135,18 @@ export function registerControlRoutes(router: Router): void {
 
   router.put('/printers/:id/ask', async (req, res) => {
     requireEnabled();
-    const { task } = parse(z.object({ task: controlTask }), req.body);
+    const { task, jobId } = parse(z.object({ task: controlTask, jobId: z.string().optional() }), req.body);
     await noGuests(req.userId);
     const link = await prisma.printerLink.findFirst({ where: { id: param(req, 'id'), workspaceId: req.workspaceId }, select: { id: true, serial: true, machineId: true } });
     if (!link) throw notFound('Printer');
+    if (jobId && !(await prisma.job.count({ where: { id: jobId, workspaceId: req.workspaceId, machineId: link.machineId, status: { in: ['planned', 'in_progress'] }, runs: { none: {} } } }))) {
+      throw new HttpError(409, 'That job cannot be printed here: it is finished, has been printed already, or belongs to another machine.');
+    }
     const passkeys = await passkeysOf(req.userId);
     const { question, page, approve } = await askApproval(req.workspaceId, { action: 'ask', serial: link.serial, task, passkeys: passkeys.map(({ credentialId }) => credentialId) });
     for (const [id, { until }] of asked) if (until < Date.now()) asked.delete(id);
-    if (approve) asked.set(approve.id, { userId: req.userId, linkId: link.id, machineId: link.machineId, title: question.title.replace(/\?$/, ''), until: Date.now() + ASKED_MS });
+    const print = question.print ? { title: question.print, jobId: jobId ?? null, filaments: question.filaments ?? [] } : undefined;
+    if (approve) asked.set(approve.id, { print, userId: req.userId, linkId: link.id, machineId: link.machineId, title: question.title.replace(/\?$/, ''), until: Date.now() + ASKED_MS });
     res.json({ question, page, approve, hasPasskey: passkeys.length > 0 });
   });
 
@@ -155,7 +159,17 @@ export function registerControlRoutes(router: Router): void {
       throw new HttpError(409, 'Nothing was sent: that question is no longer open. Try again.');
     }
     asked.delete(id);
-    const reply = await askApproval(req.workspaceId, { action: 'answer', id, passkey });
+    // Saved first, so that neither a restart nor a lost answer can leave a print without its job and spools.
+    const { print, linkId } = question;
+    if (print) await prisma.printStart.create({ data: { id, printerLinkId: linkId, ...print } });
+    const undo = () => prisma.printStart.deleteMany({ where: { id, runId: null } });
+    const reply = await askApproval(req.workspaceId, { action: 'answer', id, passkey }).catch(async (cause: unknown) => {
+      await undo(); // it only fails when nothing was sent
+      throw cause;
+    });
+    if (reply.result === 'refused') await undo();
+    // A printer starts one print at a time, so an earlier start still waiting for its print came to nothing.
+    else if (print && reply.result === 'accepted') await prisma.printStart.deleteMany({ where: { printerLinkId: linkId, runId: null, id: { not: id } } });
     const words = { accepted: '', refused: ', but it was not done', unknown: ', and it is not known whether it was done' };
     describeActivity(`Approved with a passkey: ${question.title}${words[reply.result]}`, { type: 'machine', id: question.machineId });
     res.json(reply);

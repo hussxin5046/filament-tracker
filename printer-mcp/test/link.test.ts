@@ -248,6 +248,7 @@ describe('what needs a passkey', () => {
     expect(await does(printer.serial, task)).toMatchObject({ result: 'accepted' });
     expect((await ask({ action: 'pause', serial: printer.serial })).message).toContain('Called off');
     await vi.waitFor(() => expect(told.map(({ start }) => start?.going)).toEqual([true, undefined]));
+    expect(told.at(-1)!.notStarted).toBeTruthy();
     expect(printers.sent).toEqual([]);
 
     printers.upload = upload;
