@@ -111,7 +111,7 @@ You need an admin or owner account, and the printers must already be connected t
 
 It then says **Connected to** and your workspace's name. In Wrkbench the badge changes to **Connected**.
 
-![A printer's controls: the camera, the print, Pause and the light on one side, and the Print, Filament and Move tabs on the other](images/printer-controls.png)
+![A printer's controls: the camera, the print, Pause, Stop and the light on one side, and the Print, Filament and Move tabs on the other](images/printer-controls.png)
 
 - **Who can use the buttons:** operators, admins and owners. Viewers do not see them, and guest sessions cannot use them. Each use is in **Activity** with the person's name.
 - **When they show:** only while the program is connected and the printer is reporting. **Pause** and **Stop** show only while something is printing, and **Resume** when it is paused.
@@ -172,6 +172,8 @@ Each file shows the slicer's picture, the printer it was sliced for, the time, t
 2. Check the spool chosen for each filament. They are matched by material and colour, and you can pick another.
 3. Look at the plate, yourself or through the camera. It must be empty and clean. Wrkbench cannot tell.
 4. Press **Print** and approve with your passkey.
+
+![The question before a print: what the file says, the spool for each filament, the camera and the Print button](images/print-a-file.png)
 
 The file is then copied to the printer, which can take a few minutes, and starts by itself. The printer's card says how it is going. Until it starts, **Call off the print** under **Controls and camera** stops it. If anything about the printer changes during the copy, nothing starts and the card says why.
 
