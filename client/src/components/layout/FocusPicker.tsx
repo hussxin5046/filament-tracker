@@ -8,7 +8,7 @@ import styles from '@/components/layout/FocusPicker.module.css';
 
 /**
  * The main toggle: the whole workshop, or one machine and only what belongs to it.
- * A compact pill in each page header, except on Settings, which configures the workspace as a whole.
+ * A button in each page header, except on Settings, which configures the workspace as a whole.
  */
 export function FocusPicker() {
   const { machines, machineTypeById } = useCatalog();
@@ -19,7 +19,7 @@ export function FocusPicker() {
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
-  // Anchored to the pill's right edge; where the pill has wrapped under the title on a phone, that would
+  // Anchored to the button's right edge; where the button has wrapped under the title on a phone, that would
   // push the list off the left of the screen, so it opens from the left edge instead.
   const [alignLeft, setAlignLeft] = useState(false);
 

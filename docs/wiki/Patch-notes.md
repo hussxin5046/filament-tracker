@@ -34,6 +34,7 @@ The hosted Wrkbench always has the latest changes. If you run your own copy, loo
 - **Currency is fixed once a workspace holds prices or costs.** [Workspace settings](Catalogue-and-settings.md#workspace)
 - **Getting started is now one guide**, from signing in to connected printers. Passwords, passkeys and two-step sign-in have [their own page](Signing-in.md).
 - **A printer's controls, camera and temperatures open in a window** from its card, so **Machines** shows only the print, the time left and what is loaded. [What the card shows](Connecting-printers.md#step-5-see-it-working)
+- **The Whole workshop button matches the buttons beside it**, with the same height and corners on every screen. [Whole workshop or one machine](Getting-started.md#whole-workshop-or-one-machine)
 
 **Fixed**
 

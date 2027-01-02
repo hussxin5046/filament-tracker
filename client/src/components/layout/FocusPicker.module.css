@@ -3,42 +3,31 @@
   min-width: 0;
 }
 
+/* The same height, corners and text as the buttons beside it (ui/Button). */
 .trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   max-width: 16rem;
-  min-height: 2.25rem;
-  padding: 0 var(--space-3);
+  min-height: var(--tap-target);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--duration) var(--ease);
 }
 
-/* 36 px tall to look at; on touch screens an invisible margin makes the target 44 px. */
-@media (pointer: coarse) {
-  .trigger {
-    position: relative;
-  }
-
-  .trigger::after {
-    content: '';
-    position: absolute;
-    inset: -4px 0;
-  }
-}
-
 .trigger:hover {
   background: var(--color-surface-hover);
 }
 
-/* One machine picked: a tinted pill, so a narrowed view is never mistaken for the whole workshop. */
+/* One machine picked: tinted, so a narrowed view is never mistaken for the whole workshop. */
 .focused,
 .focused:hover {
   background: var(--color-accent-soft);
@@ -61,7 +50,7 @@
   transform: rotate(180deg);
 }
 
-/* Anchored to the pill's right edge so it opens leftward and stays on screen on a phone. */
+/* Anchored to the button's right edge so it opens leftward and stays on screen on a phone. */
 .menu {
   composes: scrollY from '../ui/Scroll.module.css';
   position: absolute;
